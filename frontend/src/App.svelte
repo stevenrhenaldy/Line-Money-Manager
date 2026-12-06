@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AnalyticsView from './components/AnalyticsView.svelte';
   import Dashboard from './components/Dashboard.svelte';
   import ExportView from './components/ExportView.svelte';
   import HelpView from './components/HelpView.svelte';
@@ -18,6 +19,7 @@
 
   type ParsedRoute =
     | { name: 'dashboard' }
+    | { name: 'analytics' }
     | { name: 'new' }
     | { name: 'edit'; id: number }
     | { name: 'export' }
@@ -28,6 +30,9 @@
     const clean = hash.replace(/^#/, '') || '/';
     if (clean === '/' || clean === '') {
       return { name: 'dashboard' };
+    }
+    if (clean === '/analytics') {
+      return { name: 'analytics' };
     }
     if (clean === '/transactions/new') {
       return { name: 'new' };
@@ -140,6 +145,8 @@
   <main class="container app-container py-3 py-sm-4">
     {#if route.name === 'dashboard'}
       <Dashboard {user} onUnauthorized={handleUnauthorized} />
+    {:else if route.name === 'analytics'}
+      <AnalyticsView {user} onUnauthorized={handleUnauthorized} />
     {:else if route.name === 'new'}
       <TransactionForm {user} onUnauthorized={handleUnauthorized} />
     {:else if route.name === 'edit'}

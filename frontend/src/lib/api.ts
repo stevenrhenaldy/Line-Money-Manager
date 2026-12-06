@@ -1,4 +1,5 @@
 import type {
+  AnalyticsResponse,
   AppConfig,
   AuthUser,
   Category,
@@ -161,6 +162,22 @@ export function getMonthlyTransactions(
 
 export function getTransactionTrends(months = 6): Promise<MonthlyTrendsResponse> {
   return request<MonthlyTrendsResponse>(`/api/v1/transactions/trends?months=${months}`);
+}
+
+export function getTransactionAnalytics(
+  year?: number,
+  month?: number,
+): Promise<AnalyticsResponse> {
+  const params = new URLSearchParams();
+  if (year !== undefined) {
+    params.set('year', String(year));
+  }
+  if (month !== undefined) {
+    params.set('month', String(month));
+  }
+  const query = params.toString();
+  const path = query ? `/api/v1/transactions/analytics?${query}` : '/api/v1/transactions/analytics';
+  return request<AnalyticsResponse>(path);
 }
 
 export function searchTransactions(

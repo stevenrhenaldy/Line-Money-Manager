@@ -11,13 +11,55 @@
 
   interface Props {
     user: AuthUser;
-    currentRoute: 'dashboard' | 'new' | 'edit' | 'export' | 'settings' | 'help';
+    currentRoute: 'dashboard' | 'analytics' | 'new' | 'edit' | 'export' | 'settings' | 'help';
     onLogout: () => void;
   }
 
   let { user, currentRoute, onLogout }: Props = $props();
 
   let resolvedTheme = $state<ResolvedTheme>(getResolvedTheme());
+  let userMenuOpen = $state(false);
+  let mobileMenuOpen = $state(false);
+  let userMenuContainer = $state<HTMLDivElement | undefined>(undefined);
+
+  const primaryNavItems = [
+    { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
+    { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
+    { route: 'export', href: '#/export', labelKey: 'nav.export' },
+  ] as const;
+
+  const secondaryNavItems = [
+    { route: 'settings', href: '#/settings', labelKey: 'nav.settings' },
+    { route: 'help', href: '#/help', labelKey: 'nav.help' },
+  ] as const;
+
+  const mobileNavItems = [...primaryNavItems, ...secondaryNavItems];
+
+  function closeMenus() {
+    userMenuOpen = false;
+    mobileMenuOpen = false;
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      closeMenus();
+    }
+  }
+
+  function handleWindowClick(event: MouseEvent) {
+    if (
+      userMenuOpen &&
+      userMenuContainer &&
+      !userMenuContainer.contains(event.target as Node)
+    ) {
+      userMenuOpen = false;
+    }
+  }
+
+  function handleLogoutClick() {
+    closeMenus();
+    onLogout();
+  }
 
   onMount(() => {
     resolvedTheme = getResolvedTheme();
@@ -26,18 +68,47 @@
     });
   });
 
+  $effect(() => {
+    void currentRoute;
+    userMenuOpen = false;
+    mobileMenuOpen = false;
+  });
+
   const lang = $derived(user.language_code);
   const initial = $derived(
     (user.display_name?.trim().charAt(0) || 'U').toUpperCase(),
   );
+  const displayName = $derived(user.display_name || t(lang, 'nav.defaultUser'));
   const themeToggleLabel = $derived(
     t(lang, resolvedTheme === 'dark' ? 'theme.toggleLight' : 'theme.toggleDark'),
   );
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
+
+{#snippet userAvatar()}
+  {#if user.picture_url}
+    <img
+      src={user.picture_url}
+      alt={user.display_name || t(lang, 'nav.userAvatar')}
+      class="rounded-circle avatar-img border"
+    />
+  {:else}
+    <span
+      class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center avatar-img small fw-semibold"
+    >
+      {initial}
+    </span>
+  {/if}
+{/snippet}
+
 <nav class="navbar navbar-expand-md bg-body border-bottom shadow-sm sticky-top">
-  <div class="container app-container">
-    <a class="navbar-brand d-flex align-items-center gap-2 fw-semibold" href="#/">
+  <div class="container navbar-container">
+    <a
+      class="navbar-brand d-flex align-items-center gap-2 fw-semibold me-md-4"
+      href="#/"
+      onclick={closeMenus}
+    >
       <img
         src="/icon/money_manager_trans_v1.png"
         alt={t(lang, 'app.title')}
@@ -48,7 +119,23 @@
       <span>{t(lang, 'app.title')}</span>
     </a>
 
-    <div class="d-flex align-items-center gap-2 order-md-last ms-auto ms-md-2">
+    <ul class="navbar-nav d-none d-md-flex flex-row align-items-center gap-1 me-auto">
+      {#each primaryNavItems as item (item.route)}
+        <li class="nav-item">
+          <a
+            class="nav-link nav-pill-link"
+            class:active={currentRoute === item.route}
+            aria-current={currentRoute === item.route ? 'page' : undefined}
+            href={item.href}
+            onclick={closeMenus}
+          >
+            {t(lang, item.labelKey)}
+          </a>
+        </li>
+      {/each}
+    </ul>
+
+    <div class="d-flex align-items-center gap-2 ms-auto">
       <button
         id="theme-toggle-btn"
         type="button"
@@ -86,87 +173,122 @@
         {/if}
       </button>
 
+      <div class="position-relative d-none d-md-block" bind:this={userMenuContainer}>
+        <button
+          id="user-menu-btn"
+          type="button"
+          class="btn btn-sm d-inline-flex align-items-center gap-1 rounded-pill border bg-body-tertiary px-2 py-1"
+          aria-expanded={userMenuOpen}
+          aria-haspopup="menu"
+          aria-label={displayName}
+          onclick={() => (userMenuOpen = !userMenuOpen)}
+        >
+          {@render userAvatar()}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="12"
+            height="12"
+            fill="currentColor"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            class="text-body-secondary"
+          >
+            <path
+              fill-rule="evenodd"
+              d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708"
+            />
+          </svg>
+        </button>
+
+        {#if userMenuOpen}
+          <div
+            class="dropdown-menu dropdown-menu-end show shadow-sm mt-2"
+            role="menu"
+            style="min-width: 200px; top: 100%; right: 0; left: auto;"
+          >
+            <div class="dropdown-header fw-semibold text-body text-truncate">
+              {displayName}
+            </div>
+            <hr class="dropdown-divider my-1" />
+            <a
+              class="dropdown-item"
+              class:active={currentRoute === 'settings'}
+              href="#/settings"
+              role="menuitem"
+              onclick={closeMenus}
+            >
+              {t(lang, 'nav.settings')}
+            </a>
+            <a
+              class="dropdown-item"
+              class:active={currentRoute === 'help'}
+              href="#/help"
+              role="menuitem"
+              onclick={closeMenus}
+            >
+              {t(lang, 'nav.help')}
+            </a>
+            <hr class="dropdown-divider my-1" />
+            <button
+              type="button"
+              class="dropdown-item text-danger"
+              role="menuitem"
+              onclick={handleLogoutClick}
+            >
+              {t(lang, 'nav.logout')}
+            </button>
+          </div>
+        {/if}
+      </div>
+
       <button
-        class="navbar-toggler"
+        id="mobile-menu-btn"
         type="button"
-        data-bs-toggle="collapse"
-        data-bs-target="#mainNavbar"
-        aria-controls="mainNavbar"
-        aria-expanded="false"
+        class="navbar-toggler d-md-none"
+        aria-controls="mobileNavbarMenu"
+        aria-expanded={mobileMenuOpen}
         aria-label={t(lang, 'nav.toggle')}
+        onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
       >
         <span class="navbar-toggler-icon"></span>
       </button>
     </div>
 
-    <div class="collapse navbar-collapse" id="mainNavbar">
-      <ul class="navbar-nav me-auto mb-2 mb-md-0">
-        <li class="nav-item">
-          <a
-            class="nav-link"
-            class:active={currentRoute === 'dashboard'}
-            aria-current={currentRoute === 'dashboard' ? 'page' : undefined}
-            href="#/"
-          >
-            {t(lang, 'nav.dashboard')}
-          </a>
-        </li>
-        <li class="nav-item">
-          <a
-            class="nav-link"
-            class:active={currentRoute === 'export'}
-            aria-current={currentRoute === 'export' ? 'page' : undefined}
-            href="#/export"
-          >
-            {t(lang, 'nav.export')}
-          </a>
-        </li>
-        <li class="nav-item">
-          <a
-            class="nav-link"
-            class:active={currentRoute === 'settings'}
-            aria-current={currentRoute === 'settings' ? 'page' : undefined}
-            href="#/settings"
-          >
-            {t(lang, 'nav.settings')}
-          </a>
-        </li>
-        <li class="nav-item">
-          <a
-            class="nav-link"
-            class:active={currentRoute === 'help'}
-            aria-current={currentRoute === 'help' ? 'page' : undefined}
-            href="#/help"
-          >
-            {t(lang, 'nav.help')}
-          </a>
-        </li>
-      </ul>
+    {#if mobileMenuOpen}
+      <div id="mobileNavbarMenu" class="w-100 d-md-none border-top mt-2 pt-2 pb-1">
+        <ul class="navbar-nav gap-1 mb-2">
+          {#each mobileNavItems as item (item.route)}
+            <li class="nav-item">
+              <a
+                class="nav-link nav-pill-link"
+                class:active={currentRoute === item.route}
+                aria-current={currentRoute === item.route ? 'page' : undefined}
+                href={item.href}
+                onclick={closeMenus}
+              >
+                {t(lang, item.labelKey)}
+              </a>
+            </li>
+          {/each}
+        </ul>
 
-      <div class="d-flex align-items-center justify-content-between gap-2 pt-2 pt-md-0 border-top border-md-0">
-        <div class="d-flex align-items-center gap-2">
-          {#if user.picture_url}
-            <img
-              src={user.picture_url}
-              alt={user.display_name || t(lang, 'nav.userAvatar')}
-              class="rounded-circle avatar-img border"
-            />
-          {:else}
-            <span
-              class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center avatar-img small fw-semibold"
-            >
-              {initial}
+        <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            {@render userAvatar()}
+            <span class="small fw-medium text-truncate" style="max-width: 180px;">
+              {displayName}
             </span>
-          {/if}
-          <span class="small fw-medium text-truncate" style="max-width: 150px;">
-            {user.display_name || t(lang, 'nav.defaultUser')}
-          </span>
-        </div>
+          </div>
 
-        <button type="button" class="btn btn-outline-danger btn-sm" onclick={onLogout}>
-          {t(lang, 'nav.logout')}
-        </button>
+          <button
+            type="button"
+            class="btn btn-outline-danger btn-sm flex-shrink-0"
+            onclick={handleLogoutClick}
+          >
+            {t(lang, 'nav.logout')}
+          </button>
+        </div>
       </div>
-    </div>
+    {/if}
   </div>
 </nav>

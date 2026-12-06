@@ -132,3 +132,26 @@ export async function shareTextMessage(
     return 'cancelled';
   }
 }
+
+export async function shareFlexMessage(
+  altText: string,
+  contents: Record<string, unknown>,
+  fallbackText: string,
+): Promise<'shared' | 'copied' | 'cancelled'> {
+  if (canShareTargetPicker()) {
+    try {
+      const res = await liff.shareTargetPicker([
+        { type: 'flex', altText, contents } as Parameters<typeof liff.shareTargetPicker>[0][number],
+      ]);
+      return res ? 'shared' : 'cancelled';
+    } catch {
+      return 'cancelled';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(fallbackText);
+    return 'copied';
+  } catch {
+    return 'cancelled';
+  }
+}

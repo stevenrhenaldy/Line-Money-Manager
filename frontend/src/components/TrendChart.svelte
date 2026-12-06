@@ -9,9 +9,21 @@
     selectedMonth: number;
     lang: string;
     onSelectMonth: (year: number, month: number) => void;
+    monthsRange?: 3 | 6 | 12;
+    onChangeRange?: (months: 3 | 6 | 12) => void;
+    showAverages?: boolean;
   }
 
-  let { trends, selectedYear, selectedMonth, lang, onSelectMonth }: Props = $props();
+  let {
+    trends,
+    selectedYear,
+    selectedMonth,
+    lang,
+    onSelectMonth,
+    monthsRange = 6,
+    onChangeRange,
+    showAverages = false,
+  }: Props = $props();
 
   const SVG_WIDTH = 600;
   const SVG_HEIGHT = 180;
@@ -20,8 +32,10 @@
   const CHART_BOTTOM = 148;
   const CHART_HEIGHT = CHART_BOTTOM - CHART_TOP;
   const CHART_WIDTH = SVG_WIDTH - PADDING_X * 2;
+  const NET_PADDING_Y = 8;
   const MIN_BAR_HEIGHT = 4;
   const GRID_STEPS = [0, 0.33, 0.67, 1];
+  const RANGE_OPTIONS: (3 | 6 | 12)[] = [3, 6, 12];
 
   const locale = $derived(lang === 'zh-TW' ? 'zh-TW' : lang === 'id' ? 'id-ID' : 'en-US');
   const months = $derived(trends?.months ?? []);
@@ -39,6 +53,52 @@
       }
     }
     return max > 0 ? max : 1;
+  });
+
+  const netRange = $derived.by(() => {
+    let min = 0;
+    let max = 0;
+    for (const pt of months) {
+      if (pt.balance < min) {
+        min = pt.balance;
+      }
+      if (pt.balance > max) {
+        max = pt.balance;
+      }
+    }
+    return { min, max };
+  });
+
+  function netY(balance: number): number {
+    const usableHeight = CHART_HEIGHT - NET_PADDING_Y * 2;
+    const bottomY = CHART_BOTTOM - NET_PADDING_Y;
+    const span = netRange.max - netRange.min;
+    if (span <= 0) {
+      return bottomY;
+    }
+    const ratio = (balance - netRange.min) / span;
+    return bottomY - ratio * usableHeight;
+  }
+
+  const avgIncome = $derived.by(() => {
+    if (months.length === 0) {
+      return 0;
+    }
+    return months.reduce((sum, pt) => sum + pt.income, 0) / months.length;
+  });
+
+  const avgExpense = $derived.by(() => {
+    if (months.length === 0) {
+      return 0;
+    }
+    return months.reduce((sum, pt) => sum + pt.expense, 0) / months.length;
+  });
+
+  const avgNet = $derived.by(() => {
+    if (months.length === 0) {
+      return 0;
+    }
+    return months.reduce((sum, pt) => sum + pt.balance, 0) / months.length;
   });
 
   function barHeight(value: number): number {
@@ -69,11 +129,16 @@
     );
   }
 
+  function formatSignedAmount(value: number): string {
+    return `${value < 0 ? '-' : ''}${symbol}${formatNumber(Math.abs(value), decimals)}`;
+  }
+
   function buildTooltip(pt: MonthlyTrendPoint): string {
     const title = formatMonthYear(pt.year, pt.month, lang);
     const inc = `${t(lang, 'dashboard.income')}: ${symbol}${formatNumber(pt.income, decimals)}`;
     const exp = `${t(lang, 'dashboard.expenses')}: ${symbol}${formatNumber(pt.expense, decimals)}`;
-    return `${title}\n${inc}\n${exp}`;
+    const net = `${t(lang, 'analytics.netBalance')}: ${formatSignedAmount(pt.balance)}`;
+    return `${title}\n${inc}\n${exp}\n${net}`;
   }
 
   function handleColumnKeydown(event: KeyboardEvent, pt: MonthlyTrendPoint): void {
@@ -89,25 +154,58 @@
   {@const colWidth = CHART_WIDTH / count}
   {@const barWidth = Math.min(22, Math.max(10, (colWidth - 28) / 2))}
   {@const barGap = 4}
+  {@const netPoints = months.map((pt, idx) => ({
+    key: `${pt.year}-${pt.month}`,
+    x: PADDING_X + idx * colWidth + colWidth / 2,
+    y: netY(pt.balance),
+  }))}
+  {@const polylinePoints = netPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
   <div class="card card-compact border-0 shadow-sm mb-3">
     <div class="card-body p-3">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h6 fw-semibold mb-0">{t(lang, 'dashboard.trendTitle')}</h2>
-        <div class="d-flex align-items-center gap-3 small text-body-secondary">
-          <span class="d-inline-flex align-items-center gap-1">
-            <span
-              class="rounded-1 d-inline-block"
-              style="width: 10px; height: 10px; background-color: #198754;"
-            ></span>
-            <span>{t(lang, 'dashboard.income')}</span>
-          </span>
-          <span class="d-inline-flex align-items-center gap-1">
-            <span
-              class="rounded-1 d-inline-block"
-              style="width: 10px; height: 10px; background-color: #dc3545;"
-            ></span>
-            <span>{t(lang, 'dashboard.expenses')}</span>
-          </span>
+
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary">
+            <span class="d-inline-flex align-items-center gap-1">
+              <span
+                class="rounded-1 d-inline-block"
+                style="width: 10px; height: 10px; background-color: #198754;"
+              ></span>
+              <span>{t(lang, 'dashboard.income')}</span>
+            </span>
+            <span class="d-inline-flex align-items-center gap-1">
+              <span
+                class="rounded-1 d-inline-block"
+                style="width: 10px; height: 10px; background-color: #dc3545;"
+              ></span>
+              <span>{t(lang, 'dashboard.expenses')}</span>
+            </span>
+            <span class="d-inline-flex align-items-center gap-1">
+              <span
+                class="rounded-circle d-inline-block"
+                style="width: 8px; height: 8px; background-color: #0d6efd;"
+              ></span>
+              <span>{t(lang, 'analytics.netBalance')}</span>
+            </span>
+          </div>
+
+          {#if onChangeRange}
+            <div class="btn-group btn-group-sm" role="group" aria-label={t(lang, 'dashboard.trendTitle')}>
+              {#each RANGE_OPTIONS as option (option)}
+                <button
+                  type="button"
+                  class="btn"
+                  class:btn-primary={monthsRange === option}
+                  class:btn-outline-secondary={monthsRange !== option}
+                  aria-pressed={monthsRange === option}
+                  onclick={() => onChangeRange(option)}
+                >
+                  {t(lang, `analytics.range${option}m`)}
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
       </div>
 
@@ -131,6 +229,20 @@
             stroke-width="1"
           />
         {/each}
+
+        {#if netRange.min < 0 && netRange.max > 0}
+          {@const zeroY = netY(0)}
+          <line
+            x1={PADDING_X}
+            y1={zeroY}
+            x2={SVG_WIDTH - PADDING_X}
+            y2={zeroY}
+            stroke="#0d6efd"
+            stroke-opacity="0.3"
+            stroke-dasharray="2 3"
+            stroke-width="1"
+          />
+        {/if}
 
         {#each months as pt, idx (`${pt.year}-${pt.month}`)}
           {@const colX = PADDING_X + idx * colWidth}
@@ -180,7 +292,7 @@
               x={centerX}
               y={CHART_BOTTOM + 18}
               text-anchor="middle"
-              font-size="12"
+              font-size={count > 8 ? '11' : '12'}
               font-weight={isSelected ? '700' : '500'}
               fill={isSelected ? 'var(--bs-primary)' : 'var(--bs-secondary-color)'}
             >
@@ -188,7 +300,58 @@
             </text>
           </g>
         {/each}
+
+        {#if netPoints.length > 1}
+          <polyline
+            fill="none"
+            stroke="#0d6efd"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            points={polylinePoints}
+            style="pointer-events: none;"
+          />
+        {/if}
+
+        {#each netPoints as pt (pt.key)}
+          <circle
+            cx={pt.x}
+            cy={pt.y}
+            r="3.5"
+            fill="#0d6efd"
+            stroke="var(--bs-body-bg)"
+            stroke-width="1.5"
+            style="pointer-events: none;"
+          />
+        {/each}
       </svg>
+
+      {#if showAverages}
+        <div class="row g-2 text-center border-top pt-2 mt-2">
+          <div class="col-4">
+            <div class="text-body-secondary small">{t(lang, 'analytics.avgIncome')}</div>
+            <div class="fw-semibold text-success small">
+              {symbol}{formatNumber(avgIncome, decimals)}
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="text-body-secondary small">{t(lang, 'analytics.avgExpense')}</div>
+            <div class="fw-semibold text-danger small">
+              {symbol}{formatNumber(avgExpense, decimals)}
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="text-body-secondary small">{t(lang, 'analytics.avgNet')}</div>
+            <div
+              class="fw-semibold small"
+              class:text-primary={avgNet >= 0}
+              class:text-danger={avgNet < 0}
+            >
+              {formatSignedAmount(avgNet)}
+            </div>
+          </div>
+        </div>
+      {/if}
     </div>
   </div>
 {/if}

@@ -152,13 +152,24 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 	})
 
 	t.Run("Protected route rejects unauthenticated request", func(t *testing.T) {
-		for _, p := range []string{"/api/v1/transactions", "/api/v1/transactions/trends"} {
+		for _, p := range []string{"/api/v1/transactions", "/api/v1/transactions/analytics", "/api/v1/transactions/trends"} {
 			req := httptest.NewRequest(http.MethodGet, p, nil)
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, req)
 			if w.Code != http.StatusUnauthorized {
 				t.Fatalf("%s expected 401, got %d", p, w.Code)
 			}
+		}
+	})
+
+	t.Run("Analytics route is matched before :id route", func(t *testing.T) {
+		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/transactions/analytics?year=1999", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid year") {
+			t.Fatalf("expected 400 invalid year from Analytics handler, got %d: %s", w.Code, w.Body.String())
 		}
 	})
 
@@ -182,6 +193,12 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}{
 			{http.MethodGet, "/api/v1/transactions?year=1999"},
 			{http.MethodGet, "/api/v1/transactions?month=13"},
+			{http.MethodGet, "/api/v1/transactions/analytics?year=1999"},
+			{http.MethodGet, "/api/v1/transactions/analytics?year=2101"},
+			{http.MethodGet, "/api/v1/transactions/analytics?year=abc"},
+			{http.MethodGet, "/api/v1/transactions/analytics?month=0"},
+			{http.MethodGet, "/api/v1/transactions/analytics?month=13"},
+			{http.MethodGet, "/api/v1/transactions/analytics?month=abc"},
 			{http.MethodGet, "/api/v1/transactions/trends?months=0"},
 			{http.MethodGet, "/api/v1/transactions/trends?months=13"},
 			{http.MethodGet, "/api/v1/transactions/trends?months=abc"},

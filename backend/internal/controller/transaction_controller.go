@@ -25,24 +25,9 @@ func NewTransactionController(txService *service.TransactionService) *Transactio
 
 func (ctrl *TransactionController) List(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	var year, month int
-
-	if yearStr := c.Query("year"); yearStr != "" {
-		parsed, err := strconv.Atoi(yearStr)
-		if err != nil || parsed < 2000 || parsed > 2100 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid year, must be between 2000 and 2100"})
-			return
-		}
-		year = parsed
-	}
-
-	if monthStr := c.Query("month"); monthStr != "" {
-		parsed, err := strconv.Atoi(monthStr)
-		if err != nil || parsed < 1 || parsed > 12 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid month, must be between 1 and 12"})
-			return
-		}
-		month = parsed
+	year, month, ok := parseYearMonthQuery(c)
+	if !ok {
+		return
 	}
 
 	resp, err := ctrl.txService.ListMonthly(c.Request.Context(), userID, year, month)
@@ -52,6 +37,46 @@ func (ctrl *TransactionController) List(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+func (ctrl *TransactionController) Analytics(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	year, month, ok := parseYearMonthQuery(c)
+	if !ok {
+		return
+	}
+
+	resp, err := ctrl.txService.GetAnalytics(c.Request.Context(), userID, year, month)
+	if err != nil {
+		handleTransactionError(c, "get transaction analytics", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+func parseYearMonthQuery(c *gin.Context) (int, int, bool) {
+	var year, month int
+
+	if yearStr := strings.TrimSpace(c.Query("year")); yearStr != "" {
+		parsed, err := strconv.Atoi(yearStr)
+		if err != nil || parsed < 2000 || parsed > 2100 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid year, must be between 2000 and 2100"})
+			return 0, 0, false
+		}
+		year = parsed
+	}
+
+	if monthStr := strings.TrimSpace(c.Query("month")); monthStr != "" {
+		parsed, err := strconv.Atoi(monthStr)
+		if err != nil || parsed < 1 || parsed > 12 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid month, must be between 1 and 12"})
+			return 0, 0, false
+		}
+		month = parsed
+	}
+
+	return year, month, true
 }
 
 func (ctrl *TransactionController) Trends(c *gin.Context) {

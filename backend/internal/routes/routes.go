@@ -62,6 +62,7 @@ func NewRouter(
 			protected.GET("/settings/options", authCtrl.SettingsOptions)
 
 			protected.GET("/transactions", txCtrl.List)
+			protected.GET("/transactions/analytics", txCtrl.Analytics)
 			protected.GET("/transactions/trends", txCtrl.Trends)
 			protected.GET("/transactions/search", txCtrl.Search)
 			protected.POST("/transactions", txCtrl.Create)

@@ -146,3 +146,70 @@ export interface ExportPayload {
   start_date?: string;
   end_date?: string;
 }
+
+export interface AnalyticsSummary {
+  income: number;
+  expense: number;
+  balance: number;
+  savings_rate: number | null;
+  prev_income: number;
+  prev_expense: number;
+  prev_balance: number;
+  prev_savings_rate: number | null;
+  income_mom_pct: number | null;
+  expense_mom_pct: number | null;
+  daily_avg_expense: number;
+  projected_expense: number | null;
+  transaction_count: number;
+}
+
+export interface DailyAnalyticsPoint {
+  date: string;
+  day: number;
+  weekday: number;
+  income: number;
+  expense: number;
+  net: number;
+  cumulative_balance: number;
+}
+
+export interface WeekdayStat {
+  weekday: number;
+  total_expense: number;
+  avg_expense: number;
+  day_count: number;
+}
+
+export interface CategoryBreakdownItem {
+  category_id: number | null;
+  category_name: string;
+  amount: number;
+  percentage: number;
+  count: number;
+}
+
+export interface CategoryTrendItem {
+  category_name: string;
+  current_amount: number;
+  three_month_avg: number;
+  change_pct: number | null;
+}
+
+export interface AnalyticsResponse {
+  year: number;
+  month: number;
+  days_in_month: number;
+  elapsed_days: number;
+  is_current_month: boolean;
+  currency_symbol: string;
+  currency_decimals: number;
+  summary: AnalyticsSummary;
+  daily_series: DailyAnalyticsPoint[];
+  weekday_stats: WeekdayStat[];
+  weekday_avg_expense: number;
+  weekend_avg_expense: number;
+  expense_categories: CategoryBreakdownItem[];
+  income_categories: CategoryBreakdownItem[];
+  category_trends: CategoryTrendItem[];
+  top_expenses: TransactionItem[];
+}

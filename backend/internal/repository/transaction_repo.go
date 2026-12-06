@@ -16,6 +16,11 @@ type MonthlyAggregateRow struct {
 	Total float64
 }
 
+type CategoryAggregateRow struct {
+	CategoryName string
+	Total        float64
+}
+
 type TransactionRepository struct {
 	db *gorm.DB
 }
@@ -153,6 +158,15 @@ func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID
 	err := r.db.WithContext(ctx).Raw(
 		`SELECT EXTRACT(YEAR FROM date)::int AS year, EXTRACT(MONTH FROM date)::int AS month, type, COALESCE(SUM(amount), 0)::float8 AS total FROM transactions WHERE user_id = ? AND step >= ? AND date >= ? AND date < ? GROUP BY year, month, type ORDER BY year ASC, month ASC`,
 		userID, model.StepCompleteGuided, start, end,
+	).Scan(&rows).Error
+	return rows, err
+}
+
+func (r *TransactionRepository) GetCategoryExpenseAggregates(ctx context.Context, userID uint64, start, end time.Time) ([]CategoryAggregateRow, error) {
+	var rows []CategoryAggregateRow
+	err := r.db.WithContext(ctx).Raw(
+		`SELECT COALESCE(c.name, 'other expense') AS category_name, COALESCE(SUM(transactions.amount), 0)::float8 AS total FROM transactions LEFT JOIN categories c ON c.id = transactions.category_id WHERE transactions.user_id = ? AND transactions.step >= ? AND transactions.type = ? AND transactions.date >= ? AND transactions.date < ? GROUP BY COALESCE(c.name, 'other expense') ORDER BY total DESC`,
+		userID, model.StepCompleteGuided, model.TypeExpense, start, end,
 	).Scan(&rows).Error
 	return rows, err
 }

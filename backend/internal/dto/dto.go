@@ -73,6 +73,73 @@ type MonthlyTrendsResponse struct {
 	Months           []MonthlyTrendPoint `json:"months"`
 }
 
+type AnalyticsSummary struct {
+	Income           float64  `json:"income"`
+	Expense          float64  `json:"expense"`
+	Balance          float64  `json:"balance"`
+	SavingsRate      *float64 `json:"savings_rate"`
+	PrevIncome       float64  `json:"prev_income"`
+	PrevExpense      float64  `json:"prev_expense"`
+	PrevBalance      float64  `json:"prev_balance"`
+	PrevSavingsRate  *float64 `json:"prev_savings_rate"`
+	IncomeMoMPct     *float64 `json:"income_mom_pct"`
+	ExpenseMoMPct    *float64 `json:"expense_mom_pct"`
+	DailyAvgExpense  float64  `json:"daily_avg_expense"`
+	ProjectedExpense *float64 `json:"projected_expense"`
+	TransactionCount int      `json:"transaction_count"`
+}
+
+type DailyAnalyticsPoint struct {
+	Date              string  `json:"date"`
+	Day               int     `json:"day"`
+	Weekday           int     `json:"weekday"`
+	Income            float64 `json:"income"`
+	Expense           float64 `json:"expense"`
+	Net               float64 `json:"net"`
+	CumulativeBalance float64 `json:"cumulative_balance"`
+}
+
+type WeekdayStat struct {
+	Weekday      int     `json:"weekday"`
+	TotalExpense float64 `json:"total_expense"`
+	AvgExpense   float64 `json:"avg_expense"`
+	DayCount     int     `json:"day_count"`
+}
+
+type CategoryBreakdownItem struct {
+	CategoryID   *uint64 `json:"category_id"`
+	CategoryName string  `json:"category_name"`
+	Amount       float64 `json:"amount"`
+	Percentage   float64 `json:"percentage"`
+	Count        int     `json:"count"`
+}
+
+type CategoryTrendItem struct {
+	CategoryName  string   `json:"category_name"`
+	CurrentAmount float64  `json:"current_amount"`
+	ThreeMonthAvg float64  `json:"three_month_avg"`
+	ChangePct     *float64 `json:"change_pct"`
+}
+
+type AnalyticsResponse struct {
+	Year              int                     `json:"year"`
+	Month             int                     `json:"month"`
+	DaysInMonth       int                     `json:"days_in_month"`
+	ElapsedDays       int                     `json:"elapsed_days"`
+	IsCurrentMonth    bool                    `json:"is_current_month"`
+	CurrencySymbol    string                  `json:"currency_symbol"`
+	CurrencyDecimals  int                     `json:"currency_decimals"`
+	Summary           AnalyticsSummary        `json:"summary"`
+	DailySeries       []DailyAnalyticsPoint   `json:"daily_series"`
+	WeekdayStats      []WeekdayStat           `json:"weekday_stats"`
+	WeekdayAvgExpense float64                 `json:"weekday_avg_expense"`
+	WeekendAvgExpense float64                 `json:"weekend_avg_expense"`
+	ExpenseCategories []CategoryBreakdownItem `json:"expense_categories"`
+	IncomeCategories  []CategoryBreakdownItem `json:"income_categories"`
+	CategoryTrends    []CategoryTrendItem     `json:"category_trends"`
+	TopExpenses       []TransactionItem       `json:"top_expenses"`
+}
+
 type SearchTransactionsResponse struct {
 	Engine string            `json:"engine"`
 	Query  string            `json:"query"`

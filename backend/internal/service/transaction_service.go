@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,19 +17,45 @@ func round2(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
+func ptrFloat(v float64) *float64 {
+	return &v
+}
+
 var (
 	ErrForbidden   = errors.New("forbidden")
 	ErrInvalidDate = errors.New("invalid date format, expected YYYY-MM-DD")
 )
 
+type transactionRepository interface {
+	Create(ctx context.Context, tx *model.Transaction) error
+	FindByID(ctx context.Context, id uint64) (*model.Transaction, error)
+	ListCompletedByMonth(ctx context.Context, userID uint64, year, month int) ([]model.Transaction, error)
+	UpdateFields(ctx context.Context, id uint64, fields map[string]any) error
+	DeleteByID(ctx context.Context, id uint64) (int64, error)
+	SearchCompleted(ctx context.Context, userID uint64, query string, txType *model.TransactionType, categoryID *uint64, limit int) ([]model.Transaction, error)
+	GetMonthlyAggregates(ctx context.Context, userID uint64, start, end time.Time) ([]repository.MonthlyAggregateRow, error)
+	GetCategoryExpenseAggregates(ctx context.Context, userID uint64, start, end time.Time) ([]repository.CategoryAggregateRow, error)
+}
+
+type userFinder interface {
+	FindByID(ctx context.Context, id uint64) (*model.User, error)
+}
+
 type TransactionService struct {
-	txRepo    *repository.TransactionRepository
-	userRepo  *repository.UserRepository
+	txRepo    transactionRepository
+	userRepo  userFinder
 	searchSvc *SearchService
 }
 
 func NewTransactionService(txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *TransactionService {
-	return &TransactionService{txRepo: txRepo, userRepo: userRepo}
+	svc := &TransactionService{}
+	if txRepo != nil {
+		svc.txRepo = txRepo
+	}
+	if userRepo != nil {
+		svc.userRepo = userRepo
+	}
+	return svc
 }
 
 // SetSearchService wires optional Meilisearch indexing and search into TransactionService.
@@ -63,21 +90,14 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 	days := make([]dto.DailyTransactionGroup, 0)
 
 	for _, tx := range items {
-		dateStr := ""
-		if tx.Date != nil {
-			dateStr = tx.Date.Format("2006-01-02")
-		}
-		catName := ""
-		if tx.Category != nil {
-			catName = tx.Category.Name
-		}
+		item := toTransactionItem(tx, symbol, decimals)
 
-		idx, exists := dayIndex[dateStr]
+		idx, exists := dayIndex[item.Date]
 		if !exists {
 			idx = len(days)
-			dayIndex[dateStr] = idx
+			dayIndex[item.Date] = idx
 			days = append(days, dto.DailyTransactionGroup{
-				Date:             dateStr,
+				Date:             item.Date,
 				CurrencySymbol:   symbol,
 				CurrencyDecimals: decimals,
 				Items:            make([]dto.TransactionItem, 0),
@@ -92,17 +112,7 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 			days[idx].Expense += tx.Amount
 		}
 
-		days[idx].Items = append(days[idx].Items, dto.TransactionItem{
-			ID:               tx.ID,
-			Type:             tx.Type,
-			CategoryID:       tx.CategoryID,
-			CategoryName:     catName,
-			Amount:           round2(tx.Amount),
-			Date:             dateStr,
-			Note:             tx.Note,
-			CurrencySymbol:   symbol,
-			CurrencyDecimals: decimals,
-		})
+		days[idx].Items = append(days[idx].Items, item)
 	}
 
 	for i := range days {
@@ -187,6 +197,381 @@ func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, month
 	}, nil
 }
 
+// GetAnalytics returns comprehensive monthly analytics, daily series, weekday/weekend spending stats,
+// category breakdowns, trailing 3-month category trends, and top expenses for the given month.
+func (s *TransactionService) GetAnalytics(ctx context.Context, userID uint64, year, month int) (*dto.AnalyticsResponse, error) {
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := user.Now()
+	if year == 0 {
+		year = now.Year()
+	}
+	if month == 0 {
+		month = int(now.Month())
+	}
+
+	daysInMonth := time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	isCurrentMonth := year == now.Year() && month == int(now.Month())
+	elapsedDays := daysInMonth
+	if isCurrentMonth {
+		elapsedDays = now.Day()
+	} else if year > now.Year() || (year == now.Year() && month > int(now.Month())) {
+		elapsedDays = 0
+	}
+
+	monthStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
+	prevMonthStart := monthStart.AddDate(0, -1, 0)
+	trailingStart := monthStart.AddDate(0, -3, 0)
+
+	items, err := s.txRepo.ListCompletedByMonth(ctx, userID, year, month)
+	if err != nil {
+		return nil, err
+	}
+	prevRows, err := s.txRepo.GetMonthlyAggregates(ctx, userID, prevMonthStart, monthStart)
+	if err != nil {
+		return nil, err
+	}
+	trailingRows, err := s.txRepo.GetCategoryExpenseAggregates(ctx, userID, trailingStart, monthStart)
+	if err != nil {
+		return nil, err
+	}
+
+	var totalIncome, totalExpense float64
+	dailyIncome := make([]float64, daysInMonth+1)
+	dailyExpense := make([]float64, daysInMonth+1)
+	var weekdayExpense [7]float64
+
+	expenseCatAcc := make(map[string]*categoryAcc)
+	incomeCatAcc := make(map[string]*categoryAcc)
+	expenseTxs := make([]model.Transaction, 0)
+
+	for _, tx := range items {
+		switch tx.Type {
+		case model.TypeIncome:
+			totalIncome += tx.Amount
+			if tx.Date != nil {
+				d := tx.Date.Day()
+				if d >= 1 && d <= daysInMonth {
+					dailyIncome[d] += tx.Amount
+				}
+			}
+			accumulateCategory(incomeCatAcc, tx)
+		case model.TypeExpense:
+			totalExpense += tx.Amount
+			if tx.Date != nil {
+				d := tx.Date.Day()
+				if d >= 1 && d <= daysInMonth {
+					dailyExpense[d] += tx.Amount
+				}
+				wd := int(tx.Date.Weekday())
+				weekdayExpense[wd] += tx.Amount
+			}
+			accumulateCategory(expenseCatAcc, tx)
+			expenseTxs = append(expenseTxs, tx)
+		}
+	}
+
+	income := round2(totalIncome)
+	expense := round2(totalExpense)
+	balance := round2(income - expense)
+
+	var prevIncomeRaw, prevExpenseRaw float64
+	for _, row := range prevRows {
+		switch row.Type {
+		case model.TypeIncome:
+			prevIncomeRaw += row.Total
+		case model.TypeExpense:
+			prevExpenseRaw += row.Total
+		}
+	}
+	prevIncome := round2(prevIncomeRaw)
+	prevExpense := round2(prevExpenseRaw)
+	prevBalance := round2(prevIncome - prevExpense)
+
+	var dailyAvgExpense float64
+	if elapsedDays > 0 {
+		dailyAvgExpense = round2(expense / float64(elapsedDays))
+	}
+	var projectedExpense *float64
+	if isCurrentMonth && elapsedDays > 0 {
+		projectedExpense = ptrFloat(round2(dailyAvgExpense * float64(daysInMonth)))
+	}
+
+	dailySeries := make([]dto.DailyAnalyticsPoint, 0, daysInMonth)
+	var runningBalance float64
+	for d := 1; d <= daysInMonth; d++ {
+		dayDate := time.Date(year, time.Month(month), d, 0, 0, 0, 0, time.UTC)
+		dayInc := round2(dailyIncome[d])
+		dayExp := round2(dailyExpense[d])
+		net := round2(dayInc - dayExp)
+		runningBalance = round2(runningBalance + net)
+		dailySeries = append(dailySeries, dto.DailyAnalyticsPoint{
+			Date:              dayDate.Format("2006-01-02"),
+			Day:               d,
+			Weekday:           int(dayDate.Weekday()),
+			Income:            dayInc,
+			Expense:           dayExp,
+			Net:               net,
+			CumulativeBalance: runningBalance,
+		})
+	}
+
+	weekdayStats, weekdayAvgExpense, weekendAvgExpense := buildWeekdayStats(year, month, elapsedDays, weekdayExpense)
+	expenseCategories := buildCategoryBreakdown(expenseCatAcc, expense)
+	incomeCategories := buildCategoryBreakdown(incomeCatAcc, income)
+	categoryTrends := buildCategoryTrends(expenseCategories, trailingRows)
+
+	symbol := user.CurrencySymbol()
+	decimals := user.CurrencyDecimals()
+	topExpenses := buildTopExpenses(expenseTxs, symbol, decimals, 5)
+
+	return &dto.AnalyticsResponse{
+		Year:             year,
+		Month:            month,
+		DaysInMonth:      daysInMonth,
+		ElapsedDays:      elapsedDays,
+		IsCurrentMonth:   isCurrentMonth,
+		CurrencySymbol:   symbol,
+		CurrencyDecimals: decimals,
+		Summary: dto.AnalyticsSummary{
+			Income:           income,
+			Expense:          expense,
+			Balance:          balance,
+			SavingsRate:      calcSavingsRate(income, expense),
+			PrevIncome:       prevIncome,
+			PrevExpense:      prevExpense,
+			PrevBalance:      prevBalance,
+			PrevSavingsRate:  calcSavingsRate(prevIncome, prevExpense),
+			IncomeMoMPct:     calcPctChange(income, prevIncome),
+			ExpenseMoMPct:    calcPctChange(expense, prevExpense),
+			DailyAvgExpense:  dailyAvgExpense,
+			ProjectedExpense: projectedExpense,
+			TransactionCount: len(items),
+		},
+		DailySeries:       dailySeries,
+		WeekdayStats:      weekdayStats,
+		WeekdayAvgExpense: weekdayAvgExpense,
+		WeekendAvgExpense: weekendAvgExpense,
+		ExpenseCategories: expenseCategories,
+		IncomeCategories:  incomeCategories,
+		CategoryTrends:    categoryTrends,
+		TopExpenses:       topExpenses,
+	}, nil
+}
+
+type categoryAcc struct {
+	categoryID *uint64
+	name       string
+	amount     float64
+	count      int
+}
+
+func accumulateCategory(accMap map[string]*categoryAcc, tx model.Transaction) {
+	name := "other expense"
+	if tx.Type == model.TypeIncome {
+		name = "other income"
+	}
+	if tx.Category != nil && tx.Category.Name != "" {
+		name = tx.Category.Name
+	}
+
+	entry, ok := accMap[name]
+	if !ok {
+		entry = &categoryAcc{
+			categoryID: tx.CategoryID,
+			name:       name,
+		}
+		accMap[name] = entry
+	} else if entry.categoryID == nil && tx.CategoryID != nil {
+		entry.categoryID = tx.CategoryID
+	}
+	entry.amount += tx.Amount
+	entry.count++
+}
+
+func buildCategoryBreakdown(accMap map[string]*categoryAcc, total float64) []dto.CategoryBreakdownItem {
+	items := make([]dto.CategoryBreakdownItem, 0, len(accMap))
+	for _, entry := range accMap {
+		amt := round2(entry.amount)
+		var pct float64
+		if total > 0 {
+			pct = round2(amt / total * 100)
+		}
+		items = append(items, dto.CategoryBreakdownItem{
+			CategoryID:   entry.categoryID,
+			CategoryName: entry.name,
+			Amount:       amt,
+			Percentage:   pct,
+			Count:        entry.count,
+		})
+	}
+	slices.SortFunc(items, func(a, b dto.CategoryBreakdownItem) int {
+		if a.Amount != b.Amount {
+			if a.Amount > b.Amount {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.CategoryName, b.CategoryName)
+	})
+	return items
+}
+
+func buildWeekdayStats(year, month, elapsedDays int, weekdayTotals [7]float64) ([]dto.WeekdayStat, float64, float64) {
+	var dayCounts [7]int
+	for d := 1; d <= elapsedDays; d++ {
+		wd := int(time.Date(year, time.Month(month), d, 0, 0, 0, 0, time.UTC).Weekday())
+		dayCounts[wd]++
+	}
+
+	stats := make([]dto.WeekdayStat, 7)
+	var monFriTotal, satSunTotal float64
+	var monFriDays, satSunDays int
+
+	for wd := 0; wd < 7; wd++ {
+		total := round2(weekdayTotals[wd])
+		cnt := dayCounts[wd]
+		var avg float64
+		if cnt > 0 {
+			avg = round2(total / float64(cnt))
+		}
+		stats[wd] = dto.WeekdayStat{
+			Weekday:      wd,
+			TotalExpense: total,
+			AvgExpense:   avg,
+			DayCount:     cnt,
+		}
+		if wd >= int(time.Monday) && wd <= int(time.Friday) {
+			monFriTotal += weekdayTotals[wd]
+			monFriDays += cnt
+		} else {
+			satSunTotal += weekdayTotals[wd]
+			satSunDays += cnt
+		}
+	}
+
+	var weekdayAvg, weekendAvg float64
+	if monFriDays > 0 {
+		weekdayAvg = round2(monFriTotal / float64(monFriDays))
+	}
+	if satSunDays > 0 {
+		weekendAvg = round2(satSunTotal / float64(satSunDays))
+	}
+	return stats, weekdayAvg, weekendAvg
+}
+
+func buildCategoryTrends(expenseCategories []dto.CategoryBreakdownItem, trailingRows []repository.CategoryAggregateRow) []dto.CategoryTrendItem {
+	trailingMap := make(map[string]float64, len(trailingRows))
+	for _, row := range trailingRows {
+		trailingMap[row.CategoryName] += row.Total
+	}
+
+	limit := len(expenseCategories)
+	if limit > 6 {
+		limit = 6
+	}
+	trends := make([]dto.CategoryTrendItem, 0, limit)
+	for i := 0; i < limit; i++ {
+		cat := expenseCategories[i]
+		threeMonthAvg := round2(trailingMap[cat.CategoryName] / 3.0)
+		trends = append(trends, dto.CategoryTrendItem{
+			CategoryName:  cat.CategoryName,
+			CurrentAmount: cat.Amount,
+			ThreeMonthAvg: threeMonthAvg,
+			ChangePct:     calcPctChange(cat.Amount, threeMonthAvg),
+		})
+	}
+	return trends
+}
+
+func buildTopExpenses(expenses []model.Transaction, symbol string, decimals, limit int) []dto.TransactionItem {
+	slices.SortFunc(expenses, func(a, b model.Transaction) int {
+		if a.Amount != b.Amount {
+			if a.Amount > b.Amount {
+				return -1
+			}
+			return 1
+		}
+		if cmp := compareDatesDesc(a.Date, b.Date); cmp != 0 {
+			return cmp
+		}
+		if a.ID > b.ID {
+			return -1
+		}
+		if a.ID < b.ID {
+			return 1
+		}
+		return 0
+	})
+
+	if len(expenses) > limit {
+		expenses = expenses[:limit]
+	}
+	top := make([]dto.TransactionItem, 0, len(expenses))
+	for _, tx := range expenses {
+		top = append(top, toTransactionItem(tx, symbol, decimals))
+	}
+	return top
+}
+
+func compareDatesDesc(a, b *time.Time) int {
+	if a == nil && b == nil {
+		return 0
+	}
+	if a == nil {
+		return 1
+	}
+	if b == nil {
+		return -1
+	}
+	if a.After(*b) {
+		return -1
+	}
+	if a.Before(*b) {
+		return 1
+	}
+	return 0
+}
+
+func calcSavingsRate(income, expense float64) *float64 {
+	if income <= 0 {
+		return nil
+	}
+	return ptrFloat(round2((income - expense) / income * 100))
+}
+
+func calcPctChange(curr, base float64) *float64 {
+	if base <= 0 {
+		return nil
+	}
+	return ptrFloat(round2((curr - base) / base * 100))
+}
+
+func toTransactionItem(tx model.Transaction, symbol string, decimals int) dto.TransactionItem {
+	dateStr := ""
+	if tx.Date != nil {
+		dateStr = tx.Date.Format("2006-01-02")
+	}
+	catName := ""
+	if tx.Category != nil {
+		catName = tx.Category.Name
+	}
+	return dto.TransactionItem{
+		ID:               tx.ID,
+		Type:             tx.Type,
+		CategoryID:       tx.CategoryID,
+		CategoryName:     catName,
+		Amount:           round2(tx.Amount),
+		Date:             dateStr,
+		Note:             tx.Note,
+		CurrencySymbol:   symbol,
+		CurrencyDecimals: decimals,
+	}
+}
+
 func (s *TransactionService) GetOwned(ctx context.Context, userID, txID uint64) (*dto.TransactionItem, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
@@ -200,26 +585,8 @@ func (s *TransactionService) GetOwned(ctx context.Context, userID, txID uint64) 
 		return nil, ErrForbidden
 	}
 
-	dateStr := ""
-	if tx.Date != nil {
-		dateStr = tx.Date.Format("2006-01-02")
-	}
-	catName := ""
-	if tx.Category != nil {
-		catName = tx.Category.Name
-	}
-
-	return &dto.TransactionItem{
-		ID:               tx.ID,
-		Type:             tx.Type,
-		CategoryID:       tx.CategoryID,
-		CategoryName:     catName,
-		Amount:           round2(tx.Amount),
-		Date:             dateStr,
-		Note:             tx.Note,
-		CurrencySymbol:   user.CurrencySymbol(),
-		CurrencyDecimals: user.CurrencyDecimals(),
-	}, nil
+	item := toTransactionItem(*tx, user.CurrencySymbol(), user.CurrencyDecimals())
+	return &item, nil
 }
 
 func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.CreateTransactionRequest) (*model.Transaction, error) {
@@ -325,25 +692,7 @@ func (s *TransactionService) Search(
 	decimals := user.CurrencyDecimals()
 	items := make([]dto.TransactionItem, 0, len(txs))
 	for _, tx := range txs {
-		dateStr := ""
-		if tx.Date != nil {
-			dateStr = tx.Date.Format("2006-01-02")
-		}
-		catName := ""
-		if tx.Category != nil {
-			catName = tx.Category.Name
-		}
-		items = append(items, dto.TransactionItem{
-			ID:               tx.ID,
-			Type:             tx.Type,
-			CategoryID:       tx.CategoryID,
-			CategoryName:     catName,
-			Amount:           round2(tx.Amount),
-			Date:             dateStr,
-			Note:             tx.Note,
-			CurrencySymbol:   symbol,
-			CurrencyDecimals: decimals,
-		})
+		items = append(items, toTransactionItem(tx, symbol, decimals))
 	}
 
 	return &dto.SearchTransactionsResponse{

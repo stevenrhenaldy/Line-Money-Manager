@@ -8,6 +8,40 @@ body {
   max-width: 720px;
 }
 
+.navbar-container {
+  max-width: 1040px;
+}
+
+.nav-pill-link,
+.navbar-nav .nav-link.nav-pill-link {
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  font-weight: 500;
+  color: var(--bs-secondary-color);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-pill-link:hover,
+.nav-pill-link:focus-visible,
+.navbar-nav .nav-link.nav-pill-link:hover,
+.navbar-nav .nav-link.nav-pill-link:focus-visible {
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
+}
+
+.nav-pill-link.active,
+.navbar-nav .nav-link.nav-pill-link.active {
+  background-color: rgba(var(--bs-primary-rgb), 0.12);
+  color: var(--bs-primary);
+  font-weight: 600;
+}
+
+[data-bs-theme='dark'] .nav-pill-link.active,
+[data-bs-theme='dark'] .navbar-nav .nav-link.nav-pill-link.active {
+  background-color: rgba(var(--bs-primary-rgb), 0.2);
+  color: var(--bs-primary-text-emphasis);
+}
+
 .card-compact {
   border-radius: 0.75rem;
 }
