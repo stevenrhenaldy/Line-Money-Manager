@@ -62,3 +62,73 @@ export function closeLiffWindow(): void {
     // Ignore LIFF errors outside LINE client
   }
 }
+
+export function isInLiffClient(): boolean {
+  try {
+    return initialized && liff.isInClient();
+  } catch {
+    return false;
+  }
+}
+
+export function canShareTargetPicker(): boolean {
+  try {
+    return initialized && liff.isApiAvailable('shareTargetPicker');
+  } catch {
+    return false;
+  }
+}
+
+export function getLiffEnvironment(): {
+  inClient: boolean;
+  os: string;
+  lineVersion: string | null;
+  liffVersion: string;
+} {
+  try {
+    return {
+      inClient: initialized ? liff.isInClient() : false,
+      os: (initialized ? liff.getOS() : undefined) ?? 'web',
+      lineVersion: initialized ? liff.getLineVersion() : null,
+      liffVersion: liff.getVersion(),
+    };
+  } catch {
+    return {
+      inClient: false,
+      os: 'web',
+      lineVersion: null,
+      liffVersion: '',
+    };
+  }
+}
+
+export async function sendTextToChat(text: string): Promise<boolean> {
+  if (!isInLiffClient()) {
+    return false;
+  }
+  try {
+    await liff.sendMessages([{ type: 'text', text }]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function shareTextMessage(
+  text: string,
+): Promise<'shared' | 'copied' | 'cancelled'> {
+  if (canShareTargetPicker()) {
+    try {
+      const res = await liff.shareTargetPicker([{ type: 'text', text }]);
+      return res ? 'shared' : 'cancelled';
+    } catch {
+      return 'cancelled';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    return 'cancelled';
+  }
+}

@@ -9,8 +9,9 @@
     getTransaction,
     updateTransaction,
   } from '../lib/api';
-  import { todayISO } from '../lib/format';
+  import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import { isInLiffClient, sendTextToChat } from '../lib/liff';
   import {
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
@@ -43,6 +44,7 @@
   let loadingCategories = $state(false);
   let saving = $state(false);
   let deleting = $state(false);
+  let sendReceipt = $state(false);
   let errorMessage = $state('');
 
   let deleteModalEl = $state<HTMLDivElement | null>(null);
@@ -128,6 +130,7 @@
       amount = '';
       note = '';
       currencySymbol = user.currency_symbol || '$';
+      sendReceipt = false;
       errorMessage = '';
     }
   });
@@ -213,6 +216,28 @@
         await updateTransaction(transactionId, payload);
       } else {
         await createTransaction(payload);
+        if (sendReceipt && isInLiffClient()) {
+          try {
+            const selectedCategory = categories.find((c) => c.id === Number(categoryId));
+            const categoryLabel = selectedCategory
+              ? translateCategory(lang, selectedCategory.name)
+              : t(lang, 'dashboard.uncategorized');
+            const typeLabel = t(
+              lang,
+              type === TRANSACTION_TYPE_INCOME ? 'tx.income' : 'tx.expense',
+            );
+            const sign = type === TRANSACTION_TYPE_INCOME ? '+' : '-';
+            const receiptText = [
+              t(lang, 'liff.receiptHeader', { type: typeLabel }),
+              `${categoryLabel}: ${sign}${activeCurrencySymbol}${formatNumber(parsedAmount, decimals)}`,
+              `${t(lang, 'tx.date')}: ${date}`,
+              `${t(lang, 'tx.note')}: ${payload.note}`,
+            ].join('\n');
+            await sendTextToChat(receiptText);
+          } catch {
+            // Keep navigation smooth if sending receipt to chat fails
+          }
+        }
       }
       window.location.hash = '#/';
     } catch (err) {
@@ -362,7 +387,7 @@
           </div>
         </div>
 
-        <div class="mb-4">
+        <div class={!isEdit && isInLiffClient() ? 'mb-3' : 'mb-4'}>
           <label for="tx-note" class="form-label fw-medium">{t(lang, 'tx.note')}</label>
           <textarea
             id="tx-note"
@@ -375,6 +400,21 @@
           ></textarea>
           <div class="form-text text-end">{note.trim().length}/500</div>
         </div>
+
+        {#if !isEdit && isInLiffClient()}
+          <div class="form-check mb-4">
+            <input
+              id="send-receipt-check"
+              class="form-check-input"
+              type="checkbox"
+              bind:checked={sendReceipt}
+              disabled={saving || deleting}
+            />
+            <label class="form-check-label" for="send-receipt-check">
+              {t(lang, 'liff.sendReceiptCheckbox')}
+            </label>
+          </div>
+        {/if}
 
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
           {#if isEdit}
@@ -391,7 +431,7 @@
           {/if}
 
           <div class="d-flex align-items-center gap-2">
-            <a href="#/" class="btn btn-light border">{t(lang, 'tx.cancel')}</a>
+            <a href="#/" class="btn btn-outline-secondary">{t(lang, 'tx.cancel')}</a>
             <button
               type="submit"
               class="btn btn-primary"

@@ -8,6 +8,7 @@
     todayISO,
   } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import { isInLiffClient, sendTextToChat, shareTextMessage } from '../lib/liff';
   import {
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
@@ -47,6 +48,8 @@
   let searchQuery = $state('');
   let filterType = $state<'all' | 'expense' | 'income'>('all');
   let filterCategory = $state('');
+  let liffActionBusy = $state(false);
+  let liffFeedback = $state<{ type: 'success' | 'danger'; message: string } | null>(null);
 
   const lang = $derived(user.language_code);
   const monthLabel = $derived(formatMonthYear(year, month, lang));
@@ -176,6 +179,7 @@
     const seq = ++requestSeq;
     loading = true;
     errorMessage = '';
+    liffFeedback = null;
 
     try {
       const result = await getMonthlyTransactions(targetYear, targetMonth);
@@ -233,6 +237,73 @@
   function openTransaction(id: number): void {
     window.location.hash = `#/transactions/${id}`;
   }
+
+  function buildMonthlySummaryText(): string {
+    if (!data) {
+      return '';
+    }
+    const { income, expense, balance } = data.summary;
+    const balancePrefix = balance < 0 ? '-' : '';
+    const lines = [
+      t(lang, 'liff.summaryHeader', { month: monthLabel }),
+      `${t(lang, 'dashboard.income')}: ${currencySymbol}${formatNumber(income, decimals)}`,
+      `${t(lang, 'dashboard.expenses')}: ${currencySymbol}${formatNumber(expense, decimals)}`,
+      `${t(lang, 'dashboard.balance')}: ${balancePrefix}${currencySymbol}${formatNumber(Math.abs(balance), decimals)}`,
+    ];
+
+    const topCategories = categoryBreakdown.slice(0, 3);
+    if (topCategories.length > 0) {
+      lines.push('');
+      lines.push(`${t(lang, 'dashboard.spendingBreakdown')}:`);
+      for (const entry of topCategories) {
+        lines.push(
+          `- ${entry.label}: ${currencySymbol}${formatNumber(entry.amount, decimals)} (${entry.percentage.toFixed(1)}%)`,
+        );
+      }
+    }
+
+    return lines.join('\n');
+  }
+
+  async function handleShareSummary(): Promise<void> {
+    if (!data || liffActionBusy) {
+      return;
+    }
+    liffActionBusy = true;
+    liffFeedback = null;
+    try {
+      const outcome = await shareTextMessage(buildMonthlySummaryText());
+      if (outcome === 'shared') {
+        liffFeedback = { type: 'success', message: t(lang, 'liff.sharedSuccess') };
+      } else if (outcome === 'copied') {
+        liffFeedback = { type: 'success', message: t(lang, 'liff.copiedSummary') };
+      } else {
+        liffFeedback = { type: 'danger', message: t(lang, 'liff.actionFailed') };
+      }
+    } catch {
+      liffFeedback = { type: 'danger', message: t(lang, 'liff.actionFailed') };
+    } finally {
+      liffActionBusy = false;
+    }
+  }
+
+  async function handleSendToChat(): Promise<void> {
+    if (!data || liffActionBusy) {
+      return;
+    }
+    liffActionBusy = true;
+    liffFeedback = null;
+    try {
+      const ok = await sendTextToChat(buildMonthlySummaryText());
+      liffFeedback = ok
+        ? { type: 'success', message: t(lang, 'liff.sentToChatSuccess') }
+        : { type: 'danger', message: t(lang, 'liff.actionFailed') };
+    } catch {
+      liffFeedback = { type: 'danger', message: t(lang, 'liff.actionFailed') };
+    } finally {
+      liffActionBusy = false;
+    }
+  }
 </script>
 
 <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
@@ -245,7 +316,7 @@
     >
       &lt;
     </button>
-    <span class="btn btn-white bg-white border border-secondary-subtle btn-sm fw-semibold px-3 pe-none">
+    <span class="btn bg-body text-body border border-secondary-subtle btn-sm fw-semibold px-3 pe-none">
       {monthLabel}
     </span>
     <button
@@ -304,6 +375,46 @@
     </div>
   </div>
 </div>
+
+{#if !loading && data}
+  <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-3">
+    <button
+      id="share-summary-btn"
+      type="button"
+      class="btn btn-outline-primary btn-sm"
+      disabled={liffActionBusy}
+      onclick={handleShareSummary}
+    >
+      {t(lang, 'liff.shareSummary')}
+    </button>
+    {#if isInLiffClient()}
+      <button
+        id="send-chat-btn"
+        type="button"
+        class="btn btn-outline-success btn-sm"
+        disabled={liffActionBusy}
+        onclick={handleSendToChat}
+      >
+        {t(lang, 'liff.sendToChat')}
+      </button>
+    {/if}
+  </div>
+
+  {#if liffFeedback}
+    <div
+      class="alert alert-{liffFeedback.type} alert-dismissible fade show py-2 mb-3"
+      role="alert"
+    >
+      <span>{liffFeedback.message}</span>
+      <button
+        type="button"
+        class="btn-close"
+        aria-label={t(lang, 'settings.close')}
+        onclick={() => (liffFeedback = null)}
+      ></button>
+    </div>
+  {/if}
+{/if}
 
 {#if errorMessage}
   <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
@@ -449,7 +560,7 @@
     <div class="d-flex flex-column gap-3">
       {#each filteredDays as group (group.date)}
       <div class="card card-compact border-0 shadow-sm overflow-hidden">
-        <div class="card-header bg-white border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="card-header bg-body-tertiary border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
           <span class="fw-semibold small">{formatDayHeader(group.date, lang)}</span>
           <div class="d-flex align-items-center gap-3 small">
             {#if group.income > 0}

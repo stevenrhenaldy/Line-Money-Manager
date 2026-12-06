@@ -1,6 +1,6 @@
 body {
-  background-color: #f8f9fa;
-  color: #212529;
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -22,11 +22,11 @@ body {
 }
 
 .tx-row:hover {
-  background-color: #f1f3f5;
+  background-color: var(--bs-secondary-bg);
 }
 
 .tx-row:active {
-  background-color: #e9ecef;
+  background-color: var(--bs-border-color);
 }
 
 .avatar-img {
