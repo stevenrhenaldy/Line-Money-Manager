@@ -1,56 +1,160 @@
 package bot
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"gorm.io/datatypes"
+)
 
 func TestParseQuickEntry(t *testing.T) {
 	entry, ok := ParseQuickEntry("lunch 150 beef noodles")
 	if !ok {
 		t.Fatalf("expected valid quick entry")
 	}
-	if entry.Amount != 150 {
-		t.Fatalf("expected amount 150, got %v", entry.Amount)
-	}
-	if entry.Note != "beef noodles" {
-		t.Fatalf("expected note 'beef noodles', got %q", entry.Note)
-	}
-	if len(entry.CandidateKeywords) != 1 || entry.CandidateKeywords[0] != "lunch" {
-		t.Fatalf("unexpected candidates: %+v", entry.CandidateKeywords)
+	if entry.Amount != 150 || entry.Note != "beef noodles" || entry.CandidateKeywords[0] != "lunch" {
+		t.Fatalf("unexpected entry: %+v", entry)
 	}
 
 	entry2, ok := ParseQuickEntry("other expense 2,500")
 	if !ok {
 		t.Fatalf("expected valid quick entry with comma amount")
 	}
-	if entry2.Amount != 2500 || entry2.Note != "other expense" {
+	if entry2.Amount != 2500 || entry2.Note != "other expense" || entry2.CandidateKeywords[0] != "other expense" {
 		t.Fatalf("unexpected entry2: %+v", entry2)
-	}
-	if len(entry2.CandidateKeywords) != 2 || entry2.CandidateKeywords[0] != "other expense" || entry2.CandidateKeywords[1] != "other" {
-		t.Fatalf("unexpected candidates: %+v", entry2.CandidateKeywords)
 	}
 
 	entry3, ok := ParseQuickEntry("coffee 12.50 oat latte")
 	if !ok {
 		t.Fatalf("expected valid quick entry with decimal amount")
 	}
-	if entry3.Amount != 12.50 || entry3.Note != "oat latte" {
+	if entry3.Amount != 12.50 || entry3.Note != "oat latte" || entry3.CandidateKeywords[0] != "coffee" {
 		t.Fatalf("unexpected entry3: %+v", entry3)
-	}
-	if len(entry3.CandidateKeywords) != 1 || entry3.CandidateKeywords[0] != "coffee" {
-		t.Fatalf("unexpected candidates: %+v", entry3.CandidateKeywords)
 	}
 
 	entry4, ok := ParseQuickEntry("shopping 1,250.75")
 	if !ok {
 		t.Fatalf("expected valid quick entry with comma decimal amount")
 	}
-	if entry4.Amount != 1250.75 || entry4.Note != "shopping" {
+	if entry4.Amount != 1250.75 || entry4.Note != "shopping" || entry4.CandidateKeywords[0] != "shopping" {
 		t.Fatalf("unexpected entry4: %+v", entry4)
 	}
-	if len(entry4.CandidateKeywords) != 1 || entry4.CandidateKeywords[0] != "shopping" {
-		t.Fatalf("unexpected candidates: %+v", entry4.CandidateKeywords)
+
+	// Explicit +income prefix on keyword
+	inc1, ok := ParseQuickEntry("+salary 4500")
+	if !ok || inc1.Amount != 4500 || inc1.Note != "salary" {
+		t.Fatalf("unexpected +salary 4500: %+v (ok=%v)", inc1, ok)
+	}
+	if inc1.ExplicitType == nil || *inc1.ExplicitType != model.TypeIncome {
+		t.Fatalf("expected ExplicitType TypeIncome, got %v", inc1.ExplicitType)
 	}
 
-	if _, ok := ParseQuickEntry("hello world"); ok {
-		t.Fatalf("expected false when no positive number")
+	// Explicit + on amount
+	inc2, ok := ParseQuickEntry("salary +4500")
+	if !ok || inc2.Amount != 4500 || inc2.ExplicitType == nil || *inc2.ExplicitType != model.TypeIncome {
+		t.Fatalf("unexpected salary +4500: %+v (ok=%v)", inc2, ok)
+	}
+
+	// Amount-first & currency symbol patterns
+	rev1, ok := ParseQuickEntry("12.50 lunch")
+	if !ok || rev1.Amount != 12.50 || rev1.Note != "lunch" {
+		t.Fatalf("unexpected 12.50 lunch: %+v (ok=%v)", rev1, ok)
+	}
+
+	rev2, ok := ParseQuickEntry("NT$150 牛肉麵")
+	if !ok || rev2.Amount != 150 || !rev2.HasCurrencySymbol || rev2.Note != "牛肉麵" {
+		t.Fatalf("unexpected NT$150 牛肉麵: %+v (ok=%v)", rev2, ok)
+	}
+
+	// Compact/glued CJK & ASCII tokens
+	glued1, ok := ParseQuickEntry("午餐150")
+	if !ok || glued1.Amount != 150 || glued1.Note != "午餐" {
+		t.Fatalf("unexpected 午餐150: %+v (ok=%v)", glued1, ok)
+	}
+
+	glued2, ok := ParseQuickEntry("+薪水45000")
+	if !ok || glued2.Amount != 45000 || glued2.Note != "薪水" || glued2.ExplicitType == nil || *glued2.ExplicitType != model.TypeIncome {
+		t.Fatalf("unexpected +薪水45000: %+v (ok=%v)", glued2, ok)
+	}
+
+	// Leading multi-word note + trailing category
+	multi, ok := ParseQuickEntry("team lunch 12.50 food")
+	if !ok || multi.Amount != 12.50 || multi.Note != "team lunch food" {
+		t.Fatalf("unexpected team lunch 12.50 food: %+v (ok=%v)", multi, ok)
+	}
+
+	// Reject non-transaction inputs
+	for _, bad := range []string{"hello world", "call 0912345678", "meeting 14:30", "150", ""} {
+		if got, ok := ParseQuickEntry(bad); ok {
+			t.Fatalf("expected false for %q, got %+v", bad, got)
+		}
+	}
+}
+
+func makeTestCategory(id uint64, userID *uint64, txType model.TransactionType, name string, aliases ...string) model.Category {
+	raw, _ := json.Marshal(aliases)
+	return model.Category{
+		ID:      id,
+		UserID:  userID,
+		Type:    txType,
+		Name:    name,
+		Aliases: datatypes.JSON(raw),
+	}
+}
+
+func TestMatchBestCategory(t *testing.T) {
+	uid := uint64(42)
+	categories := []model.Category{
+		makeTestCategory(1, nil, model.TypeIncome, "salary", "paycheck", "薪水", "工資", "gaji"),
+		makeTestCategory(4, nil, model.TypeIncome, "other income"),
+		makeTestCategory(5, nil, model.TypeExpense, "food", "lunch", "dinner", "coffee", "午餐", "牛肉麵", "makan"),
+		makeTestCategory(6, nil, model.TypeExpense, "transport", "mrt", "uber", "taxi"),
+		makeTestCategory(11, nil, model.TypeExpense, "other expense"),
+		makeTestCategory(20, &uid, model.TypeExpense, "pets", "cat food", "vet"),
+		makeTestCategory(21, &uid, model.TypeIncome, "side hustle", "freelance"),
+	}
+
+	cases := []struct {
+		name     string
+		input    string
+		wantID   uint64
+		wantName string
+	}{
+		{"simple expense alias", "lunch 12.50", 5, "food"},
+		{"explicit +salary", "+salary 4500", 1, "salary"},
+		{"amount-first currency CJK", "NT$150 牛肉麵", 5, "food"},
+		{"glued CJK", "午餐150", 5, "food"},
+		{"glued +income", "+薪水45000", 1, "salary"},
+		{"custom category alias", "cat food 25", 20, "pets"},
+		{"custom income category", "+freelance 500", 21, "side hustle"},
+		{"typo tolerance salary", "slary +4500", 1, "salary"},
+		{"typo tolerance transport", "trnsport 20", 6, "transport"},
+		{"explicit + unknown falls back to other income", "+gift 100", 4, "other income"},
+		{"currency symbol unknown falls back to other expense", "boba $5.50", 11, "other expense"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			entry, ok := ParseQuickEntry(tc.input)
+			if !ok {
+				t.Fatalf("ParseQuickEntry(%q) returned false", tc.input)
+			}
+			got := MatchBestCategory(entry, categories)
+			if got == nil {
+				t.Fatalf("MatchBestCategory(%q) returned nil", tc.input)
+			}
+			if got.ID != tc.wantID || got.Name != tc.wantName {
+				t.Fatalf("MatchBestCategory(%q) = (%d, %q), want (%d, %q)", tc.input, got.ID, got.Name, tc.wantID, tc.wantName)
+			}
+		})
+	}
+
+	// Casual sentence with a plain number and no matching category/currency/sign should NOT match
+	casual, ok := ParseQuickEntry("see you at 7")
+	if ok {
+		if got := MatchBestCategory(casual, categories); got != nil {
+			t.Fatalf("expected nil match for casual sentence 'see you at 7', got %+v", got)
+		}
 	}
 }

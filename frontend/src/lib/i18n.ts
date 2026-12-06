@@ -46,6 +46,8 @@ const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'dashboard.allCategories': 'All Categories',
     'dashboard.clearFilters': 'Clear',
     'dashboard.noMatchingTransactions': 'No transactions match your filters.',
+    'dashboard.hideAmounts': 'Hide Amounts',
+    'dashboard.showAmounts': 'Show Amounts',
 
     'settings.title': 'Settings',
     'settings.preferencesTitle': 'Preferences',
@@ -279,6 +281,8 @@ const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'dashboard.allCategories': '全部分類',
     'dashboard.clearFilters': '清除',
     'dashboard.noMatchingTransactions': '沒有符合篩選條件的交易紀錄。',
+    'dashboard.hideAmounts': '隱藏金額',
+    'dashboard.showAmounts': '顯示金額',
 
     'settings.title': '設定',
     'settings.preferencesTitle': '偏好設定',
@@ -511,6 +515,8 @@ const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'dashboard.allCategories': 'Semua Kategori',
     'dashboard.clearFilters': 'Hapus',
     'dashboard.noMatchingTransactions': 'Tidak ada transaksi yang cocok dengan filter Anda.',
+    'dashboard.hideAmounts': 'Sembunyikan Nominal',
+    'dashboard.showAmounts': 'Tampilkan Nominal',
 
     'settings.title': 'Pengaturan',
     'settings.preferencesTitle': 'Preferensi',

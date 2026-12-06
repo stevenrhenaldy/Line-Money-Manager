@@ -2,33 +2,76 @@ package bot
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
+	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
 	"gorm.io/gorm"
 )
 
+const (
+	receiptDraftTTL     = 15 * time.Minute
+	receiptRateLimitMax = 10
+	receiptRateLimitTTL = 10 * time.Minute
+)
+
+const receiptRateLimitScript = `
+local count = redis.call("INCR", KEYS[1])
+if count == 1 then
+	redis.call("EXPIRE", KEYS[1], ARGV[1])
+elseif redis.call("TTL", KEYS[1]) < 0 then
+	redis.call("EXPIRE", KEYS[1], ARGV[1])
+end
+return count
+`
+
+// ReceiptDraft stores a pending scanned receipt awaiting user confirmation.
+type ReceiptDraft struct {
+	ID              string    `json:"id"`
+	UserID          uint64    `json:"user_id"`
+	Amount          float64   `json:"amount"`
+	Date            string    `json:"date"`
+	Note            string    `json:"note"`
+	CategoryID      uint64    `json:"category_id"`
+	CategoryName    string    `json:"category_name"`
+	Source          string    `json:"source"`
+	InvoiceNumber   string    `json:"invoice_number,omitempty"`
+	DuplicateOfDate string    `json:"duplicate_of_date,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
 type Service struct {
-	cfg       *config.Config
-	api       *messaging_api.MessagingApiAPI
-	userRepo  *repository.UserRepository
-	txRepo    *repository.TransactionRepository
-	refRepo   *repository.ReferenceRepository
-	searchSvc *service.SearchService
+	cfg            *config.Config
+	api            *messaging_api.MessagingApiAPI
+	blobAPI        *messaging_api.MessagingApiBlobAPI
+	userRepo       *repository.UserRepository
+	txRepo         *repository.TransactionRepository
+	refRepo        *repository.ReferenceRepository
+	searchSvc      *service.SearchService
+	cache          *database.Cache
+	receiptScanner *receipt.Scanner
+	draftMu        sync.Mutex
+	receiptDrafts  map[string]ReceiptDraft
 }
 
 func NewService(
@@ -39,17 +82,33 @@ func NewService(
 	refRepo *repository.ReferenceRepository,
 ) *Service {
 	return &Service{
-		cfg:      cfg,
-		api:      api,
-		userRepo: userRepo,
-		txRepo:   txRepo,
-		refRepo:  refRepo,
+		cfg:           cfg,
+		api:           api,
+		userRepo:      userRepo,
+		txRepo:        txRepo,
+		refRepo:       refRepo,
+		receiptDrafts: make(map[string]ReceiptDraft),
 	}
 }
 
 // SetSearchService wires optional Meilisearch indexing into the bot service.
 func (s *Service) SetSearchService(searchSvc *service.SearchService) {
 	s.searchSvc = searchSvc
+}
+
+// SetBlobAPI wires the LINE Messaging Blob API client used to download image messages.
+func (s *Service) SetBlobAPI(blob *messaging_api.MessagingApiBlobAPI) {
+	s.blobAPI = blob
+}
+
+// SetCache wires the optional Redis cache for receipt drafts and rate limiting.
+func (s *Service) SetCache(cache *database.Cache) {
+	s.cache = cache
+}
+
+// SetReceiptScanner wires the optional two-tier receipt scanner into the bot service.
+func (s *Service) SetReceiptScanner(scanner *receipt.Scanner) {
+	s.receiptScanner = scanner
 }
 
 func (s *Service) HandleEvents(ctx context.Context, events []webhook.EventInterface) {
@@ -344,6 +403,18 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 			s.searchSvc.DeleteTransactionAsync(tx.ID)
 		}
 		return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "tx_undone")})
+
+	case "receipt_confirm":
+		return s.handleReceiptConfirm(ctx, e.ReplyToken, user, data)
+
+	case "receipt_change_cat":
+		return s.handleReceiptChangeCategory(ctx, e.ReplyToken, user, data)
+
+	case "receipt_set_cat":
+		return s.handleReceiptSetCategory(ctx, e.ReplyToken, user, data)
+
+	case "receipt_cancel":
+		return s.handleReceiptCancel(ctx, e.ReplyToken, user, data)
 	}
 
 	return nil
@@ -414,10 +485,17 @@ func (s *Service) handleMessage(ctx context.Context, e webhook.MessageEvent) err
 		return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, nil)
 	}
 
-	textMsg, ok := e.Message.(webhook.TextMessageContent)
-	if !ok {
+	switch msg := e.Message.(type) {
+	case webhook.ImageMessageContent:
+		return s.handleImageMessage(ctx, e.ReplyToken, lineUserID, user, msg)
+	case webhook.TextMessageContent:
+		return s.handleTextMessage(ctx, e.ReplyToken, user, msg)
+	default:
 		return nil
 	}
+}
+
+func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user *model.User, textMsg webhook.TextMessageContent) error {
 	text := strings.TrimSpace(textMsg.Text)
 
 	langCode := user.LanguageCode()
@@ -427,25 +505,25 @@ func (s *Service) handleMessage(ctx context.Context, e webhook.MessageEvent) err
 			return err
 		}
 		if deleted > 0 {
-			return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "cancelled_tx")})
+			return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "cancelled_tx")})
 		}
-		return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "no_running_tx")})
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "no_running_tx")})
 	}
 
 	running, err := s.txRepo.FindRunning(ctx, user.ID)
 	if err == nil && running != nil {
-		return s.handleGuidedMessage(ctx, e.ReplyToken, user, running, text)
+		return s.handleGuidedMessage(ctx, replyToken, user, running, text)
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
 
 	if isHelpCommand(text) {
-		return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "help_message")})
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "help_message")})
 	}
 
 	if isReportCommand(text) {
-		return s.sendMonthlyReport(ctx, e.ReplyToken, user)
+		return s.sendMonthlyReport(ctx, replyToken, user)
 	}
 
 	// Quick-entry free-text parsing
@@ -454,14 +532,11 @@ func (s *Service) handleMessage(ctx context.Context, e webhook.MessageEvent) err
 		return nil
 	}
 
-	var matchedCat *model.Category
-	for _, kw := range entry.CandidateKeywords {
-		cat, err := s.refRepo.FindNearestCategoryForUser(ctx, user.ID, kw)
-		if err == nil && cat != nil {
-			matchedCat = cat
-			break
-		}
+	categories, err := s.refRepo.ListCategoriesForUser(ctx, user.ID, nil)
+	if err != nil {
+		return err
 	}
+	matchedCat := MatchBestCategory(entry, categories)
 	if matchedCat == nil {
 		return nil
 	}
@@ -487,10 +562,517 @@ func (s *Service) handleMessage(ctx context.Context, e webhook.MessageEvent) err
 	}
 
 	return s.reply(
-		e.ReplyToken,
+		replyToken,
 		&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
-		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.cfg.LineLiffURL),
+		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL()),
 	)
+}
+
+func (s *Service) handleImageMessage(
+	ctx context.Context,
+	replyToken string,
+	lineUserID string,
+	user *model.User,
+	imgMsg webhook.ImageMessageContent,
+) error {
+	langCode := user.LanguageCode()
+	if s.blobAPI == nil || s.receiptScanner == nil || !s.receiptScanner.Available() {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_unavailable")})
+	}
+
+	if s.cache != nil && s.cache.Client != nil {
+		allowed, err := s.allowReceiptScan(ctx, user.ID)
+		if err != nil {
+			slog.Warn("receipt rate limit check failed", "user_id", user.ID, "error", err)
+		} else if !allowed {
+			return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_rate_limited")})
+		}
+	}
+
+	if s.api != nil {
+		_, _ = s.api.ShowLoadingAnimation(&messaging_api.ShowLoadingAnimationRequest{
+			ChatId:         lineUserID,
+			LoadingSeconds: 20,
+		})
+	}
+
+	resp, err := s.blobAPI.GetMessageContent(imgMsg.Id)
+	if err != nil {
+		_ = s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
+		return err
+	}
+	if resp == nil || resp.Body == nil {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_ = s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
+		return fmt.Errorf("line blob get content status %d", resp.StatusCode)
+	}
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, receipt.MaxReceiptBytes+1))
+	if err != nil {
+		_ = s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
+		return err
+	}
+	if len(data) > receipt.MaxReceiptBytes {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_too_large")})
+	}
+
+	allCats, err := s.refRepo.ListCategoriesForUser(ctx, user.ID, nil)
+	if err != nil {
+		return err
+	}
+	expenseCats := make([]model.Category, 0, len(allCats))
+	catNames := make([]string, 0, len(allCats))
+	for _, cat := range allCats {
+		if cat.Type == model.TypeExpense {
+			expenseCats = append(expenseCats, cat)
+			catNames = append(catNames, cat.Name)
+		}
+	}
+
+	res, err := s.receiptScanner.Scan(ctx, data, catNames, user.Now())
+	if err != nil {
+		switch {
+		case errors.Is(err, receipt.ErrScannerUnavailable):
+			return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_unavailable")})
+		case errors.Is(err, receipt.ErrReceiptTooLarge):
+			return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_too_large")})
+		case errors.Is(err, receipt.ErrNoReceiptDetected), errors.Is(err, receipt.ErrUnsupportedImage):
+			return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
+		default:
+			_ = s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
+			return err
+		}
+	}
+	if res == nil || res.Amount <= 0 || math.IsNaN(res.Amount) || math.IsInf(res.Amount, 0) {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
+	}
+
+	amount := math.Round(res.Amount*100) / 100
+	note := buildReceiptNote(res.Merchant, res.Note)
+
+	expType := model.TypeExpense
+	matchedCat := MatchBestCategory(&QuickEntry{
+		ExplicitType:      &expType,
+		HasCurrencySymbol: true,
+		CandidateKeywords: buildReceiptMatchCandidates(res.SuggestedCategory, res.Note, res.Merchant),
+		Amount:            amount,
+		Note:              note,
+	}, expenseCats)
+
+	var catID uint64
+	catName := "other expense"
+	if matchedCat != nil {
+		catID = matchedCat.ID
+		catName = matchedCat.Name
+	} else {
+		for _, c := range expenseCats {
+			if strings.EqualFold(c.Name, "other expense") {
+				catID = c.ID
+				catName = c.Name
+				break
+			}
+		}
+	}
+
+	txDate := user.Now()
+	if !res.Date.IsZero() {
+		txDate = res.Date
+	}
+	dateStr := txDate.Format("2006-01-02")
+
+	var dupDate string
+	invNum := strings.TrimSpace(res.InvoiceNumber)
+	if invNum != "" {
+		existing, err := s.txRepo.FindByUserAndInvoiceNumber(ctx, user.ID, invNum)
+		if err == nil && existing != nil {
+			if existing.Date != nil {
+				dupDate = existing.Date.Format("2006-01-02")
+			} else {
+				dupDate = existing.CreatedAt.Format("2006-01-02")
+			}
+		} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			slog.Warn("duplicate invoice lookup failed", "user_id", user.ID, "invoice_number", invNum, "error", err)
+		}
+	}
+
+	draftID, err := generateDraftID()
+	if err != nil {
+		return err
+	}
+	draft := ReceiptDraft{
+		ID:              draftID,
+		UserID:          user.ID,
+		Amount:          amount,
+		Date:            dateStr,
+		Note:            note,
+		CategoryID:      catID,
+		CategoryName:    catName,
+		Source:          res.Source,
+		InvoiceNumber:   invNum,
+		DuplicateOfDate: dupDate,
+		CreatedAt:       time.Now().UTC(),
+	}
+	if err := s.saveReceiptDraft(ctx, draft); err != nil {
+		return err
+	}
+
+	return s.reply(
+		replyToken,
+		buildReceiptConfirmationFlex(langCode, &draft, user.CurrencySymbol(), user.CurrencyDecimals()),
+	)
+}
+
+func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, user *model.User, data map[string]any) error {
+	langCode := user.LanguageCode()
+	draftID, _ := data["draft_id"].(string)
+	draft, ok, err := s.consumeReceiptDraft(ctx, draftID, user.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_expired")})
+	}
+
+	parsedDate, err := time.Parse("2006-01-02", draft.Date)
+	if err != nil {
+		now := user.Now()
+		parsedDate = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	} else {
+		parsedDate = time.Date(parsedDate.Year(), parsedDate.Month(), parsedDate.Day(), 0, 0, 0, 0, time.UTC)
+	}
+
+	var cat *model.Category
+	if draft.CategoryID > 0 {
+		if foundCat, err := s.refRepo.FindCategoryByID(ctx, draft.CategoryID); err == nil {
+			cat = foundCat
+		}
+	}
+	if cat == nil && draft.CategoryName != "" {
+		cat = &model.Category{ID: draft.CategoryID, Name: draft.CategoryName, Type: model.TypeExpense}
+	}
+
+	var catIDPtr *uint64
+	if draft.CategoryID > 0 {
+		cid := draft.CategoryID
+		catIDPtr = &cid
+	}
+
+	txType := model.TypeExpense
+	if cat != nil && cat.Type != 0 {
+		txType = cat.Type
+	}
+
+	tx := &model.Transaction{
+		UserID:     user.ID,
+		Type:       txType,
+		CategoryID: catIDPtr,
+		Category:   cat,
+		Amount:     draft.Amount,
+		Date:       &parsedDate,
+		Note:       draft.Note,
+		Step:       model.StepCompleteQuick,
+	}
+	if draft.InvoiceNumber != "" {
+		inv := draft.InvoiceNumber
+		tx.InvoiceNumber = &inv
+	}
+
+	if err := s.txRepo.Create(ctx, tx); err != nil {
+		_ = s.saveReceiptDraft(ctx, *draft)
+		return err
+	}
+
+	if s.searchSvc != nil {
+		s.searchSvc.IndexTransactionAsync(tx)
+	}
+
+	return s.reply(
+		replyToken,
+		&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
+		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL()),
+	)
+}
+
+func (s *Service) handleReceiptChangeCategory(ctx context.Context, replyToken string, user *model.User, data map[string]any) error {
+	langCode := user.LanguageCode()
+	draftID, _ := data["draft_id"].(string)
+	draft, ok, err := s.loadReceiptDraft(ctx, draftID, user.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_expired")})
+	}
+
+	expType := model.TypeExpense
+	cats, err := s.refRepo.ListCategoriesForUser(ctx, user.ID, &expType)
+	if err != nil {
+		return err
+	}
+	return s.reply(replyToken, buildReceiptCategoryQuickReply(langCode, draft.ID, cats))
+}
+
+func (s *Service) handleReceiptSetCategory(ctx context.Context, replyToken string, user *model.User, data map[string]any) error {
+	langCode := user.LanguageCode()
+	draftID, _ := data["draft_id"].(string)
+	draft, ok, err := s.loadReceiptDraft(ctx, draftID, user.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_expired")})
+	}
+
+	catFloat, ok := data["category_id"].(float64)
+	if !ok || catFloat <= 0 {
+		return nil
+	}
+	catID := uint64(catFloat)
+	cat, err := s.refRepo.FindCategoryByID(ctx, catID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	if cat.UserID != nil && *cat.UserID != user.ID {
+		return nil
+	}
+
+	draft.CategoryID = cat.ID
+	draft.CategoryName = cat.Name
+	if err := s.saveReceiptDraft(ctx, *draft); err != nil {
+		return err
+	}
+
+	return s.reply(
+		replyToken,
+		buildReceiptConfirmationFlex(langCode, draft, user.CurrencySymbol(), user.CurrencyDecimals()),
+	)
+}
+
+func (s *Service) handleReceiptCancel(ctx context.Context, replyToken string, user *model.User, data map[string]any) error {
+	langCode := user.LanguageCode()
+	draftID, _ := data["draft_id"].(string)
+	draft, ok, err := s.loadReceiptDraft(ctx, draftID, user.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_expired")})
+	}
+
+	if err := s.deleteReceiptDraft(ctx, draft.ID, user.ID); err != nil {
+		return err
+	}
+	return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_cancelled")})
+}
+
+func (s *Service) allowReceiptScan(ctx context.Context, userID uint64) (bool, error) {
+	if s.cache == nil || s.cache.Client == nil {
+		return true, nil
+	}
+	key := fmt.Sprintf("rl:receipt:%d", userID)
+	count, err := s.cache.Client.Eval(ctx, receiptRateLimitScript, []string{key}, int64(receiptRateLimitTTL.Seconds())).Int64()
+	if err != nil {
+		return true, err
+	}
+	return count <= receiptRateLimitMax, nil
+}
+
+func receiptDraftCacheKey(draftID string) string {
+	return "receipt:draft:" + draftID
+}
+
+func (s *Service) saveReceiptDraft(ctx context.Context, draft ReceiptDraft) error {
+	if draft.ID == "" {
+		return errors.New("draft id is required")
+	}
+	if draft.CreatedAt.IsZero() {
+		draft.CreatedAt = time.Now().UTC()
+	}
+	if s.cache != nil && s.cache.Client != nil {
+		return s.cache.SetJSON(ctx, receiptDraftCacheKey(draft.ID), draft, receiptDraftTTL)
+	}
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	if s.receiptDrafts == nil {
+		s.receiptDrafts = make(map[string]ReceiptDraft)
+	}
+	now := time.Now().UTC()
+	for id, existing := range s.receiptDrafts {
+		if !existing.CreatedAt.IsZero() && now.Sub(existing.CreatedAt) > receiptDraftTTL {
+			delete(s.receiptDrafts, id)
+		}
+	}
+	s.receiptDrafts[draft.ID] = draft
+	return nil
+}
+
+func (s *Service) consumeReceiptDraft(ctx context.Context, draftID string, userID uint64) (*ReceiptDraft, bool, error) {
+	if strings.TrimSpace(draftID) == "" || userID == 0 {
+		return nil, false, nil
+	}
+	if s.cache != nil && s.cache.Client != nil {
+		var draft ReceiptDraft
+		found, err := s.cache.GetJSON(ctx, receiptDraftCacheKey(draftID), &draft)
+		if err != nil || !found {
+			return nil, false, err
+		}
+		if draft.UserID != userID {
+			return nil, false, nil
+		}
+		if err := s.cache.Delete(ctx, receiptDraftCacheKey(draftID)); err != nil {
+			return nil, false, err
+		}
+		return &draft, true, nil
+	}
+
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	if s.receiptDrafts == nil {
+		return nil, false, nil
+	}
+	draft, ok := s.receiptDrafts[draftID]
+	if !ok {
+		return nil, false, nil
+	}
+	if !draft.CreatedAt.IsZero() && time.Since(draft.CreatedAt) > receiptDraftTTL {
+		delete(s.receiptDrafts, draftID)
+		return nil, false, nil
+	}
+	if draft.UserID != userID {
+		return nil, false, nil
+	}
+	delete(s.receiptDrafts, draftID)
+	copyDraft := draft
+	return &copyDraft, true, nil
+}
+
+func (s *Service) loadReceiptDraft(ctx context.Context, draftID string, userID uint64) (*ReceiptDraft, bool, error) {
+	if strings.TrimSpace(draftID) == "" || userID == 0 {
+		return nil, false, nil
+	}
+	if s.cache != nil && s.cache.Client != nil {
+		var draft ReceiptDraft
+		found, err := s.cache.GetJSON(ctx, receiptDraftCacheKey(draftID), &draft)
+		if err != nil || !found {
+			return nil, false, err
+		}
+		if draft.UserID != userID {
+			return nil, false, nil
+		}
+		return &draft, true, nil
+	}
+
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	if s.receiptDrafts == nil {
+		return nil, false, nil
+	}
+	draft, ok := s.receiptDrafts[draftID]
+	if !ok {
+		return nil, false, nil
+	}
+	if !draft.CreatedAt.IsZero() && time.Since(draft.CreatedAt) > receiptDraftTTL {
+		delete(s.receiptDrafts, draftID)
+		return nil, false, nil
+	}
+	if draft.UserID != userID {
+		return nil, false, nil
+	}
+	copyDraft := draft
+	return &copyDraft, true, nil
+}
+
+func (s *Service) deleteReceiptDraft(ctx context.Context, draftID string, userID uint64) error {
+	if strings.TrimSpace(draftID) == "" || userID == 0 {
+		return nil
+	}
+	if s.cache != nil && s.cache.Client != nil {
+		var draft ReceiptDraft
+		found, err := s.cache.GetJSON(ctx, receiptDraftCacheKey(draftID), &draft)
+		if err != nil || !found {
+			return err
+		}
+		if draft.UserID != userID {
+			return nil
+		}
+		return s.cache.Delete(ctx, receiptDraftCacheKey(draftID))
+	}
+
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	if s.receiptDrafts == nil {
+		return nil
+	}
+	if draft, ok := s.receiptDrafts[draftID]; ok && draft.UserID == userID {
+		delete(s.receiptDrafts, draftID)
+	}
+	return nil
+}
+
+func generateDraftID() (string, error) {
+	var b [12]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func buildReceiptNote(merchant, note string) string {
+	m := strings.TrimSpace(merchant)
+	n := strings.TrimSpace(note)
+	switch {
+	case m != "" && n != "":
+		if strings.Contains(strings.ToLower(n), strings.ToLower(m)) {
+			return n
+		}
+		return m + " - " + n
+	case m != "":
+		return m
+	default:
+		return n
+	}
+}
+
+func buildReceiptMatchCandidates(suggestedCategory, note, merchant string) []string {
+	seen := make(map[string]struct{})
+	var candidates []string
+	add := func(s string) {
+		k := strings.ToLower(strings.TrimSpace(s))
+		if k == "" {
+			return
+		}
+		if _, exists := seen[k]; !exists {
+			seen[k] = struct{}{}
+			candidates = append(candidates, k)
+		}
+	}
+
+	add(suggestedCategory)
+	for _, w := range strings.Fields(suggestedCategory) {
+		add(w)
+	}
+	add(note)
+	add(merchant)
+	for _, w := range strings.Fields(note) {
+		add(w)
+	}
+	for _, w := range strings.Fields(merchant) {
+		add(w)
+	}
+	return candidates
+}
+
+func (s *Service) liffURL() string {
+	if s.cfg != nil {
+		return s.cfg.LineLiffURL
+	}
+	return ""
 }
 
 func (s *Service) handleGuidedMessage(ctx context.Context, replyToken string, user *model.User, running *model.Transaction, text string) error {

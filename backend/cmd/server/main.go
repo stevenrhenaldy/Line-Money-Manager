@@ -18,6 +18,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/routes"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
 	"github.com/gin-gonic/gin"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
@@ -47,13 +48,22 @@ func main() {
 		cache = nil
 	}
 
-	var lineAPI *messaging_api.MessagingApiAPI
+	var (
+		lineAPI *messaging_api.MessagingApiAPI
+		blobAPI *messaging_api.MessagingApiBlobAPI
+	)
 	if cfg.LineChannelAccessToken != "" {
 		api, err := messaging_api.NewMessagingApiAPI(cfg.LineChannelAccessToken)
 		if err != nil {
 			slog.Warn("failed to initialize LINE Messaging API", "error", err)
 		} else {
 			lineAPI = api
+		}
+		bAPI, err := messaging_api.NewMessagingApiBlobAPI(cfg.LineChannelAccessToken)
+		if err != nil {
+			slog.Warn("failed to initialize LINE Messaging Blob API", "error", err)
+		} else {
+			blobAPI = bAPI
 		}
 	}
 
@@ -73,8 +83,12 @@ func main() {
 	}
 	txSvc.SetSearchService(searchSvc)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	receiptScanner := receipt.NewScanner(cfg.GeminiAPIKey, cfg.GeminiModel)
 	botSvc := bot.NewService(cfg, lineAPI, userRepo, txRepo, refRepo)
 	botSvc.SetSearchService(searchSvc)
+	botSvc.SetBlobAPI(blobAPI)
+	botSvc.SetCache(cache)
+	botSvc.SetReceiptScanner(receiptScanner)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)

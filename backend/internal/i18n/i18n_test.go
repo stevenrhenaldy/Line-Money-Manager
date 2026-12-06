@@ -47,6 +47,20 @@ var requiredKeys = []string{
 	"report_no_expenses",
 	"btn_monthly_report",
 	"help_message",
+	"receipt_confirm_title",
+	"receipt_source_qr",
+	"receipt_source_ai",
+	"receipt_duplicate_warn",
+	"receipt_confirm_btn",
+	"receipt_change_cat_btn",
+	"receipt_cancel_btn",
+	"receipt_cancelled",
+	"receipt_expired",
+	"receipt_scan_failed",
+	"receipt_unavailable",
+	"receipt_rate_limited",
+	"receipt_too_large",
+	"receipt_pick_category",
 }
 
 var seededCategories = []string{

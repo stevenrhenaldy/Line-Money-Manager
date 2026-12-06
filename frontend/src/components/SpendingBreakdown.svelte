@@ -19,6 +19,7 @@
     decimals: number;
     lang: string;
     allowToggle?: boolean;
+    hideAmounts?: boolean;
   }
 
   let {
@@ -28,6 +29,7 @@
     decimals,
     lang,
     allowToggle = false,
+    hideAmounts = false,
   }: Props = $props();
 
   let activeTab = $state<'expense' | 'income'>('expense');
@@ -104,7 +106,9 @@
               </div>
               <div class="d-flex align-items-center gap-2 text-nowrap">
                 <span class="fw-semibold">
-                  {currencySymbol}{formatNumber(entry.amount, decimals)}
+                  {hideAmounts
+                    ? '••••'
+                    : `${currencySymbol}${formatNumber(entry.amount, decimals)}`}
                 </span>
                 <span class="text-body-secondary" style="min-width: 3.25rem; text-align: right;">
                   {entry.percentage.toFixed(1)}%

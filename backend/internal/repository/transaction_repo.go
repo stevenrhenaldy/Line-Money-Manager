@@ -153,6 +153,18 @@ func (r *TransactionRepository) SearchCompleted(
 	return items, err
 }
 
+func (r *TransactionRepository) FindByUserAndInvoiceNumber(ctx context.Context, userID uint64, invoiceNumber string) (*model.Transaction, error) {
+	var tx model.Transaction
+	err := r.db.WithContext(ctx).
+		Where("user_id = ? AND invoice_number = ? AND step >= ?", userID, invoiceNumber, model.StepCompleteGuided).
+		Order("created_at DESC").
+		First(&tx).Error
+	if err != nil {
+		return nil, err
+	}
+	return &tx, nil
+}
+
 func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID uint64, start, end time.Time) ([]MonthlyAggregateRow, error) {
 	var rows []MonthlyAggregateRow
 	err := r.db.WithContext(ctx).Raw(

@@ -120,16 +120,17 @@ func (u *User) Now() time.Time {
 }
 
 type Transaction struct {
-	ID         uint64          `gorm:"primaryKey" json:"id"`
-	UserID     uint64          `gorm:"not null;index" json:"user_id"`
-	User       *User           `gorm:"foreignKey:UserID" json:"-"`
-	Type       TransactionType `gorm:"type:smallint;not null" json:"type"`
-	CategoryID *uint64         `json:"category_id"`
-	Category   *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
-	Amount     float64         `gorm:"type:numeric(14,2);not null;default:0" json:"amount"`
-	Date       *time.Time      `gorm:"type:date" json:"date"`
-	Note       string          `gorm:"type:text;not null;default:''" json:"note"`
-	Step       int16           `gorm:"type:smallint;not null;default:0" json:"step"`
-	CreatedAt  time.Time       `json:"created_at"`
-	UpdatedAt  time.Time       `json:"updated_at"`
+	ID            uint64          `gorm:"primaryKey" json:"id"`
+	UserID        uint64          `gorm:"not null;index" json:"user_id"`
+	User          *User           `gorm:"foreignKey:UserID" json:"-"`
+	Type          TransactionType `gorm:"type:smallint;not null" json:"type"`
+	CategoryID    *uint64         `json:"category_id"`
+	Category      *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	Amount        float64         `gorm:"type:numeric(14,2);not null;default:0" json:"amount"`
+	Date          *time.Time      `gorm:"type:date" json:"date"`
+	Note          string          `gorm:"type:text;not null;default:''" json:"note"`
+	InvoiceNumber *string         `gorm:"size:16" json:"invoice_number,omitempty"`
+	Step          int16           `gorm:"type:smallint;not null;default:0" json:"step"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
