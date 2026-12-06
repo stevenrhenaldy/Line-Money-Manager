@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
@@ -88,4 +89,54 @@ func (r *TransactionRepository) DeleteRunning(ctx context.Context, userID uint64
 func (r *TransactionRepository) DeleteByID(ctx context.Context, id uint64) (int64, error) {
 	res := r.db.WithContext(ctx).Delete(&model.Transaction{}, id)
 	return res.RowsAffected, res.Error
+}
+
+func (r *TransactionRepository) ListAllCompleted(ctx context.Context) ([]model.Transaction, error) {
+	var items []model.Transaction
+	err := r.db.WithContext(ctx).
+		Preload("Category").
+		Where("step >= ?", model.StepCompleteGuided).
+		Order("id ASC").
+		Find(&items).Error
+	return items, err
+}
+
+func (r *TransactionRepository) SearchCompleted(
+	ctx context.Context,
+	userID uint64,
+	query string,
+	txType *model.TransactionType,
+	categoryID *uint64,
+	limit int,
+) ([]model.Transaction, error) {
+	if limit <= 0 {
+		limit = 50
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	q := r.db.WithContext(ctx).
+		Preload("Category").
+		Joins("LEFT JOIN categories ON categories.id = transactions.category_id").
+		Where("transactions.user_id = ? AND transactions.step >= ?", userID, model.StepCompleteGuided)
+
+	if txType != nil {
+		q = q.Where("transactions.type = ?", *txType)
+	}
+	if categoryID != nil {
+		q = q.Where("transactions.category_id = ?", *categoryID)
+	}
+	if trimmed := strings.TrimSpace(query); trimmed != "" {
+		pattern := "%" + trimmed + "%"
+		q = q.Where(
+			"(transactions.note ILIKE ? OR categories.name ILIKE ? OR categories.aliases::text ILIKE ?)",
+			pattern, pattern, pattern,
+		)
+	}
+
+	var items []model.Transaction
+	err := q.Order("transactions.date DESC, transactions.id DESC").
+		Limit(limit).
+		Find(&items).Error
+	return items, err
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
@@ -21,12 +22,18 @@ var (
 )
 
 type TransactionService struct {
-	txRepo   *repository.TransactionRepository
-	userRepo *repository.UserRepository
+	txRepo    *repository.TransactionRepository
+	userRepo  *repository.UserRepository
+	searchSvc *SearchService
 }
 
 func NewTransactionService(txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *TransactionService {
 	return &TransactionService{txRepo: txRepo, userRepo: userRepo}
+}
+
+// SetSearchService wires optional Meilisearch indexing and search into TransactionService.
+func (s *TransactionService) SetSearchService(searchSvc *SearchService) {
+	s.searchSvc = searchSvc
 }
 
 func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, year, month int) (*dto.MonthlyTransactionsResponse, error) {
@@ -170,6 +177,13 @@ func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.
 	if err := s.txRepo.Create(ctx, tx); err != nil {
 		return nil, err
 	}
+	if s.searchSvc != nil {
+		if loaded, err := s.txRepo.FindByID(ctx, tx.ID); err == nil {
+			s.searchSvc.IndexTransactionAsync(loaded)
+		} else {
+			s.searchSvc.IndexTransactionAsync(tx)
+		}
+	}
 	return tx, nil
 }
 
@@ -186,13 +200,21 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 		return ErrInvalidDate
 	}
 
-	return s.txRepo.UpdateFields(ctx, txID, map[string]any{
+	if err := s.txRepo.UpdateFields(ctx, txID, map[string]any{
 		"type":        req.Type,
 		"date":        parsedDate,
 		"category_id": req.CategoryID,
 		"amount":      round2(req.Amount),
 		"note":        req.Note,
-	})
+	}); err != nil {
+		return err
+	}
+	if s.searchSvc != nil {
+		if loaded, err := s.txRepo.FindByID(ctx, txID); err == nil {
+			s.searchSvc.IndexTransactionAsync(loaded)
+		}
+	}
+	return nil
 }
 
 func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uint64) error {
@@ -203,6 +225,68 @@ func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uint6
 	if tx.UserID != userID {
 		return ErrForbidden
 	}
-	_, err = s.txRepo.DeleteByID(ctx, txID)
-	return err
+	if _, err = s.txRepo.DeleteByID(ctx, txID); err != nil {
+		return err
+	}
+	if s.searchSvc != nil {
+		s.searchSvc.DeleteTransactionAsync(txID)
+	}
+	return nil
+}
+
+// Search searches a user's completed transactions via Meilisearch when configured or PostgreSQL otherwise.
+func (s *TransactionService) Search(
+	ctx context.Context,
+	userID uint64,
+	query string,
+	txType *model.TransactionType,
+	categoryID *uint64,
+	limit int,
+) (*dto.SearchTransactionsResponse, error) {
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if s.searchSvc != nil {
+		return s.searchSvc.Search(ctx, user, query, txType, categoryID, limit)
+	}
+
+	limit = normalizeSearchLimit(limit)
+	trimmedQuery := strings.TrimSpace(query)
+	txs, err := s.txRepo.SearchCompleted(ctx, user.ID, trimmedQuery, txType, categoryID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	symbol := user.CurrencySymbol()
+	decimals := user.CurrencyDecimals()
+	items := make([]dto.TransactionItem, 0, len(txs))
+	for _, tx := range txs {
+		dateStr := ""
+		if tx.Date != nil {
+			dateStr = tx.Date.Format("2006-01-02")
+		}
+		catName := ""
+		if tx.Category != nil {
+			catName = tx.Category.Name
+		}
+		items = append(items, dto.TransactionItem{
+			ID:               tx.ID,
+			Type:             tx.Type,
+			CategoryID:       tx.CategoryID,
+			CategoryName:     catName,
+			Amount:           round2(tx.Amount),
+			Date:             dateStr,
+			Note:             tx.Note,
+			CurrencySymbol:   symbol,
+			CurrencyDecimals: decimals,
+		})
+	}
+
+	return &dto.SearchTransactionsResponse{
+		Engine: "postgres",
+		Query:  trimmedQuery,
+		Total:  len(items),
+		Items:  items,
+	}, nil
 }

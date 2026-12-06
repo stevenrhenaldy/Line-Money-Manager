@@ -3,7 +3,7 @@
 Personal income & expense tracker for **LINE Official Account (OA)** with a **LINE LIFF** web dashboard.
 
 - **Backend:** Go (Gin + GORM + `line-bot-sdk-go/v8`)
-- **Database & Cache:** PostgreSQL 16 + Redis 7
+- **Database, Cache & Search:** PostgreSQL 16 + Redis 7 + Meilisearch 1.12
 - **Frontend:** Svelte 5 + Vite + TypeScript + Bootstrap 5
 - **Deployment:** Single multi-stage Docker container (`:8080`) designed to sit behind **Nginx Proxy Manager (NPM)**
 
@@ -21,6 +21,7 @@ Nginx Proxy Manager (1 Proxy Host -> :8080)
 App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    ├── PostgreSQL 16 (users, transactions, categories, currencies, languages)
    ├── Redis 7       (reference/user caching & rate limiting)
+   ├── Meilisearch   (full-text transaction search index)
    └── SMTP          (in-memory Excel export via excelize + go-mail)
 ```
 
@@ -60,7 +61,12 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    docker compose up -d app
    ```
 
-6. **Configure Nginx Proxy Manager:**
+6. **(Optional) Backfill existing transactions into Meilisearch:**
+   ```bash
+   docker compose exec app /app/cli search:reindex
+   ```
+
+7. **Configure Nginx Proxy Manager:**
    - Add a **Proxy Host** pointing to your Docker host / `lmm-app` on port `8080`.
    - Enable **SSL** (Let's Encrypt) + Force SSL.
    - Set your LINE Webhook URL to `https://your-domain.com/webhook`.
@@ -70,21 +76,23 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
 
 ## Local Development
 
-1. **Start PostgreSQL & Redis:**
+1. **Start PostgreSQL, Redis & Meilisearch:**
    ```bash
    make up
    ```
 
-2. **Run migrations, seed data, and start the Go backend (`:8080`):**
+2. **Run migrations, seed data, reindex search (if needed), and start the Go backend (`:8080`):**
    ```bash
    make backend-migrate
    make backend-seed
+   make backend-reindex
    make backend-run
    ```
    To inspect applied/pending SQL migrations:
    ```bash
    cd backend && go run ./cmd/cli migrate status
    ```
+   (`make backend-reindex` runs `cd backend && go run ./cmd/cli search:reindex`.)
 
 3. **Run the Svelte frontend (`:5173`, proxies `/api` to `:8080`):**
    ```bash
@@ -124,6 +132,7 @@ Available chat commands (when no guided entry is active, except `!cancel`):
 | `POST` | `/api/v1/auth/liff` | Public | Verifies LIFF ID token & returns JWT |
 | `GET` | `/api/v1/auth/me` | Bearer JWT | Authenticated user profile & currency |
 | `GET` | `/api/v1/transactions` | Bearer JWT | Monthly summary + daily grouped transactions (`?year=&month=`) |
+| `GET` | `/api/v1/transactions/search` | Bearer JWT | Search completed transactions (`?q=&type=&category_id=&limit=`) |
 | `POST` | `/api/v1/transactions` | Bearer JWT | Create transaction |
 | `GET` | `/api/v1/transactions/:id` | Bearer JWT | Get owned transaction |
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |

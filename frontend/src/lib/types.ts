@@ -60,6 +60,13 @@ export interface MonthlyTransactionsResponse {
   days: DailyTransactionGroup[];
 }
 
+export interface SearchTransactionsResponse {
+  engine: 'meilisearch' | 'postgres' | string;
+  query: string;
+  total: number;
+  items: TransactionItem[];
+}
+
 export interface Category {
   id: number;
   user_id?: number | null;

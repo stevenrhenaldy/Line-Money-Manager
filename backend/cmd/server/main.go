@@ -63,8 +63,18 @@ func main() {
 
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
+	searchSvc := service.NewSearchService(cfg, txRepo)
+	if searchSvc.Enabled() {
+		indexCtx, indexCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := searchSvc.EnsureIndex(indexCtx); err != nil {
+			slog.Warn("meilisearch ensure index failed; continuing with fallback", "error", err)
+		}
+		indexCancel()
+	}
+	txSvc.SetSearchService(searchSvc)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
 	botSvc := bot.NewService(cfg, lineAPI, userRepo, txRepo, refRepo)
+	botSvc.SetSearchService(searchSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
@@ -72,7 +82,7 @@ func main() {
 	exportCtrl := controller.NewExportController(exportSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
 
-	router := routes.NewRouter(cfg, db, cache, authCtrl, txCtrl, catCtrl, exportCtrl, webhookCtrl)
+	router := routes.NewRouter(cfg, db, cache, authCtrl, txCtrl, catCtrl, exportCtrl, webhookCtrl, searchSvc)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.AppPort,

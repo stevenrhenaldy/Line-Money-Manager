@@ -13,6 +13,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -27,6 +28,7 @@ func NewRouter(
 	catCtrl *controller.CategoryController,
 	exportCtrl *controller.ExportController,
 	webhookCtrl *controller.WebhookController,
+	searchSvc *service.SearchService,
 ) *gin.Engine {
 	r := gin.New()
 	var proxies []string
@@ -43,7 +45,7 @@ func NewRouter(
 		AllowHeaders: []string{"Origin", "Content-Type", "Authorization"},
 	}))
 
-	r.GET("/health", healthHandler(db, cache))
+	r.GET("/health", healthHandler(db, cache, searchSvc))
 	r.POST("/webhook", webhookCtrl.Handle)
 
 	v1 := r.Group("/api/v1")
@@ -58,6 +60,7 @@ func NewRouter(
 			protected.GET("/settings/options", authCtrl.SettingsOptions)
 
 			protected.GET("/transactions", txCtrl.List)
+			protected.GET("/transactions/search", txCtrl.Search)
 			protected.POST("/transactions", txCtrl.Create)
 			protected.GET("/transactions/:id", txCtrl.Show)
 			protected.PUT("/transactions/:id", txCtrl.Update)
@@ -75,7 +78,7 @@ func NewRouter(
 	return r
 }
 
-func healthHandler(db *gorm.DB, cache *database.Cache) gin.HandlerFunc {
+func healthHandler(db *gorm.DB, cache *database.Cache, searchSvc *service.SearchService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 		defer cancel()
@@ -98,19 +101,30 @@ func healthHandler(db *gorm.DB, cache *database.Cache) gin.HandlerFunc {
 			}
 		}
 
+		meiliStatus := "disabled"
+		if searchSvc != nil && searchSvc.Enabled() {
+			if err := searchSvc.Ping(ctx); err == nil {
+				meiliStatus = "up"
+			} else {
+				meiliStatus = "down"
+			}
+		}
+
 		if !pgOK {
 			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"status":   "unhealthy",
-				"postgres": pgStatus,
-				"redis":    redisStatus,
+				"status":      "unhealthy",
+				"postgres":    pgStatus,
+				"redis":       redisStatus,
+				"meilisearch": meiliStatus,
 			})
 			return
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"status":   "ok",
-			"postgres": pgStatus,
-			"redis":    redisStatus,
+			"status":      "ok",
+			"postgres":    pgStatus,
+			"redis":       redisStatus,
+			"meilisearch": meiliStatus,
 		})
 	}
 }

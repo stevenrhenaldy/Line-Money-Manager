@@ -7,6 +7,7 @@ import type {
   ExportPayload,
   LiffAuthResponse,
   MonthlyTransactionsResponse,
+  SearchTransactionsResponse,
   SettingsOptions,
   TransactionItem,
   TransactionType,
@@ -154,6 +155,21 @@ export function getMonthlyTransactions(
     month: String(month),
   });
   return request<MonthlyTransactionsResponse>(`/api/v1/transactions?${params.toString()}`);
+}
+
+export function searchTransactions(
+  q: string,
+  type?: TransactionType,
+  categoryId?: number,
+): Promise<SearchTransactionsResponse> {
+  const params = new URLSearchParams({ q });
+  if (type !== undefined) {
+    params.set('type', String(type));
+  }
+  if (categoryId !== undefined) {
+    params.set('category_id', String(categoryId));
+  }
+  return request<SearchTransactionsResponse>(`/api/v1/transactions/search?${params.toString()}`);
 }
 
 export function getTransaction(id: number): Promise<TransactionItem> {

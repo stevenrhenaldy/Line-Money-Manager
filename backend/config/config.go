@@ -30,6 +30,9 @@ type Config struct {
 	RedisPassword string
 	RedisDB       int
 
+	MeiliHost      string
+	MeiliMasterKey string
+
 	LineChannelSecret      string
 	LineChannelAccessToken string
 	LineChannelID          string
@@ -72,6 +75,9 @@ func Load() *Config {
 		RedisAddr:     getEnv("REDIS_ADDR", "localhost:6379"),
 		RedisPassword: getEnv("REDIS_PASSWORD", ""),
 		RedisDB:       getEnvInt("REDIS_DB", 0),
+
+		MeiliHost:      getEnv("MEILI_HOST", ""),
+		MeiliMasterKey: getEnv("MEILI_MASTER_KEY", ""),
 
 		LineChannelSecret:      getEnv("LINE_CHANNEL_SECRET", ""),
 		LineChannelAccessToken: getEnv("LINE_CHANNEL_ACCESS_TOKEN", ""),

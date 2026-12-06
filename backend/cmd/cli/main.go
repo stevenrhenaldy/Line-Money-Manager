@@ -12,6 +12,8 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
 	"github.com/atRestaurant/line-money-manager/backend/internal/logger"
+	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
 
@@ -35,6 +37,8 @@ func main() {
 		runSeed(cfg)
 	case "richmenu:sync":
 		runRichMenuSync(cfg)
+	case "search:reindex":
+		runSearchReindex(cfg)
 	default:
 		printUsage()
 		os.Exit(1)
@@ -47,6 +51,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "  migrate [up|status]  Apply pending SQL migrations (default: up) or show status")
 	fmt.Fprintln(os.Stderr, "  seed                 Seed reference data (languages, currencies, categories)")
 	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create LINE Rich Menu and upload assets/richmenu/Menu V2.png")
+	fmt.Fprintln(os.Stderr, "  search:reindex       Backfill all completed transactions into Meilisearch")
 }
 
 func runMigrate(cfg *config.Config, sub string) {
@@ -155,6 +160,43 @@ func runRichMenuSync(cfg *config.Config) {
 	}
 
 	fmt.Printf("richMenuId: %s\n", res.RichMenuId)
+}
+
+func runSearchReindex(cfg *config.Config) {
+	db, err := database.NewPostgres(cfg)
+	if err != nil {
+		slog.Error("postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		defer sqlDB.Close()
+	}
+
+	txRepo := repository.NewTransactionRepository(db)
+	searchSvc := service.NewSearchService(cfg, txRepo)
+	if !searchSvc.Enabled() {
+		slog.Error("MEILI_HOST is required")
+		os.Exit(1)
+	}
+
+	ctx := context.Background()
+	if err := searchSvc.EnsureIndex(ctx); err != nil {
+		slog.Error("meilisearch ensure index failed", "error", err)
+		os.Exit(1)
+	}
+
+	txs, err := txRepo.ListAllCompleted(ctx)
+	if err != nil {
+		slog.Error("list completed transactions failed", "error", err)
+		os.Exit(1)
+	}
+
+	if err := searchSvc.IndexBatch(ctx, txs); err != nil {
+		slog.Error("meilisearch index batch failed", "error", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Indexed %d transactions into Meilisearch.\n", len(txs))
 }
 
 

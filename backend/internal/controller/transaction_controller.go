@@ -5,9 +5,11 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -46,6 +48,55 @@ func (ctrl *TransactionController) List(c *gin.Context) {
 	resp, err := ctrl.txService.ListMonthly(c.Request.Context(), userID, year, month)
 	if err != nil {
 		handleTransactionError(c, "list monthly transactions", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+func (ctrl *TransactionController) Search(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+
+	q := strings.TrimSpace(c.Query("q"))
+	if q == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "query parameter 'q' is required"})
+		return
+	}
+
+	var txType *model.TransactionType
+	if typeStr := strings.TrimSpace(c.Query("type")); typeStr != "" {
+		parsed, err := strconv.Atoi(typeStr)
+		if err != nil || (parsed != int(model.TypeIncome) && parsed != int(model.TypeExpense)) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid type, must be 1 or 2"})
+			return
+		}
+		t := model.TransactionType(parsed)
+		txType = &t
+	}
+
+	var categoryID *uint64
+	if catStr := strings.TrimSpace(c.Query("category_id")); catStr != "" {
+		parsed, err := strconv.ParseUint(catStr, 10, 64)
+		if err != nil || parsed == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category_id"})
+			return
+		}
+		categoryID = &parsed
+	}
+
+	limit := 50
+	if limitStr := strings.TrimSpace(c.Query("limit")); limitStr != "" {
+		parsed, err := strconv.Atoi(limitStr)
+		if err != nil || parsed < 1 || parsed > 100 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid limit, must be between 1 and 100"})
+			return
+		}
+		limit = parsed
+	}
+
+	resp, err := ctrl.txService.Search(c.Request.Context(), userID, q, txType, categoryID, limit)
+	if err != nil {
+		handleTransactionError(c, "search transactions", err)
 		return
 	}
 

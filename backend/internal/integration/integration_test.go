@@ -438,7 +438,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	exportCtrl := controller.NewExportController(exportSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
 
-	router := routes.NewRouter(cfg, db, cache, authCtrl, txCtrl, catCtrl, exportCtrl, webhookCtrl)
+	router := routes.NewRouter(cfg, db, cache, nil, authCtrl, txCtrl, catCtrl, exportCtrl, webhookCtrl)
 
 	u1, err := userRepo.CreateOrGetByLineID(ctx, "U_http_1", "User One", "")
 	if err != nil {

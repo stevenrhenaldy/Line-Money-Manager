@@ -64,6 +64,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		controller.NewCategoryController(nil),
 		controller.NewExportController(nil),
 		controller.NewWebhookController(cfg, nil),
+		nil,
 	)
 
 	t.Run("GET /api/v1/config returns liff_id and security headers", func(t *testing.T) {
@@ -99,6 +100,9 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		if w.Code != http.StatusServiceUnavailable {
 			t.Fatalf("expected 503, got %d", w.Code)
 		}
+		if !strings.Contains(w.Body.String(), `"meilisearch":"disabled"`) {
+			t.Fatalf("expected meilisearch disabled in /health, got %s", w.Body.String())
+		}
 	})
 
 	t.Run("Protected route rejects unauthenticated request", func(t *testing.T) {
@@ -119,6 +123,10 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}{
 			{http.MethodGet, "/api/v1/transactions?year=1999"},
 			{http.MethodGet, "/api/v1/transactions?month=13"},
+			{http.MethodGet, "/api/v1/transactions/search"},
+			{http.MethodGet, "/api/v1/transactions/search?q=coffee&type=3"},
+			{http.MethodGet, "/api/v1/transactions/search?q=coffee&category_id=0"},
+			{http.MethodGet, "/api/v1/transactions/search?q=coffee&limit=101"},
 			{http.MethodGet, "/api/v1/transactions/abc"},
 			{http.MethodDelete, "/api/v1/transactions/0"},
 			{http.MethodGet, "/api/v1/categories?type=3"},
@@ -256,6 +264,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 			controller.NewCategoryController(nil),
 			controller.NewExportController(nil),
 			controller.NewWebhookController(trustedCfg, nil),
+			nil,
 		)
 		trustedRouter.GET("/test-client-ip", func(c *gin.Context) {
 			observedIP = c.ClientIP()

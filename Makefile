@@ -1,7 +1,7 @@
-.PHONY: up down backend-run backend-migrate backend-seed backend-richmenu frontend-dev frontend-build test-unit test-integration
+.PHONY: up down backend-run backend-migrate backend-seed backend-richmenu backend-reindex frontend-dev frontend-build test-unit test-integration
 
 up:
-	docker compose up -d postgres redis
+	docker compose up -d postgres redis meilisearch
 
 down:
 	docker compose down
@@ -17,6 +17,9 @@ backend-seed:
 
 backend-richmenu:
 	cd backend && go run ./cmd/cli richmenu:sync
+
+backend-reindex:
+	cd backend && go run ./cmd/cli search:reindex
 
 frontend-dev:
 	cd frontend && npm run dev

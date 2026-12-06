@@ -15,17 +15,19 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
 	"gorm.io/gorm"
 )
 
 type Service struct {
-	cfg      *config.Config
-	api      *messaging_api.MessagingApiAPI
-	userRepo *repository.UserRepository
-	txRepo   *repository.TransactionRepository
-	refRepo  *repository.ReferenceRepository
+	cfg       *config.Config
+	api       *messaging_api.MessagingApiAPI
+	userRepo  *repository.UserRepository
+	txRepo    *repository.TransactionRepository
+	refRepo   *repository.ReferenceRepository
+	searchSvc *service.SearchService
 }
 
 func NewService(
@@ -42,6 +44,11 @@ func NewService(
 		txRepo:   txRepo,
 		refRepo:  refRepo,
 	}
+}
+
+// SetSearchService wires optional Meilisearch indexing into the bot service.
+func (s *Service) SetSearchService(searchSvc *service.SearchService) {
+	s.searchSvc = searchSvc
 }
 
 func (s *Service) HandleEvents(ctx context.Context, events []webhook.EventInterface) {
@@ -112,7 +119,19 @@ func (s *Service) handleUnfollow(ctx context.Context, e webhook.UnfollowEvent) e
 	if lineUserID == "" {
 		return nil
 	}
-	return s.userRepo.DeleteByLineID(ctx, lineUserID)
+	var userID uint64
+	if s.searchSvc != nil {
+		if user, err := s.userRepo.FindByLineID(ctx, lineUserID); err == nil && user != nil {
+			userID = user.ID
+		}
+	}
+	if err := s.userRepo.DeleteByLineID(ctx, lineUserID); err != nil {
+		return err
+	}
+	if s.searchSvc != nil && userID > 0 {
+		s.searchSvc.DeleteUserTransactionsAsync(userID)
+	}
+	return nil
 }
 
 func (s *Service) sendOnboardingPrompt(ctx context.Context, replyToken string, user *model.User, prefix messaging_api.MessageInterface) error {
@@ -308,6 +327,9 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		if deleted == 0 {
 			return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "tx_undo_not_found")})
 		}
+		if s.searchSvc != nil {
+			s.searchSvc.DeleteTransactionAsync(tx.ID)
+		}
 		return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "tx_undone")})
 	}
 
@@ -447,6 +469,9 @@ func (s *Service) handleMessage(ctx context.Context, e webhook.MessageEvent) err
 	if err := s.txRepo.Create(ctx, tx); err != nil {
 		return err
 	}
+	if s.searchSvc != nil {
+		s.searchSvc.IndexTransactionAsync(tx)
+	}
 
 	return s.reply(
 		e.ReplyToken,
@@ -492,6 +517,9 @@ func (s *Service) handleGuidedMessage(ctx context.Context, replyToken string, us
 		saved, err := s.txRepo.FindByID(ctx, running.ID)
 		if err != nil {
 			return err
+		}
+		if s.searchSvc != nil {
+			s.searchSvc.IndexTransactionAsync(saved)
 		}
 		return s.reply(
 			replyToken,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { ApiError, getMonthlyTransactions } from '../lib/api';
+  import { ApiError, getMonthlyTransactions, searchTransactions } from '../lib/api';
   import {
     formatDayHeader,
     formatMonthYear,
@@ -13,7 +13,11 @@
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
     type AuthUser,
+    type DailyTransactionGroup,
     type MonthlyTransactionsResponse,
+    type SearchTransactionsResponse,
+    type TransactionItem,
+    type TransactionType,
   } from '../lib/types';
 
   const BREAKDOWN_PALETTE = [
@@ -48,6 +52,9 @@
   let searchQuery = $state('');
   let filterType = $state<'all' | 'expense' | 'income'>('all');
   let filterCategory = $state('');
+  let searchLoading = $state(false);
+  let searchError = $state('');
+  let searchResult = $state<SearchTransactionsResponse | null>(null);
   let liffActionBusy = $state(false);
   let liffFeedback = $state<{ type: 'success' | 'danger'; message: string } | null>(null);
 
@@ -108,18 +115,77 @@
       .sort((a, b) => a.label.localeCompare(b.label));
   });
 
-  const hasActiveFilters = $derived(
-    searchQuery.trim() !== '' || filterType !== 'all' || filterCategory !== '',
+  const trimmedSearchQuery = $derived(searchQuery.trim());
+  const isSearchActive = $derived(trimmedSearchQuery.length > 0);
+
+  const filterTypeValue = $derived<TransactionType | undefined>(
+    filterType === 'income'
+      ? TRANSACTION_TYPE_INCOME
+      : filterType === 'expense'
+        ? TRANSACTION_TYPE_EXPENSE
+        : undefined,
   );
 
+  const selectedCategoryId = $derived.by<number | undefined>(() => {
+    if (!filterCategory || filterCategory === UNCATEGORIZED_FILTER_KEY || !data) {
+      return undefined;
+    }
+    for (const day of data.days) {
+      for (const item of day.items) {
+        if (item.category_name === filterCategory && item.category_id !== null) {
+          return item.category_id;
+        }
+      }
+    }
+    return undefined;
+  });
+
+  const hasActiveFilters = $derived(
+    isSearchActive || filterType !== 'all' || filterCategory !== '',
+  );
+
+  function groupItemsByDate(items: TransactionItem[]): DailyTransactionGroup[] {
+    const groups = new Map<string, DailyTransactionGroup>();
+    for (const item of items) {
+      let group = groups.get(item.date);
+      if (!group) {
+        group = {
+          date: item.date,
+          income: 0,
+          expense: 0,
+          currency_symbol: item.currency_symbol,
+          currency_decimals: item.currency_decimals,
+          items: [],
+        };
+        groups.set(item.date, group);
+      }
+      if (item.type === TRANSACTION_TYPE_INCOME) {
+        group.income += item.amount;
+      } else if (item.type === TRANSACTION_TYPE_EXPENSE) {
+        group.expense += item.amount;
+      }
+      group.items.push(item);
+    }
+    return Array.from(groups.values()).sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  const searchGroupedDays = $derived.by(() => {
+    if (!isSearchActive || !searchResult) {
+      return [];
+    }
+    return groupItemsByDate(searchResult.items);
+  });
+
   const filteredDays = $derived.by(() => {
+    if (isSearchActive) {
+      return searchGroupedDays;
+    }
     if (!data) {
       return [];
     }
-    if (!hasActiveFilters) {
+    if (filterType === 'all' && filterCategory === '') {
       return data.days;
     }
-    const q = searchQuery.trim().toLowerCase();
 
     return data.days
       .map((group) => {
@@ -133,19 +199,6 @@
           const catKey = item.category_name || UNCATEGORIZED_FILTER_KEY;
           if (filterCategory && catKey !== filterCategory) {
             return false;
-          }
-          if (q) {
-            const translatedCat = (
-              item.category_name
-                ? translateCategory(lang, item.category_name)
-                : t(lang, 'dashboard.uncategorized')
-            ).toLowerCase();
-            const matchesNote = item.note.toLowerCase().includes(q);
-            const matchesRawCat = item.category_name.toLowerCase().includes(q);
-            const matchesTranslatedCat = translatedCat.includes(q);
-            if (!matchesNote && !matchesRawCat && !matchesTranslatedCat) {
-              return false;
-            }
           }
           return true;
         });
@@ -174,6 +227,7 @@
   }
 
   let requestSeq = 0;
+  let searchSeq = 0;
 
   async function loadTransactions(targetYear: number, targetMonth: number): Promise<void> {
     const seq = ++requestSeq;
@@ -214,6 +268,71 @@
 
   $effect(() => {
     void loadTransactions(year, month);
+  });
+
+  async function runSearch(
+    seq: number,
+    q: string,
+    typeVal: TransactionType | undefined,
+    catId: number | undefined,
+  ): Promise<void> {
+    try {
+      const result = await searchTransactions(q, typeVal, catId);
+      if (seq !== searchSeq) {
+        return;
+      }
+      searchResult = result;
+    } catch (err) {
+      if (seq !== searchSeq) {
+        return;
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      searchError = err instanceof Error ? err.message : t(lang, 'dashboard.loadError');
+    } finally {
+      if (seq === searchSeq) {
+        searchLoading = false;
+      }
+    }
+  }
+
+  function retrySearch(): void {
+    const q = trimmedSearchQuery;
+    if (!q) {
+      return;
+    }
+    const seq = ++searchSeq;
+    searchLoading = true;
+    searchError = '';
+    void runSearch(seq, q, filterTypeValue, selectedCategoryId);
+  }
+
+  $effect(() => {
+    const q = trimmedSearchQuery;
+    const typeVal = filterTypeValue;
+    const catId = selectedCategoryId;
+
+    if (!q) {
+      searchSeq += 1;
+      searchLoading = false;
+      searchError = '';
+      searchResult = null;
+      return;
+    }
+
+    const seq = ++searchSeq;
+    searchLoading = true;
+    searchError = '';
+
+    const timer = setTimeout(() => {
+      void runSearch(seq, q, typeVal, catId);
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+    };
   });
 
   function prevMonth(): void {
@@ -438,15 +557,6 @@
       <span>{t(lang, 'dashboard.loadingTransactions')}</span>
     </div>
   </div>
-{:else if data && data.days.length === 0}
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body py-5 text-center">
-      <p class="text-muted mb-3">{t(lang, 'dashboard.empty', { month: monthLabel })}</p>
-      <a href="#/transactions/new" class="btn btn-primary btn-sm">
-        {t(lang, 'dashboard.addTransaction')}
-      </a>
-    </div>
-  </div>
 {:else if data}
   {#if data.summary.expense > 0 && categoryBreakdown.length > 0}
     <div class="card card-compact border-0 shadow-sm mb-3">
@@ -494,126 +604,168 @@
     </div>
   {/if}
 
-  {#if data.days.length > 0}
-    <div class="card card-compact border-0 shadow-sm mb-3">
-      <div class="card-body p-2 p-sm-3">
-        <div class="row g-2 align-items-center">
-          <div class="col-12 col-sm">
-            <input
-              id="dashboard-search"
-              type="search"
-              class="form-control form-control-sm"
-              placeholder={t(lang, 'dashboard.searchPlaceholder')}
-              aria-label={t(lang, 'dashboard.searchPlaceholder')}
-              bind:value={searchQuery}
-            />
-          </div>
-          <div class="col-6 col-sm-auto">
-            <select
-              class="form-select form-select-sm"
-              aria-label={t(lang, 'dashboard.allTypes')}
-              bind:value={filterType}
-            >
-              <option value="all">{t(lang, 'dashboard.allTypes')}</option>
-              <option value="expense">{t(lang, 'tx.expense')}</option>
-              <option value="income">{t(lang, 'tx.income')}</option>
-            </select>
-          </div>
-          <div class="col-6 col-sm-auto">
-            <select
-              class="form-select form-select-sm"
-              aria-label={t(lang, 'dashboard.allCategories')}
-              bind:value={filterCategory}
-            >
-              <option value="">{t(lang, 'dashboard.allCategories')}</option>
-              {#each distinctCategories as cat (cat.value)}
-                <option value={cat.value}>{cat.label}</option>
-              {/each}
-            </select>
-          </div>
-          {#if hasActiveFilters}
-            <div class="col-12 col-sm-auto d-grid">
-              <button
-                type="button"
-                class="btn btn-outline-secondary btn-sm"
-                onclick={clearFilters}
-              >
-                {t(lang, 'dashboard.clearFilters')}
-              </button>
-            </div>
-          {/if}
+  <div class="card card-compact border-0 shadow-sm mb-3">
+    <div class="card-body p-2 p-sm-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-12 col-sm">
+          <input
+            id="dashboard-search"
+            type="search"
+            class="form-control form-control-sm"
+            placeholder={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
+            aria-label={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
+            bind:value={searchQuery}
+          />
         </div>
+        <div class="col-6 col-sm-auto">
+          <select
+            class="form-select form-select-sm"
+            aria-label={t(lang, 'dashboard.allTypes')}
+            bind:value={filterType}
+          >
+            <option value="all">{t(lang, 'dashboard.allTypes')}</option>
+            <option value="expense">{t(lang, 'tx.expense')}</option>
+            <option value="income">{t(lang, 'tx.income')}</option>
+          </select>
+        </div>
+        <div class="col-6 col-sm-auto">
+          <select
+            class="form-select form-select-sm"
+            aria-label={t(lang, 'dashboard.allCategories')}
+            bind:value={filterCategory}
+          >
+            <option value="">{t(lang, 'dashboard.allCategories')}</option>
+            {#each distinctCategories as cat (cat.value)}
+              <option value={cat.value}>{cat.label}</option>
+            {/each}
+          </select>
+        </div>
+        {#if hasActiveFilters}
+          <div class="col-12 col-sm-auto d-grid">
+            <button
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              onclick={clearFilters}
+            >
+              {t(lang, 'dashboard.clearFilters')}
+            </button>
+          </div>
+        {/if}
       </div>
     </div>
-  {/if}
+  </div>
 
-  {#if filteredDays.length === 0}
+  {#if isSearchActive && searchLoading}
+    <div class="card card-compact border-0 shadow-sm">
+      <div class="card-body py-5 text-center text-muted">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
+          <span class="visually-hidden">{t(lang, 'dashboard.searching')}</span>
+        </div>
+        <span>{t(lang, 'dashboard.searching')}</span>
+      </div>
+    </div>
+  {:else if isSearchActive && searchError}
+    <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+      <span>{searchError}</span>
+      <button
+        type="button"
+        class="btn btn-outline-danger btn-sm"
+        onclick={retrySearch}
+      >
+        {t(lang, 'dashboard.retry')}
+      </button>
+    </div>
+  {:else if !isSearchActive && data.days.length === 0}
     <div class="card card-compact border-0 shadow-sm">
       <div class="card-body py-5 text-center">
-        <p class="text-muted mb-3">{t(lang, 'dashboard.noMatchingTransactions')}</p>
-        <button type="button" class="btn btn-outline-secondary btn-sm" onclick={clearFilters}>
-          {t(lang, 'dashboard.clearFilters')}
-        </button>
+        <p class="text-muted mb-3">{t(lang, 'dashboard.empty', { month: monthLabel })}</p>
+        <a href="#/transactions/new" class="btn btn-primary btn-sm">
+          {t(lang, 'dashboard.addTransaction')}
+        </a>
       </div>
     </div>
   {:else}
-    <div class="d-flex flex-column gap-3">
-      {#each filteredDays as group (group.date)}
-      <div class="card card-compact border-0 shadow-sm overflow-hidden">
-        <div class="card-header bg-body-tertiary border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <span class="fw-semibold small">{formatDayHeader(group.date, lang)}</span>
-          <div class="d-flex align-items-center gap-3 small">
-            {#if group.income > 0}
-              <span class="text-success fw-medium">
-                +{group.currency_symbol || currencySymbol}{formatNumber(group.income, decimals)}
-              </span>
-            {/if}
-            {#if group.expense > 0}
-              <span class="text-danger fw-medium">
-                -{group.currency_symbol || currencySymbol}{formatNumber(group.expense, decimals)}
-              </span>
-            {/if}
-          </div>
-        </div>
+    {#if isSearchActive && searchResult}
+      <div
+        class="bg-body-tertiary border rounded px-3 py-2 mb-3 small text-body-secondary d-flex align-items-center justify-content-between gap-2"
+      >
+        <span>{t(lang, 'dashboard.searchResultsBanner', { count: searchResult.total })}</span>
+        <span class="badge rounded-pill bg-body-secondary text-body-secondary border fw-normal">
+          {searchResult.engine}
+        </span>
+      </div>
+    {/if}
 
-        <div class="list-group list-group-flush">
-          {#each group.items as item (item.id)}
-            {@const isIncome = item.type === TRANSACTION_TYPE_INCOME}
-            {@const symbol = item.currency_symbol || group.currency_symbol || currencySymbol}
-            <button
-              type="button"
-              class="list-group-item list-group-item-action bg-body text-body tx-row px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-start"
-              onclick={() => openTransaction(item.id)}
-            >
-              <div class="min-w-0 flex-grow-1">
-                <div class="d-flex align-items-center gap-2">
-                  <span
-                    class="badge rounded-pill"
-                    class:text-bg-success={isIncome}
-                    class:text-bg-secondary={!isIncome}
-                  >
-                    {item.category_name
-                      ? translateCategory(lang, item.category_name)
-                      : t(lang, 'dashboard.uncategorized')}
-                  </span>
-                </div>
-                {#if item.note}
-                  <div class="small text-body-secondary text-truncate mt-1">{item.note}</div>
-                {/if}
-              </div>
-
-              <div
-                class="fw-semibold text-nowrap"
-                class:text-success={isIncome}
-                class:text-danger={!isIncome}
-              >
-                {isIncome ? '+' : '-'}{symbol}{formatNumber(item.amount, decimals)}
-              </div>
-            </button>
-          {/each}
+    {#if filteredDays.length === 0}
+      <div class="card card-compact border-0 shadow-sm">
+        <div class="card-body py-5 text-center">
+          <p class="text-muted mb-3">{t(lang, 'dashboard.noMatchingTransactions')}</p>
+          <button type="button" class="btn btn-outline-secondary btn-sm" onclick={clearFilters}>
+            {t(lang, 'dashboard.clearFilters')}
+          </button>
         </div>
       </div>
-    {/each}
-  </div>
+    {:else}
+      <div class="d-flex flex-column gap-3">
+        {#each filteredDays as group (group.date)}
+        {@const groupDecimals = group.currency_decimals ?? decimals}
+        <div class="card card-compact border-0 shadow-sm overflow-hidden">
+          <div class="card-header bg-body-tertiary border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span class="fw-semibold small">{formatDayHeader(group.date, lang)}</span>
+            <div class="d-flex align-items-center gap-3 small">
+              {#if group.income > 0}
+                <span class="text-success fw-medium">
+                  +{group.currency_symbol || currencySymbol}{formatNumber(group.income, groupDecimals)}
+                </span>
+              {/if}
+              {#if group.expense > 0}
+                <span class="text-danger fw-medium">
+                  -{group.currency_symbol || currencySymbol}{formatNumber(group.expense, groupDecimals)}
+                </span>
+              {/if}
+            </div>
+          </div>
+
+          <div class="list-group list-group-flush">
+            {#each group.items as item (item.id)}
+              {@const isIncome = item.type === TRANSACTION_TYPE_INCOME}
+              {@const symbol = item.currency_symbol || group.currency_symbol || currencySymbol}
+              {@const itemDecimals = item.currency_decimals ?? groupDecimals}
+              <button
+                type="button"
+                class="list-group-item list-group-item-action bg-body text-body tx-row px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-start"
+                onclick={() => openTransaction(item.id)}
+              >
+                <div class="min-w-0 flex-grow-1">
+                  <div class="d-flex align-items-center gap-2">
+                    <span
+                      class="badge rounded-pill"
+                      class:text-bg-success={isIncome}
+                      class:text-bg-secondary={!isIncome}
+                    >
+                      {item.category_name
+                        ? translateCategory(lang, item.category_name)
+                        : t(lang, 'dashboard.uncategorized')}
+                    </span>
+                  </div>
+                  {#if item.note}
+                    <div class="small text-body-secondary text-truncate mt-1">{item.note}</div>
+                  {/if}
+                </div>
+
+                <div
+                  class="fw-semibold text-nowrap"
+                  class:text-success={isIncome}
+                  class:text-danger={!isIncome}
+                >
+                  {isIncome ? '+' : '-'}{symbol}{formatNumber(item.amount, itemDecimals)}
+                </div>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/each}
+    </div>
+    {/if}
   {/if}
 {/if}

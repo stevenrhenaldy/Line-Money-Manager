@@ -59,6 +59,13 @@ type MonthlyTransactionsResponse struct {
 	Days    []DailyTransactionGroup `json:"days"`
 }
 
+type SearchTransactionsResponse struct {
+	Engine string            `json:"engine"`
+	Query  string            `json:"query"`
+	Total  int               `json:"total"`
+	Items  []TransactionItem `json:"items"`
+}
+
 type UpdateTransactionRequest struct {
 	Type       model.TransactionType `json:"type" binding:"required,oneof=1 2"`
 	Date       string                `json:"date" binding:"required"`
