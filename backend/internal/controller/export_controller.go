@@ -1,10 +1,12 @@
 package controller
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
@@ -50,8 +52,30 @@ func (ctrl *ExportController) Download(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 	startDate := c.Query("start_date")
 	endDate := c.Query("end_date")
+	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "xlsx")))
 
-	buf, filename, err := ctrl.exportService.BuildExcel(c.Request.Context(), userID, startDate, endDate)
+	var (
+		buf         *bytes.Buffer
+		filename    string
+		contentType string
+		err         error
+	)
+
+	switch format {
+	case "xlsx":
+		buf, filename, err = ctrl.exportService.BuildExcel(c.Request.Context(), userID, startDate, endDate)
+		contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	case "csv":
+		buf, filename, err = ctrl.exportService.BuildCSV(c.Request.Context(), userID, startDate, endDate)
+		contentType = "text/csv; charset=utf-8"
+	case "pdf":
+		buf, filename, err = ctrl.exportService.BuildPDF(c.Request.Context(), userID, startDate, endDate)
+		contentType = "application/pdf"
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid format, must be xlsx, csv, or pdf"})
+		return
+	}
+
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidDate):
@@ -66,5 +90,5 @@ func (ctrl *ExportController) Download(c *gin.Context) {
 	}
 
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
-	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf.Bytes())
+	c.Data(http.StatusOK, contentType, buf.Bytes())
 }

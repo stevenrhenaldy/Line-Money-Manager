@@ -4,9 +4,11 @@ import type {
   Category,
   CreateCategoryPayload,
   CreateTransactionPayload,
+  ExportFormat,
   ExportPayload,
   LiffAuthResponse,
   MonthlyTransactionsResponse,
+  MonthlyTrendsResponse,
   SearchTransactionsResponse,
   SettingsOptions,
   TransactionItem,
@@ -157,6 +159,10 @@ export function getMonthlyTransactions(
   return request<MonthlyTransactionsResponse>(`/api/v1/transactions?${params.toString()}`);
 }
 
+export function getTransactionTrends(months = 6): Promise<MonthlyTrendsResponse> {
+  return request<MonthlyTrendsResponse>(`/api/v1/transactions/trends?months=${months}`);
+}
+
 export function searchTransactions(
   q: string,
   type?: TransactionType,
@@ -225,9 +231,12 @@ export function exportTransactions(payload: ExportPayload): Promise<{ message?: 
   });
 }
 
-function parseFilenameFromDisposition(disposition: string | null): string {
+function parseFilenameFromDisposition(
+  disposition: string | null,
+  fallbackFilename = 'transactions.xlsx',
+): string {
   if (!disposition) {
-    return 'transactions.xlsx';
+    return fallbackFilename;
   }
   const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(disposition);
   if (utf8Match?.[1]) {
@@ -241,11 +250,16 @@ function parseFilenameFromDisposition(disposition: string | null): string {
   if (match?.[1]) {
     return match[1].trim();
   }
-  return 'transactions.xlsx';
+  return fallbackFilename;
 }
 
-export async function downloadExport(startDate?: string, endDate?: string): Promise<void> {
+export async function downloadExport(
+  startDate?: string,
+  endDate?: string,
+  format: ExportFormat = 'xlsx',
+): Promise<void> {
   const params = new URLSearchParams();
+  params.set('format', format);
   if (startDate) {
     params.set('start_date', startDate);
   }
@@ -253,7 +267,7 @@ export async function downloadExport(startDate?: string, endDate?: string): Prom
     params.set('end_date', endDate);
   }
   const query = params.toString();
-  const url = query ? `/api/v1/export/download?${query}` : '/api/v1/export/download';
+  const url = `/api/v1/export/download?${query}`;
 
   const headers = new Headers();
   const token = getAuthToken();
@@ -280,7 +294,10 @@ export async function downloadExport(startDate?: string, endDate?: string): Prom
   try {
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = parseFilenameFromDisposition(response.headers.get('Content-Disposition'));
+    link.download = parseFilenameFromDisposition(
+      response.headers.get('Content-Disposition'),
+      `transactions.${format}`,
+    );
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();

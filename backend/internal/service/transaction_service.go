@@ -124,6 +124,69 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 	}, nil
 }
 
+// GetTrends returns chronological monthly income, expense, and balance totals for the trailing months (1..12, default 6).
+func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, months int) (*dto.MonthlyTrendsResponse, error) {
+	if months <= 0 {
+		months = 6
+	} else if months > 12 {
+		months = 12
+	}
+
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := user.Now()
+	endMonthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	startMonth := endMonthStart.AddDate(0, -(months-1), 0)
+	endExclusive := endMonthStart.AddDate(0, 1, 0)
+
+	rows, err := s.txRepo.GetMonthlyAggregates(ctx, userID, startMonth, endExclusive)
+	if err != nil {
+		return nil, err
+	}
+
+	type yearMonth struct {
+		year  int
+		month int
+	}
+	totals := make(map[yearMonth][2]float64, len(rows))
+	for _, row := range rows {
+		key := yearMonth{year: row.Year, month: row.Month}
+		vals := totals[key]
+		switch row.Type {
+		case model.TypeIncome:
+			vals[0] += row.Total
+		case model.TypeExpense:
+			vals[1] += row.Total
+		}
+		totals[key] = vals
+	}
+
+	points := make([]dto.MonthlyTrendPoint, 0, months)
+	for i := 0; i < months; i++ {
+		cur := startMonth.AddDate(0, i, 0)
+		y, m := cur.Year(), int(cur.Month())
+		vals := totals[yearMonth{year: y, month: m}]
+		income := round2(vals[0])
+		expense := round2(vals[1])
+		points = append(points, dto.MonthlyTrendPoint{
+			Year:    y,
+			Month:   m,
+			Income:  income,
+			Expense: expense,
+			Balance: round2(income - expense),
+		})
+	}
+
+	return &dto.MonthlyTrendsResponse{
+		CurrencySymbol:   user.CurrencySymbol(),
+		CurrencyDecimals: user.CurrencyDecimals(),
+		Months:           points,
+	}, nil
+}
+
 func (s *TransactionService) GetOwned(ctx context.Context, userID, txID uint64) (*dto.TransactionItem, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {

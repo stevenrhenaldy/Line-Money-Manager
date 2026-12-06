@@ -127,18 +127,21 @@ Available chat commands (when no guided entry is active, except `!cancel`):
 | Method | Path | Auth | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | Public | PostgreSQL & Redis health check |
+| `GET` | `/metrics` | Optional Bearer (`METRICS_TOKEN`) | Prometheus text exposition metrics |
 | `POST` | `/webhook` | LINE HMAC | LINE Messaging API webhook |
 | `GET` | `/api/v1/config` | Public | Returns `{ liff_id }` |
 | `POST` | `/api/v1/auth/liff` | Public | Verifies LIFF ID token & returns JWT |
 | `GET` | `/api/v1/auth/me` | Bearer JWT | Authenticated user profile & currency |
 | `GET` | `/api/v1/transactions` | Bearer JWT | Monthly summary + daily grouped transactions (`?year=&month=`) |
+| `GET` | `/api/v1/transactions/trends` | Bearer JWT | Monthly income & expense trend series |
 | `GET` | `/api/v1/transactions/search` | Bearer JWT | Search completed transactions (`?q=&type=&category_id=&limit=`) |
 | `POST` | `/api/v1/transactions` | Bearer JWT | Create transaction |
 | `GET` | `/api/v1/transactions/:id` | Bearer JWT | Get owned transaction |
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |
 | `DELETE` | `/api/v1/transactions/:id` | Bearer JWT | Delete owned transaction |
 | `GET` | `/api/v1/categories` | Bearer JWT | List categories (`?type=1\|2`) |
-| `POST` | `/api/v1/export` | Bearer JWT | Generate `.xlsx` in memory and email via SMTP |
+| `POST` | `/api/v1/export` | Bearer JWT | Generate Excel (`.xlsx`), CSV, or PDF export in memory and email via SMTP |
+| `GET` | `/api/v1/export/download` | Bearer JWT | Download Excel (`.xlsx`), CSV, or PDF export directly |
 
 ---
 
@@ -150,6 +153,25 @@ Available chat commands (when no guided entry is active, except `!cancel`):
 - **Redis rate limits:**
   - `POST /api/v1/auth/liff`: `20/min` per client IP
   - `POST /api/v1/export`: `5/10min` per authenticated user (falls back to client IP if unauthenticated)
+
+---
+
+## Observability & Backups
+
+- **Prometheus metrics (`GET /metrics`):** Exports HTTP request counts and duration histogram, LINE Bot event counters, Redis cache hit/miss/error counts & hit ratio, user gauges, and Go runtime metrics in Prometheus text exposition format. Set `METRICS_TOKEN` in `.env` to protect `/metrics` with `Authorization: Bearer <METRICS_TOKEN>`.
+- **On-demand PostgreSQL backups:**
+  ```bash
+  make backup
+  ```
+  Writes gzipped dumps to `./backups/money_manager_<timestamp>.sql.gz` and prunes backups older than `BACKUP_RETENTION_DAYS` (default `14`). Restore with:
+  ```bash
+  make backup-restore FILE=backups/money_manager_YYYYMMDD_HHMMSS.sql.gz
+  ```
+- **Automated daily Docker backups:**
+  ```bash
+  docker compose --profile backup up -d
+  ```
+  Runs a daily `pg_dump | gzip` loop into `./backups` with automatic retention pruning.
 
 ---
 

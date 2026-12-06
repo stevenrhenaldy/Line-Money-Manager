@@ -18,6 +18,7 @@ type Config struct {
 	TrustedProxies     []string
 	JWTSecret          string
 	JWTTTL             time.Duration
+	MetricsToken       string
 
 	DBHost     string
 	DBPort     string
@@ -64,6 +65,7 @@ func Load() *Config {
 		TrustedProxies:     trustedProxies,
 		JWTSecret:          getEnv("JWT_SECRET", "dev-secret-change-me"),
 		JWTTTL:             time.Duration(jwtHours) * time.Hour,
+		MetricsToken:       getEnv("METRICS_TOKEN", ""),
 
 		DBHost:     getEnv("DB_HOST", "localhost"),
 		DBPort:     getEnv("DB_PORT", "5432"),

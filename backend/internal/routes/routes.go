@@ -12,6 +12,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
+	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-contrib/cors"
@@ -46,6 +47,7 @@ func NewRouter(
 	}))
 
 	r.GET("/health", healthHandler(db, cache, searchSvc))
+	r.GET("/metrics", metrics.Handler(db, cfg.MetricsToken))
 	r.POST("/webhook", webhookCtrl.Handle)
 
 	v1 := r.Group("/api/v1")
@@ -60,6 +62,7 @@ func NewRouter(
 			protected.GET("/settings/options", authCtrl.SettingsOptions)
 
 			protected.GET("/transactions", txCtrl.List)
+			protected.GET("/transactions/trends", txCtrl.Trends)
 			protected.GET("/transactions/search", txCtrl.Search)
 			protected.POST("/transactions", txCtrl.Create)
 			protected.GET("/transactions/:id", txCtrl.Show)

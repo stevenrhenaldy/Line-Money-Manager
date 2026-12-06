@@ -9,6 +9,13 @@ import (
 	"gorm.io/gorm"
 )
 
+type MonthlyAggregateRow struct {
+	Year  int
+	Month int
+	Type  model.TransactionType
+	Total float64
+}
+
 type TransactionRepository struct {
 	db *gorm.DB
 }
@@ -139,4 +146,13 @@ func (r *TransactionRepository) SearchCompleted(
 		Limit(limit).
 		Find(&items).Error
 	return items, err
+}
+
+func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID uint64, start, end time.Time) ([]MonthlyAggregateRow, error) {
+	var rows []MonthlyAggregateRow
+	err := r.db.WithContext(ctx).Raw(
+		`SELECT EXTRACT(YEAR FROM date)::int AS year, EXTRACT(MONTH FROM date)::int AS month, type, COALESCE(SUM(amount), 0)::float8 AS total FROM transactions WHERE user_id = ? AND step >= ? AND date >= ? AND date < ? GROUP BY year, month, type ORDER BY year ASC, month ASC`,
+		userID, model.StepCompleteGuided, start, end,
+	).Scan(&rows).Error
+	return rows, err
 }

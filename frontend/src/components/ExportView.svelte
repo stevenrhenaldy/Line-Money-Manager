@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ApiError, downloadExport, exportTransactions } from '../lib/api';
   import { t } from '../lib/i18n';
-  import type { ExportPayload } from '../lib/types';
+  import type { ExportFormat, ExportPayload } from '../lib/types';
 
   interface Props {
     langCode?: string;
@@ -13,6 +13,7 @@
   let email = $state('');
   let startDate = $state('');
   let endDate = $state('');
+  let format = $state<ExportFormat>('xlsx');
   let submitting = $state(false);
   let downloading = $state(false);
   let successMessage = $state('');
@@ -36,7 +37,7 @@
 
     downloading = true;
     try {
-      await downloadExport(startDate || undefined, endDate || undefined);
+      await downloadExport(startDate || undefined, endDate || undefined, format);
       successMessage = t(langCode, 'export.downloadSuccess');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -143,7 +144,7 @@
         />
       </div>
 
-      <div class="row g-3 mb-4">
+      <div class="row g-3 mb-3">
         <div class="col-12 col-sm-6">
           <label for="export-start-date" class="form-label fw-medium">
             {t(langCode, 'export.startDate')}
@@ -171,8 +172,49 @@
         </div>
       </div>
 
+      <div class="mb-4">
+        <label class="form-label fw-medium" for="export-format-group">
+          {t(langCode, 'export.formatLabel')}
+        </label>
+        <div
+          id="export-format-group"
+          class="btn-group w-100"
+          role="group"
+          aria-label={t(langCode, 'export.formatLabel')}
+        >
+          <button
+            type="button"
+            class="btn"
+            class:btn-primary={format === 'xlsx'}
+            class:btn-outline-secondary={format !== 'xlsx'}
+            onclick={() => (format = 'xlsx')}
+          >
+            {t(langCode, 'export.formatXlsx')}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            class:btn-primary={format === 'csv'}
+            class:btn-outline-secondary={format !== 'csv'}
+            onclick={() => (format = 'csv')}
+          >
+            {t(langCode, 'export.formatCsv')}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            class:btn-primary={format === 'pdf'}
+            class:btn-outline-secondary={format !== 'pdf'}
+            onclick={() => (format = 'pdf')}
+          >
+            {t(langCode, 'export.formatPdf')}
+          </button>
+        </div>
+      </div>
+
       <div class="d-grid gap-2">
         <button
+          id="export-download-btn"
           type="button"
           class="btn btn-success"
           disabled={downloading || submitting}

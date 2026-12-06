@@ -59,6 +59,20 @@ type MonthlyTransactionsResponse struct {
 	Days    []DailyTransactionGroup `json:"days"`
 }
 
+type MonthlyTrendPoint struct {
+	Year    int     `json:"year"`
+	Month   int     `json:"month"`
+	Income  float64 `json:"income"`
+	Expense float64 `json:"expense"`
+	Balance float64 `json:"balance"`
+}
+
+type MonthlyTrendsResponse struct {
+	CurrencySymbol   string              `json:"currency_symbol"`
+	CurrencyDecimals int                 `json:"currency_decimals"`
+	Months           []MonthlyTrendPoint `json:"months"`
+}
+
 type SearchTransactionsResponse struct {
 	Engine string            `json:"engine"`
 	Query  string            `json:"query"`

@@ -54,6 +54,28 @@ func (ctrl *TransactionController) List(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (ctrl *TransactionController) Trends(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+
+	months := 6
+	if monthsStr := strings.TrimSpace(c.Query("months")); monthsStr != "" {
+		parsed, err := strconv.Atoi(monthsStr)
+		if err != nil || parsed < 1 || parsed > 12 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid months, must be between 1 and 12"})
+			return
+		}
+		months = parsed
+	}
+
+	resp, err := ctrl.txService.GetTrends(c.Request.Context(), userID, months)
+	if err != nil {
+		handleTransactionError(c, "get transaction trends", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 func (ctrl *TransactionController) Search(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 

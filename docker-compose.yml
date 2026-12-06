@@ -67,6 +67,7 @@ services:
       REDIS_ADDR: redis:6379
       MEILI_HOST: http://meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     ports:
       - "${APP_PORT:-8080}:8080"
     depends_on:
@@ -76,6 +77,37 @@ services:
         condition: service_healthy
       meilisearch:
         condition: service_healthy
+
+  backup:
+    profiles: ["backup"]
+    image: postgres:16-alpine
+    container_name: lmm-backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${DB_USER:-postgres}
+      PGPASSWORD: ${DB_PASSWORD:-postgres}
+      PGDATABASE: ${DB_NAME:-money_manager}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          OUT="/backups/money_manager_$$(date -u +%Y%m%d_%H%M%S).sql.gz"
+          if pg_dump --no-owner --no-acl | gzip > "$$OUT" && [ -s "$$OUT" ]; then
+            find /backups -maxdepth 1 -type f -name 'money_manager_*.sql.gz' -mtime +"$${BACKUP_RETENTION_DAYS:-14}" -delete
+            echo "Backup created: $$OUT"
+          else
+            rm -f "$$OUT"
+            echo "Backup failed" >&2
+          fi
+          sleep 86400
+        done
 
 volumes:
   postgres_data:

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
+	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -37,14 +38,18 @@ func (c *Cache) GetJSON(ctx context.Context, key string, dest any) (bool, error)
 	}
 	val, err := c.Client.Get(ctx, key).Result()
 	if err == redis.Nil {
+		metrics.IncRedisCache("miss")
 		return false, nil
 	}
 	if err != nil {
+		metrics.IncRedisCache("error")
 		return false, err
 	}
 	if err := json.Unmarshal([]byte(val), dest); err != nil {
+		metrics.IncRedisCache("error")
 		return false, err
 	}
+	metrics.IncRedisCache("hit")
 	return true, nil
 }
 

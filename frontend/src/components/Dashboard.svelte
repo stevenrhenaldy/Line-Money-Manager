@@ -1,6 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { ApiError, getMonthlyTransactions, searchTransactions } from '../lib/api';
+  import {
+    ApiError,
+    getMonthlyTransactions,
+    getTransactionTrends,
+    searchTransactions,
+  } from '../lib/api';
   import {
     formatDayHeader,
     formatMonthYear,
@@ -15,10 +20,12 @@
     type AuthUser,
     type DailyTransactionGroup,
     type MonthlyTransactionsResponse,
+    type MonthlyTrendsResponse,
     type SearchTransactionsResponse,
     type TransactionItem,
     type TransactionType,
   } from '../lib/types';
+  import TrendChart from './TrendChart.svelte';
 
   const BREAKDOWN_PALETTE = [
     '#0d6efd',
@@ -48,6 +55,7 @@
   let loading = $state(true);
   let errorMessage = $state('');
   let data = $state<MonthlyTransactionsResponse | null>(null);
+  let trendsData = $state<MonthlyTrendsResponse | null>(null);
 
   let searchQuery = $state('');
   let filterType = $state<'all' | 'expense' | 'income'>('all');
@@ -228,6 +236,25 @@
 
   let requestSeq = 0;
   let searchSeq = 0;
+  let trendsSeq = 0;
+
+  async function loadTrends(): Promise<void> {
+    const seq = ++trendsSeq;
+    try {
+      const result = await getTransactionTrends(6);
+      if (seq !== trendsSeq) {
+        return;
+      }
+      trendsData = result;
+    } catch (err) {
+      if (seq !== trendsSeq) {
+        return;
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+      }
+    }
+  }
 
   async function loadTransactions(targetYear: number, targetMonth: number): Promise<void> {
     const seq = ++requestSeq;
@@ -268,6 +295,10 @@
 
   $effect(() => {
     void loadTransactions(year, month);
+  });
+
+  $effect(() => {
+    void loadTrends();
   });
 
   async function runSearch(
@@ -534,6 +565,17 @@
     </div>
   {/if}
 {/if}
+
+<TrendChart
+  trends={trendsData}
+  selectedYear={year}
+  selectedMonth={month}
+  {lang}
+  onSelectMonth={(y, m) => {
+    year = y;
+    month = m;
+  }}
+/>
 
 {#if errorMessage}
   <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">

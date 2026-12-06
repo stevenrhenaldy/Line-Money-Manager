@@ -105,12 +105,71 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}
 	})
 
-	t.Run("Protected route rejects unauthenticated request", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/transactions", nil)
+	t.Run("GET /metrics returns Prometheus metrics and enforces MetricsToken when set", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
-		if w.Code != http.StatusUnauthorized {
-			t.Fatalf("expected 401, got %d", w.Code)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 for /metrics without token, got %d: %s", w.Code, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "lmm_http_requests_total") {
+			t.Fatalf("expected lmm_http_requests_total in /metrics body")
+		}
+
+		protectedCfg := &config.Config{
+			AppEnv:             "test",
+			StaticDir:          staticDir,
+			CORSAllowedOrigins: []string{"http://localhost:5173"},
+			JWTSecret:          "test-secret-key",
+			MetricsToken:       "secret-metrics-token",
+		}
+		protectedRouter := NewRouter(
+			protectedCfg,
+			nil,
+			nil,
+			controller.NewAuthController(protectedCfg, nil, nil, nil),
+			controller.NewTransactionController(nil),
+			controller.NewCategoryController(nil),
+			controller.NewExportController(nil),
+			controller.NewWebhookController(protectedCfg, nil),
+			nil,
+		)
+
+		unauthReq := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+		unauthW := httptest.NewRecorder()
+		protectedRouter.ServeHTTP(unauthW, unauthReq)
+		if unauthW.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 for /metrics without bearer token, got %d", unauthW.Code)
+		}
+
+		authReq := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+		authReq.Header.Set("Authorization", "Bearer secret-metrics-token")
+		authW := httptest.NewRecorder()
+		protectedRouter.ServeHTTP(authW, authReq)
+		if authW.Code != http.StatusOK {
+			t.Fatalf("expected 200 for /metrics with valid bearer token, got %d", authW.Code)
+		}
+	})
+
+	t.Run("Protected route rejects unauthenticated request", func(t *testing.T) {
+		for _, p := range []string{"/api/v1/transactions", "/api/v1/transactions/trends"} {
+			req := httptest.NewRequest(http.MethodGet, p, nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("%s expected 401, got %d", p, w.Code)
+			}
+		}
+	})
+
+	t.Run("Trends route is matched before :id route", func(t *testing.T) {
+		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/transactions/trends?months=13", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid months") {
+			t.Fatalf("expected 400 invalid months from Trends handler, got %d: %s", w.Code, w.Body.String())
 		}
 	})
 
@@ -123,6 +182,9 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}{
 			{http.MethodGet, "/api/v1/transactions?year=1999"},
 			{http.MethodGet, "/api/v1/transactions?month=13"},
+			{http.MethodGet, "/api/v1/transactions/trends?months=0"},
+			{http.MethodGet, "/api/v1/transactions/trends?months=13"},
+			{http.MethodGet, "/api/v1/transactions/trends?months=abc"},
 			{http.MethodGet, "/api/v1/transactions/search"},
 			{http.MethodGet, "/api/v1/transactions/search?q=coffee&type=3"},
 			{http.MethodGet, "/api/v1/transactions/search?q=coffee&category_id=0"},
@@ -131,6 +193,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 			{http.MethodDelete, "/api/v1/transactions/0"},
 			{http.MethodGet, "/api/v1/categories?type=3"},
 			{http.MethodDelete, "/api/v1/categories/0"},
+			{http.MethodGet, "/api/v1/export/download?format=xml"},
 		}
 		for _, tc := range cases {
 			req := httptest.NewRequest(tc.method, tc.path, nil)

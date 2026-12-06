@@ -60,6 +60,22 @@ export interface MonthlyTransactionsResponse {
   days: DailyTransactionGroup[];
 }
 
+export interface MonthlyTrendPoint {
+  year: number;
+  month: number;
+  income: number;
+  expense: number;
+  balance: number;
+}
+
+export interface MonthlyTrendsResponse {
+  currency_symbol: string;
+  currency_decimals: number;
+  months: MonthlyTrendPoint[];
+}
+
+export type ExportFormat = 'xlsx' | 'csv' | 'pdf';
+
 export interface SearchTransactionsResponse {
   engine: 'meilisearch' | 'postgres' | string;
   query: string;

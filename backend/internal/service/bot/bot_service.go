@@ -13,6 +13,7 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
+	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
@@ -53,20 +54,32 @@ func (s *Service) SetSearchService(searchSvc *service.SearchService) {
 
 func (s *Service) HandleEvents(ctx context.Context, events []webhook.EventInterface) {
 	for _, ev := range events {
-		var err error
+		var (
+			eventType string
+			err       error
+		)
 		switch e := ev.(type) {
 		case webhook.FollowEvent:
+			eventType = "follow"
 			err = s.handleFollow(ctx, e)
 		case webhook.UnfollowEvent:
+			eventType = "unfollow"
 			err = s.handleUnfollow(ctx, e)
 		case webhook.PostbackEvent:
+			eventType = "postback"
 			err = s.handlePostback(ctx, e)
 		case webhook.MessageEvent:
+			eventType = "message"
 			err = s.handleMessage(ctx, e)
+		default:
+			continue
 		}
+		status := "ok"
 		if err != nil {
-			slog.Error("bot event failed", "error", err)
+			status = "error"
+			slog.Error("bot event failed", "event_type", eventType, "error", err)
 		}
+		metrics.IncBotEvent(eventType, status)
 	}
 }
 
