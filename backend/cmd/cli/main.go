@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
@@ -45,7 +46,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "Commands:")
 	fmt.Fprintln(os.Stderr, "  migrate [up|status]  Apply pending SQL migrations (default: up) or show status")
 	fmt.Fprintln(os.Stderr, "  seed                 Seed reference data (languages, currencies, categories)")
-	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create LINE Rich Menu and upload assets/richmenu/menuv1.png")
+	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create LINE Rich Menu and upload assets/richmenu/Menu V2.png")
 }
 
 func runMigrate(cfg *config.Config, sub string) {
@@ -132,38 +133,7 @@ func runRichMenuSync(cfg *config.Config) {
 		os.Exit(1)
 	}
 
-	req := &messaging_api.RichMenuRequest{
-		Size: &messaging_api.RichMenuSize{
-			Width:  2500,
-			Height: 843,
-		},
-		Selected:    true,
-		Name:        "Money Manager Menu",
-		ChatBarText: "Menu",
-		Areas: []messaging_api.RichMenuArea{
-			{
-				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 0, Width: 833, Height: 843},
-				Action: &messaging_api.PostbackAction{
-					Label: "Income",
-					Data:  `{"action":"income"}`,
-				},
-			},
-			{
-				Bounds: &messaging_api.RichMenuBounds{X: 833, Y: 0, Width: 834, Height: 843},
-				Action: &messaging_api.PostbackAction{
-					Label: "Expense",
-					Data:  `{"action":"expense"}`,
-				},
-			},
-			{
-				Bounds: &messaging_api.RichMenuBounds{X: 1667, Y: 0, Width: 833, Height: 843},
-				Action: &messaging_api.UriAction{
-					Label: "Report",
-					Uri:   cfg.LineLiffURL,
-				},
-			},
-		},
-	}
+	req := buildRichMenuV2Request(cfg.LineLiffURL)
 
 	res, err := api.CreateRichMenu(req)
 	if err != nil {
@@ -171,7 +141,7 @@ func runRichMenuSync(cfg *config.Config) {
 		os.Exit(1)
 	}
 
-	const imagePath = "assets/richmenu/menuv1.png"
+	const imagePath = "assets/richmenu/Menu V2.png"
 	imgFile, err := os.Open(imagePath)
 	if err != nil {
 		slog.Error("open rich menu image failed", "path", imagePath, "error", err)
@@ -185,4 +155,48 @@ func runRichMenuSync(cfg *config.Config) {
 	}
 
 	fmt.Printf("richMenuId: %s\n", res.RichMenuId)
+}
+
+
+func buildRichMenuV2Request(liffURL string) *messaging_api.RichMenuRequest {
+	settingsURL := strings.TrimRight(liffURL, "/") + "/#/settings"
+	return &messaging_api.RichMenuRequest{
+		Size: &messaging_api.RichMenuSize{
+			Width:  2500,
+			Height: 625,
+		},
+		Selected:    true,
+		Name:        "Money Manager Menu V2",
+		ChatBarText: "Menu",
+		Areas: []messaging_api.RichMenuArea{
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 0, Width: 625, Height: 625},
+				Action: &messaging_api.PostbackAction{
+					Label: "Income",
+					Data:  `{"action":"income"}`,
+				},
+			},
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 625, Y: 0, Width: 625, Height: 625},
+				Action: &messaging_api.PostbackAction{
+					Label: "Expense",
+					Data:  `{"action":"expense"}`,
+				},
+			},
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 1250, Y: 0, Width: 625, Height: 625},
+				Action: &messaging_api.PostbackAction{
+					Label: "Report",
+					Data:  `{"action":"report"}`,
+				},
+			},
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 1875, Y: 0, Width: 625, Height: 625},
+				Action: &messaging_api.UriAction{
+					Label: "Settings",
+					Uri:   settingsURL,
+				},
+			},
+		},
+	}
 }
