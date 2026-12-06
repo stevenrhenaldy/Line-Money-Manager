@@ -1,0 +1,462 @@
+<script lang="ts">
+  import { Modal } from 'bootstrap';
+  import { onDestroy, untrack } from 'svelte';
+  import {
+    ApiError,
+    createTransaction,
+    deleteTransaction,
+    getCategories,
+    getTransaction,
+    updateTransaction,
+  } from '../lib/api';
+  import { todayISO } from '../lib/format';
+  import { t, translateCategory } from '../lib/i18n';
+  import {
+    TRANSACTION_TYPE_EXPENSE,
+    TRANSACTION_TYPE_INCOME,
+    type AuthUser,
+    type Category,
+    type TransactionType,
+  } from '../lib/types';
+
+  interface Props {
+    user: AuthUser;
+    transactionId?: number;
+    onUnauthorized: () => void;
+  }
+
+  let { user, transactionId, onUnauthorized }: Props = $props();
+
+  const isEdit = $derived(transactionId !== undefined);
+  const lang = $derived(user.language_code);
+  const decimals = $derived(user.currency_decimals ?? 2);
+
+  let type = $state<TransactionType>(TRANSACTION_TYPE_EXPENSE);
+  let date = $state(untrack(() => todayISO(user.timezone)));
+  let categoryId = $state<number | ''>('');
+  let amount = $state('');
+  let note = $state('');
+  let currencySymbol = $state('');
+
+  let categories = $state<Category[]>([]);
+  let loadingTx = $state(false);
+  let loadingCategories = $state(false);
+  let saving = $state(false);
+  let deleting = $state(false);
+  let errorMessage = $state('');
+
+  let deleteModalEl = $state<HTMLDivElement | null>(null);
+  let deleteModal: Modal | null = null;
+
+  const activeCurrencySymbol = $derived(currencySymbol || user.currency_symbol || '$');
+
+  let txLoadSeq = 0;
+  let catLoadSeq = 0;
+
+  async function loadExistingTransaction(id: number): Promise<void> {
+    const seq = ++txLoadSeq;
+    loadingTx = true;
+    errorMessage = '';
+
+    try {
+      const tx = await getTransaction(id);
+      if (seq !== txLoadSeq) {
+        return;
+      }
+      type = tx.type;
+      date = tx.date || todayISO(user.timezone);
+      categoryId = tx.category_id ?? '';
+      amount = String(tx.amount);
+      note = tx.note;
+      currencySymbol = tx.currency_symbol;
+    } catch (err) {
+      if (seq !== txLoadSeq) {
+        return;
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      errorMessage = err instanceof Error ? err.message : t(lang, 'tx.loadTxError');
+    } finally {
+      if (seq === txLoadSeq) {
+        loadingTx = false;
+      }
+    }
+  }
+
+  async function loadCategoriesForType(targetType: TransactionType): Promise<void> {
+    const seq = ++catLoadSeq;
+    loadingCategories = true;
+
+    try {
+      const items = await getCategories(targetType);
+      if (seq !== catLoadSeq) {
+        return;
+      }
+      categories = items;
+
+      const hasSelected = items.some((cat) => cat.id === categoryId);
+      if (!hasSelected) {
+        categoryId = items.length > 0 ? items[0].id : '';
+      }
+    } catch (err) {
+      if (seq !== catLoadSeq) {
+        return;
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      errorMessage =
+        err instanceof Error ? err.message : t(lang, 'tx.loadCategoriesError');
+    } finally {
+      if (seq === catLoadSeq) {
+        loadingCategories = false;
+      }
+    }
+  }
+
+  $effect(() => {
+    const id = transactionId;
+    if (id !== undefined) {
+      void loadExistingTransaction(id);
+    } else {
+      type = TRANSACTION_TYPE_EXPENSE;
+      date = todayISO(user.timezone);
+      categoryId = '';
+      amount = '';
+      note = '';
+      currencySymbol = user.currency_symbol || '$';
+      errorMessage = '';
+    }
+  });
+
+  $effect(() => {
+    void loadCategoriesForType(type);
+  });
+
+  onDestroy(() => {
+    deleteModal?.dispose();
+    deleteModal = null;
+  });
+
+  function switchType(nextType: TransactionType): void {
+    if (type !== nextType) {
+      type = nextType;
+      categoryId = '';
+    }
+  }
+
+  function validateForm(): number | null {
+    if (!date) {
+      errorMessage = t(lang, 'tx.valDate');
+      return null;
+    }
+    if (categoryId === '' || Number(categoryId) <= 0) {
+      errorMessage = t(lang, 'tx.valCategory');
+      return null;
+    }
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      errorMessage =
+        decimals === 0 ? t(lang, 'tx.valAmountInteger') : t(lang, 'tx.valAmountPositive');
+      return null;
+    }
+    let validatedAmount: number;
+    if (decimals === 0) {
+      if (!Number.isInteger(parsedAmount)) {
+        errorMessage = t(lang, 'tx.valAmountInteger');
+        return null;
+      }
+      validatedAmount = parsedAmount;
+    } else {
+      const rounded = Math.round(parsedAmount * 100) / 100;
+      if (rounded <= 0 || Math.abs(parsedAmount - rounded) > 1e-9) {
+        errorMessage = t(lang, 'tx.valAmountDecimals');
+        return null;
+      }
+      validatedAmount = rounded;
+    }
+    const trimmedNote = note.trim();
+    if (!trimmedNote) {
+      errorMessage = t(lang, 'tx.valNoteRequired');
+      return null;
+    }
+    if (trimmedNote.length > 500) {
+      errorMessage = t(lang, 'tx.valNoteMax');
+      return null;
+    }
+    return validatedAmount;
+  }
+
+  async function handleSubmit(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    errorMessage = '';
+
+    const parsedAmount = validateForm();
+    if (parsedAmount === null) {
+      return;
+    }
+
+    const payload = {
+      type,
+      date,
+      category_id: Number(categoryId),
+      amount: parsedAmount,
+      note: note.trim(),
+    };
+
+    saving = true;
+    try {
+      if (isEdit && transactionId !== undefined) {
+        await updateTransaction(transactionId, payload);
+      } else {
+        await createTransaction(payload);
+      }
+      window.location.hash = '#/';
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      errorMessage = err instanceof Error ? err.message : t(lang, 'tx.saveError');
+    } finally {
+      saving = false;
+    }
+  }
+
+  function openDeleteModal(): void {
+    if (!deleteModalEl) {
+      return;
+    }
+    if (!deleteModal) {
+      deleteModal = new Modal(deleteModalEl);
+    }
+    deleteModal.show();
+  }
+
+  function hideDeleteModal(): void {
+    deleteModal?.hide();
+  }
+
+  async function confirmDelete(): Promise<void> {
+    if (transactionId === undefined) {
+      return;
+    }
+    deleting = true;
+    errorMessage = '';
+
+    try {
+      await deleteTransaction(transactionId);
+      hideDeleteModal();
+      window.location.hash = '#/';
+    } catch (err) {
+      hideDeleteModal();
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      errorMessage = err instanceof Error ? err.message : t(lang, 'tx.deleteError');
+    } finally {
+      deleting = false;
+    }
+  }
+</script>
+
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h1 class="h5 fw-semibold mb-0">
+    {isEdit ? t(lang, 'tx.editTitle') : t(lang, 'tx.newTitle')}
+  </h1>
+  <a href="#/" class="btn btn-outline-secondary btn-sm">{t(lang, 'tx.back')}</a>
+</div>
+
+<div class="card card-compact border-0 shadow-sm">
+  <div class="card-body p-3 p-sm-4">
+    {#if errorMessage}
+      <div class="alert alert-danger" role="alert">
+        {errorMessage}
+      </div>
+    {/if}
+
+    {#if loadingTx}
+      <div class="py-5 text-center text-muted">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
+          <span class="visually-hidden">{t(lang, 'tx.loading')}</span>
+        </div>
+        <span>{t(lang, 'tx.loadingTx')}</span>
+      </div>
+    {:else}
+      <form onsubmit={handleSubmit} novalidate>
+        <div class="mb-3">
+          <label class="form-label fw-medium" for="tx-type-group">{t(lang, 'tx.type')}</label>
+          <div id="tx-type-group" class="btn-group w-100" role="group" aria-label={t(lang, 'tx.typeAria')}>
+            <button
+              type="button"
+              class="btn"
+              class:btn-danger={type === TRANSACTION_TYPE_EXPENSE}
+              class:btn-outline-secondary={type !== TRANSACTION_TYPE_EXPENSE}
+              onclick={() => switchType(TRANSACTION_TYPE_EXPENSE)}
+            >
+              {t(lang, 'tx.expense')}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              class:btn-success={type === TRANSACTION_TYPE_INCOME}
+              class:btn-outline-secondary={type !== TRANSACTION_TYPE_INCOME}
+              onclick={() => switchType(TRANSACTION_TYPE_INCOME)}
+            >
+              {t(lang, 'tx.income')}
+            </button>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label for="tx-date" class="form-label fw-medium">{t(lang, 'tx.date')}</label>
+          <input
+            id="tx-date"
+            type="date"
+            class="form-control"
+            bind:value={date}
+            required
+          />
+        </div>
+
+        <div class="mb-3">
+          <label for="tx-category" class="form-label fw-medium">{t(lang, 'tx.category')}</label>
+          <select
+            id="tx-category"
+            class="form-select"
+            bind:value={categoryId}
+            disabled={loadingCategories}
+            required
+          >
+            {#if loadingCategories}
+              <option value="">{t(lang, 'tx.loadingCategories')}</option>
+            {:else if categories.length === 0}
+              <option value="">{t(lang, 'tx.noCategories')}</option>
+            {:else}
+              {#each categories as cat (cat.id)}
+                <option value={cat.id}>{translateCategory(lang, cat.name)}</option>
+              {/each}
+            {/if}
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label for="tx-amount" class="form-label fw-medium">{t(lang, 'tx.amount')}</label>
+          <div class="input-group">
+            <span class="input-group-text fw-semibold">{activeCurrencySymbol}</span>
+            <input
+              id="tx-amount"
+              type="number"
+              inputmode={decimals > 0 ? 'decimal' : 'numeric'}
+              min={decimals > 0 ? '0.01' : '1'}
+              step={decimals > 0 ? '0.01' : '1'}
+              class="form-control"
+              placeholder={decimals > 0 ? '0.00' : '0'}
+              bind:value={amount}
+              required
+            />
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label for="tx-note" class="form-label fw-medium">{t(lang, 'tx.note')}</label>
+          <textarea
+            id="tx-note"
+            class="form-control"
+            rows="3"
+            maxlength="500"
+            placeholder={t(lang, 'tx.notePlaceholder')}
+            bind:value={note}
+            required
+          ></textarea>
+          <div class="form-text text-end">{note.trim().length}/500</div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          {#if isEdit}
+            <button
+              type="button"
+              class="btn btn-outline-danger"
+              disabled={saving || deleting}
+              onclick={openDeleteModal}
+            >
+              {t(lang, 'tx.delete')}
+            </button>
+          {:else}
+            <span></span>
+          {/if}
+
+          <div class="d-flex align-items-center gap-2">
+            <a href="#/" class="btn btn-light border">{t(lang, 'tx.cancel')}</a>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              disabled={saving || deleting || loadingCategories}
+            >
+              {#if saving}
+                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+              {/if}
+              {isEdit ? t(lang, 'tx.saveChanges') : t(lang, 'tx.createTransaction')}
+            </button>
+          </div>
+        </div>
+      </form>
+    {/if}
+  </div>
+</div>
+
+{#if isEdit}
+  <div
+    bind:this={deleteModalEl}
+    class="modal fade"
+    id="deleteTransactionModal"
+    tabindex="-1"
+    aria-labelledby="deleteTransactionModalLabel"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="deleteTransactionModalLabel">
+            {t(lang, 'tx.deleteModalTitle')}
+          </h2>
+          <button
+            type="button"
+            class="btn-close"
+            aria-label={t(lang, 'tx.close')}
+            disabled={deleting}
+            onclick={hideDeleteModal}
+          ></button>
+        </div>
+        <div class="modal-body">
+          {t(lang, 'tx.deleteConfirm')}
+        </div>
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            disabled={deleting}
+            onclick={hideDeleteModal}
+          >
+            {t(lang, 'tx.cancel')}
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            disabled={deleting}
+            onclick={confirmDelete}
+          >
+            {#if deleting}
+              <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+            {/if}
+            {t(lang, 'tx.delete')}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+{/if}

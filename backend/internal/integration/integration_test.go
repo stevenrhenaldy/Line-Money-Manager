@@ -1,0 +1,641 @@
+//go:build integration
+
+package integration
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/atRestaurant/line-money-manager/backend/config"
+	"github.com/atRestaurant/line-money-manager/backend/database"
+	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
+	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
+	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
+	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/routes"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
+	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"gorm.io/gorm"
+)
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func setupIntegrationEnv(t *testing.T) (*config.Config, *gorm.DB, *database.Cache) {
+	t.Helper()
+
+	cfg := &config.Config{
+		AppEnv:             "test",
+		StaticDir:          t.TempDir(),
+		CORSAllowedOrigins: []string{"http://localhost:5173"},
+		JWTSecret:          "integration-test-jwt-secret-key-32-chars",
+		JWTTTL:             time.Hour,
+		DBHost:             envOrDefault("TEST_DB_HOST", "localhost"),
+		DBPort:             envOrDefault("TEST_DB_PORT", "5432"),
+		DBUser:             envOrDefault("TEST_DB_USER", "postgres"),
+		DBPassword:         envOrDefault("TEST_DB_PASSWORD", "postgres"),
+		DBName:             envOrDefault("TEST_DB_NAME", "money_manager"),
+		DBSSLMode:          "disable",
+		RedisAddr:          envOrDefault("TEST_REDIS_ADDR", "localhost:6379"),
+		LineChannelSecret:  "integration-line-secret",
+		LineLiffID:         "integration-liff-id",
+	}
+
+	db, err := database.NewPostgres(cfg)
+	if err != nil {
+		t.Fatalf("connect postgres: %v", err)
+	}
+
+	cache, err := database.NewRedis(cfg)
+	if err != nil {
+		if sqlDB, sqlErr := db.DB(); sqlErr == nil {
+			_ = sqlDB.Close()
+		}
+		t.Fatalf("connect redis: %v", err)
+	}
+
+	t.Cleanup(func() {
+		if cache != nil && cache.Client != nil {
+			_ = cache.Client.Close()
+		}
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	if _, err := database.MigrateUp(ctx, db); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
+
+	if err := db.WithContext(ctx).Exec(
+		"TRUNCATE TABLE transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
+	).Error; err != nil {
+		t.Fatalf("truncate tables: %v", err)
+	}
+
+	if err := cache.Client.FlushDB(ctx).Err(); err != nil {
+		t.Fatalf("flush redis: %v", err)
+	}
+
+	return cfg, db, cache
+}
+
+func mintTestJWT(t *testing.T, secret string, user *model.User) string {
+	t.Helper()
+
+	now := time.Now()
+	claims := middleware.JWTClaims{
+		UserID:     user.ID,
+		LineUserID: user.LineUserID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signed, err := token.SignedString([]byte(secret))
+	if err != nil {
+		t.Fatalf("sign jwt: %v", err)
+	}
+	return signed
+}
+
+func doJSONRequest(t *testing.T, router http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+
+	var bodyReader *bytes.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("marshal request body: %v", err)
+		}
+		bodyReader = bytes.NewReader(raw)
+	} else {
+		bodyReader = bytes.NewReader(nil)
+	}
+
+	req := httptest.NewRequest(method, path, bodyReader)
+	req.RemoteAddr = "127.0.0.1:12345"
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestMigrationsAndSeeder(t *testing.T) {
+	_, db, _ := setupIntegrationEnv(t)
+	ctx := context.Background()
+
+	if err := db.WithContext(ctx).Exec(
+		"DROP TABLE IF EXISTS schema_migrations, transactions, users, categories, currencies, languages CASCADE",
+	).Error; err != nil {
+		t.Fatalf("drop tables: %v", err)
+	}
+
+	applied, err := database.MigrateUp(ctx, db)
+	if err != nil {
+		t.Fatalf("first MigrateUp: %v", err)
+	}
+
+	expected := []string{
+		"001_init.sql",
+		"002_timezone_numeric_currencies.sql",
+		"003_user_custom_categories.sql",
+	}
+	if len(applied) != len(expected) {
+		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
+	}
+	for i, name := range expected {
+		if applied[i] != name {
+			t.Fatalf("expected migration[%d] = %q, got %q", i, name, applied[i])
+		}
+	}
+
+	reapplied, err := database.MigrateUp(ctx, db)
+	if err != nil {
+		t.Fatalf("second MigrateUp: %v", err)
+	}
+	if len(reapplied) != 0 {
+		t.Fatalf("expected 0 migrations on re-run, got %d (%v)", len(reapplied), reapplied)
+	}
+
+	statuses, err := database.MigrateStatus(ctx, db)
+	if err != nil {
+		t.Fatalf("MigrateStatus: %v", err)
+	}
+	if len(statuses) != len(expected) {
+		t.Fatalf("expected %d migration statuses, got %d", len(expected), len(statuses))
+	}
+	for _, st := range statuses {
+		if !st.Applied || st.AppliedAt == nil {
+			t.Fatalf("expected migration %q to be applied, got %+v", st.Version, st)
+		}
+	}
+
+	if err := seeders.SeedAll(db); err != nil {
+		t.Fatalf("SeedAll: %v", err)
+	}
+
+	var currencyCount, languageCount, categoryCount int64
+	if err := db.Model(&model.Currency{}).Count(&currencyCount).Error; err != nil {
+		t.Fatalf("count currencies: %v", err)
+	}
+	if err := db.Model(&model.Language{}).Count(&languageCount).Error; err != nil {
+		t.Fatalf("count languages: %v", err)
+	}
+	if err := db.Model(&model.Category{}).Where("user_id IS NULL").Count(&categoryCount).Error; err != nil {
+		t.Fatalf("count global categories: %v", err)
+	}
+
+	if currencyCount != 12 {
+		t.Fatalf("expected 12 currencies, got %d", currencyCount)
+	}
+	if languageCount != 3 {
+		t.Fatalf("expected 3 languages, got %d", languageCount)
+	}
+	if categoryCount != 11 {
+		t.Fatalf("expected 11 global categories, got %d", categoryCount)
+	}
+}
+
+func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
+	_, db, cache := setupIntegrationEnv(t)
+	ctx := context.Background()
+
+	if _, err := database.MigrateUp(ctx, db); err != nil {
+		t.Fatalf("MigrateUp: %v", err)
+	}
+	if err := seeders.SeedAll(db); err != nil {
+		t.Fatalf("SeedAll: %v", err)
+	}
+
+	userRepo := repository.NewUserRepository(db, cache)
+
+	u, err := userRepo.CreateOrGetByLineID(ctx, "U_int_1", "Alice", "")
+	if err != nil {
+		t.Fatalf("CreateOrGetByLineID: %v", err)
+	}
+	if u.ID == 0 || u.LineUserID != "U_int_1" {
+		t.Fatalf("unexpected created user: %+v", u)
+	}
+
+	found, err := userRepo.FindByLineID(ctx, "U_int_1")
+	if err != nil {
+		t.Fatalf("FindByLineID: %v", err)
+	}
+	if found.DisplayName != "Alice" {
+		t.Fatalf("expected DisplayName Alice, got %q", found.DisplayName)
+	}
+
+	const cacheKey = "user:line:U_int_1"
+	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS: %v", err)
+	}
+	if exists != 1 {
+		t.Fatalf("expected redis key %q to exist, got %d", cacheKey, exists)
+	}
+
+	if err := userRepo.UpdateFields(ctx, "U_int_1", map[string]any{"timezone": "Asia/Taipei"}); err != nil {
+		t.Fatalf("UpdateFields: %v", err)
+	}
+
+	exists, err = cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS after update: %v", err)
+	}
+	if exists != 0 {
+		t.Fatalf("expected redis key %q to be invalidated, got %d", cacheKey, exists)
+	}
+
+	updated, err := userRepo.FindByLineID(ctx, "U_int_1")
+	if err != nil {
+		t.Fatalf("FindByLineID after update: %v", err)
+	}
+	if updated.Timezone != "Asia/Taipei" {
+		t.Fatalf("expected Timezone Asia/Taipei, got %q", updated.Timezone)
+	}
+
+	exists, err = cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS after repopulate: %v", err)
+	}
+	if exists != 1 {
+		t.Fatalf("expected redis key %q to be repopulated, got %d", cacheKey, exists)
+	}
+
+	if err := userRepo.DeleteByLineID(ctx, "U_int_1"); err != nil {
+		t.Fatalf("DeleteByLineID: %v", err)
+	}
+
+	exists, err = cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS after delete: %v", err)
+	}
+	if exists != 0 {
+		t.Fatalf("expected redis key %q to be removed, got %d", cacheKey, exists)
+	}
+
+	if _, err := userRepo.FindByLineID(ctx, "U_int_1"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("expected gorm.ErrRecordNotFound after delete, got %v", err)
+	}
+}
+
+func TestCustomCategoriesAndCacheInvalidation(t *testing.T) {
+	_, db, cache := setupIntegrationEnv(t)
+	ctx := context.Background()
+
+	if _, err := database.MigrateUp(ctx, db); err != nil {
+		t.Fatalf("MigrateUp: %v", err)
+	}
+	if err := seeders.SeedAll(db); err != nil {
+		t.Fatalf("SeedAll: %v", err)
+	}
+
+	userRepo := repository.NewUserRepository(db, cache)
+	refRepo := repository.NewReferenceRepository(db, cache)
+
+	u, err := userRepo.CreateOrGetByLineID(ctx, "U_cat_1", "Bob", "")
+	if err != nil {
+		t.Fatalf("CreateOrGetByLineID: %v", err)
+	}
+
+	cats, err := refRepo.ListCategoriesForUser(ctx, u.ID, nil)
+	if err != nil {
+		t.Fatalf("ListCategoriesForUser: %v", err)
+	}
+	if len(cats) != 11 {
+		t.Fatalf("expected 11 global categories, got %d", len(cats))
+	}
+
+	cacheKey := fmt.Sprintf("ref:categories:u:%d:type:all", u.ID)
+	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS: %v", err)
+	}
+	if exists != 1 {
+		t.Fatalf("expected redis key %q to exist, got %d", cacheKey, exists)
+	}
+
+	boba, err := refRepo.CreateUserCategory(ctx, u.ID, model.TypeExpense, "boba", []string{"milk tea", "bubble tea"})
+	if err != nil {
+		t.Fatalf("CreateUserCategory: %v", err)
+	}
+
+	exists, err = cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS after create: %v", err)
+	}
+	if exists != 0 {
+		t.Fatalf("expected redis key %q to be invalidated after create, got %d", cacheKey, exists)
+	}
+
+	matched, err := refRepo.FindNearestCategoryForUser(ctx, u.ID, "milk tea")
+	if err != nil {
+		t.Fatalf("FindNearestCategoryForUser: %v", err)
+	}
+	if matched.Name != "boba" {
+		t.Fatalf("expected matched category 'boba', got %q", matched.Name)
+	}
+
+	var globalCat *model.Category
+	for i := range cats {
+		if cats[i].UserID == nil {
+			globalCat = &cats[i]
+			break
+		}
+	}
+	if globalCat == nil {
+		t.Fatal("expected at least one global category")
+	}
+
+	rows, err := refRepo.DeleteUserCategory(ctx, u.ID, globalCat.ID)
+	if err != nil {
+		t.Fatalf("DeleteUserCategory global: %v", err)
+	}
+	if rows != 0 {
+		t.Fatalf("expected 0 rows deleted for global category, got %d", rows)
+	}
+
+	// Repopulate user category cache so we verify DeleteUserCategory invalidates it.
+	if _, err := refRepo.ListCategoriesForUser(ctx, u.ID, nil); err != nil {
+		t.Fatalf("ListCategoriesForUser repopulate: %v", err)
+	}
+	exists, err = cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil || exists != 1 {
+		t.Fatalf("expected cache key %q repopulated, exists=%d err=%v", cacheKey, exists, err)
+	}
+
+	rows, err = refRepo.DeleteUserCategory(ctx, u.ID, boba.ID)
+	if err != nil {
+		t.Fatalf("DeleteUserCategory boba: %v", err)
+	}
+	if rows != 1 {
+		t.Fatalf("expected 1 row deleted for user category, got %d", rows)
+	}
+
+	exists, err = cache.Client.Exists(ctx, cacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS after delete: %v", err)
+	}
+	if exists != 0 {
+		t.Fatalf("expected redis key %q to be invalidated after delete, got %d", cacheKey, exists)
+	}
+}
+
+func TestHTTPHandlersEndToEnd(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	cfg, db, cache := setupIntegrationEnv(t)
+	ctx := context.Background()
+
+	if _, err := database.MigrateUp(ctx, db); err != nil {
+		t.Fatalf("MigrateUp: %v", err)
+	}
+	if err := seeders.SeedAll(db); err != nil {
+		t.Fatalf("SeedAll: %v", err)
+	}
+
+	userRepo := repository.NewUserRepository(db, cache)
+	txRepo := repository.NewTransactionRepository(db)
+	refRepo := repository.NewReferenceRepository(db, cache)
+
+	authSvc := service.NewAuthService(cfg, userRepo)
+	txSvc := service.NewTransactionService(txRepo, userRepo)
+	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	botSvc := bot.NewService(cfg, nil, userRepo, txRepo, refRepo)
+
+	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
+	txCtrl := controller.NewTransactionController(txSvc)
+	catCtrl := controller.NewCategoryController(refRepo)
+	exportCtrl := controller.NewExportController(exportSvc)
+	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
+
+	router := routes.NewRouter(cfg, db, cache, authCtrl, txCtrl, catCtrl, exportCtrl, webhookCtrl)
+
+	u1, err := userRepo.CreateOrGetByLineID(ctx, "U_http_1", "User One", "")
+	if err != nil {
+		t.Fatalf("create u1: %v", err)
+	}
+	u2, err := userRepo.CreateOrGetByLineID(ctx, "U_http_2", "User Two", "")
+	if err != nil {
+		t.Fatalf("create u2: %v", err)
+	}
+
+	jwt1 := mintTestJWT(t, cfg.JWTSecret, u1)
+	jwt2 := mintTestJWT(t, cfg.JWTSecret, u2)
+
+	// 1. GET /health
+	rec := doJSONRequest(t, router, http.MethodGet, "/health", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /health status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var healthResp map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &healthResp); err != nil {
+		t.Fatalf("unmarshal /health: %v", err)
+	}
+	if healthResp["postgres"] != "up" || healthResp["redis"] != "up" {
+		t.Fatalf("unexpected /health payload: %+v", healthResp)
+	}
+
+	// 2. GET /api/v1/settings/options
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/settings/options", jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/settings/options status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var opts dto.SettingsOptionsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &opts); err != nil {
+		t.Fatalf("unmarshal settings options: %v", err)
+	}
+	if len(opts.Currencies) != 12 || len(opts.Languages) != 3 {
+		t.Fatalf("expected 12 currencies & 3 languages, got %d & %d", len(opts.Currencies), len(opts.Languages))
+	}
+
+	var usdID, zhTWID uint64
+	for _, cur := range opts.Currencies {
+		if cur.Code == "USD" {
+			usdID = cur.ID
+			break
+		}
+	}
+	for _, lang := range opts.Languages {
+		if lang.Code == "zh-TW" {
+			zhTWID = lang.ID
+			break
+		}
+	}
+	if usdID == 0 || zhTWID == 0 {
+		t.Fatalf("missing USD (%d) or zh-TW (%d) in settings options", usdID, zhTWID)
+	}
+
+	// 3. PUT /api/v1/auth/me
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me", jwt1, dto.UpdatePreferencesRequest{
+		LanguageID: zhTWID,
+		CurrencyID: usdID,
+		Timezone:   "Asia/Taipei",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/v1/auth/me status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var meResp dto.AuthUserResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &meResp); err != nil {
+		t.Fatalf("unmarshal /auth/me: %v", err)
+	}
+	if meResp.CurrencyDecimals != 2 || meResp.LanguageCode != "zh-TW" || meResp.Timezone != "Asia/Taipei" {
+		t.Fatalf("unexpected /auth/me response: %+v", meResp)
+	}
+
+	// Resolve an expense category ID for transaction creation.
+	expenseType := model.TypeExpense
+	expCats, err := refRepo.ListCategoriesForUser(ctx, u1.ID, &expenseType)
+	if err != nil || len(expCats) == 0 {
+		t.Fatalf("ListCategoriesForUser: err=%v len=%d", err, len(expCats))
+	}
+	catID := expCats[0].ID
+
+	loc, err := time.LoadLocation("Asia/Taipei")
+	if err != nil {
+		t.Fatalf("load Asia/Taipei: %v", err)
+	}
+	today := time.Now().In(loc).Format("2006-01-02")
+
+	// 4. POST /api/v1/transactions (12.50 and 45.75) -> GET /api/v1/transactions
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt1, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		Date:       today,
+		CategoryID: catID,
+		Amount:     12.50,
+		Note:       "coffee",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST tx1 status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var tx1 model.Transaction
+	if err := json.Unmarshal(rec.Body.Bytes(), &tx1); err != nil {
+		t.Fatalf("unmarshal tx1: %v", err)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt1, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		Date:       today,
+		CategoryID: catID,
+		Amount:     45.75,
+		Note:       "dinner",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST tx2 status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/transactions", jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/transactions status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var monthly dto.MonthlyTransactionsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &monthly); err != nil {
+		t.Fatalf("unmarshal monthly transactions: %v", err)
+	}
+	if monthly.Summary.Expense != 58.25 || monthly.Summary.CurrencyDecimals != 2 {
+		t.Fatalf("expected expense=58.25 and currency_decimals=2, got %+v", monthly.Summary)
+	}
+
+	// 5. PUT /api/v1/transactions/:id -> verify updated amount
+	tx1Path := fmt.Sprintf("/api/v1/transactions/%d", tx1.ID)
+	rec = doJSONRequest(t, router, http.MethodPut, tx1Path, jwt1, dto.UpdateTransactionRequest{
+		Type:       model.TypeExpense,
+		Date:       today,
+		CategoryID: catID,
+		Amount:     20.25,
+		Note:       "updated coffee",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT %s status = %d, body = %s", tx1Path, rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodGet, tx1Path, jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s status = %d, body = %s", tx1Path, rec.Code, rec.Body.String())
+	}
+	var updatedTx dto.TransactionItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &updatedTx); err != nil {
+		t.Fatalf("unmarshal updated tx: %v", err)
+	}
+	if updatedTx.Amount != 20.25 {
+		t.Fatalf("expected updated amount 20.25, got %v", updatedTx.Amount)
+	}
+
+	// 6. Ownership check with u2 JWT
+	rec = doJSONRequest(t, router, http.MethodGet, tx1Path, jwt2, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("u2 GET %s expected 403, got %d (%s)", tx1Path, rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodDelete, tx1Path, jwt2, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("u2 DELETE %s expected 403, got %d (%s)", tx1Path, rec.Code, rec.Body.String())
+	}
+
+	// 7. DELETE /api/v1/transactions/:id with u1 JWT
+	rec = doJSONRequest(t, router, http.MethodDelete, tx1Path, jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("u1 DELETE %s expected 200, got %d (%s)", tx1Path, rec.Code, rec.Body.String())
+	}
+
+	// 8. GET /api/v1/export/download with u1 JWT
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/export/download", jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/export/download status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "spreadsheetml.sheet") {
+		t.Fatalf("expected spreadsheetml.sheet Content-Type, got %q", ct)
+	}
+	bodyBytes := rec.Body.Bytes()
+	if len(bodyBytes) < 2 || bodyBytes[0] != 0x50 || bodyBytes[1] != 0x4b {
+		t.Fatalf("expected xlsx body starting with PK (0x50, 0x4b), got len=%d prefix=%v", len(bodyBytes), bodyBytes[:min(4, len(bodyBytes))])
+	}
+
+	// 9. Rate limiting on POST /api/v1/auth/liff (limit 20/min)
+	for i := 1; i <= 20; i++ {
+		rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/liff", "", dto.LiffAuthRequest{
+			IDToken: "dummy",
+		})
+		if rec.Code == http.StatusTooManyRequests {
+			t.Fatalf("request %d unexpectedly rate-limited with 429", i)
+		}
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/auth/liff", "", dto.LiffAuthRequest{
+		IDToken: "dummy",
+	})
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("21st request expected 429 Too Many Requests, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if retryAfter := rec.Header().Get("Retry-After"); retryAfter == "" {
+		t.Fatal("expected non-empty Retry-After header on 429 response")
+	}
+}

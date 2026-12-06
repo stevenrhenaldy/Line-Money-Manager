@@ -1,0 +1,188 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/atRestaurant/line-money-manager/backend/config"
+	"github.com/atRestaurant/line-money-manager/backend/database"
+	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
+	"github.com/atRestaurant/line-money-manager/backend/internal/logger"
+	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		printUsage()
+		os.Exit(1)
+	}
+
+	cfg := config.Load()
+	logger.Init(cfg.AppEnv)
+
+	switch os.Args[1] {
+	case "migrate":
+		sub := "up"
+		if len(os.Args) >= 3 {
+			sub = os.Args[2]
+		}
+		runMigrate(cfg, sub)
+	case "seed":
+		runSeed(cfg)
+	case "richmenu:sync":
+		runRichMenuSync(cfg)
+	default:
+		printUsage()
+		os.Exit(1)
+	}
+}
+
+func printUsage() {
+	fmt.Fprintln(os.Stderr, "Usage: cli <command>")
+	fmt.Fprintln(os.Stderr, "Commands:")
+	fmt.Fprintln(os.Stderr, "  migrate [up|status]  Apply pending SQL migrations (default: up) or show status")
+	fmt.Fprintln(os.Stderr, "  seed                 Seed reference data (languages, currencies, categories)")
+	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create LINE Rich Menu and upload assets/richmenu/menuv1.png")
+}
+
+func runMigrate(cfg *config.Config, sub string) {
+	if sub != "up" && sub != "status" {
+		printUsage()
+		os.Exit(1)
+	}
+
+	db, err := database.NewPostgres(cfg)
+	if err != nil {
+		slog.Error("postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		defer sqlDB.Close()
+	}
+
+	ctx := context.Background()
+	switch sub {
+	case "up":
+		applied, err := database.MigrateUp(ctx, db)
+		if err != nil {
+			slog.Error("migration failed", "error", err)
+			os.Exit(1)
+		}
+		if len(applied) == 0 {
+			fmt.Println("No pending migrations.")
+			return
+		}
+		for _, version := range applied {
+			fmt.Printf("Applied migration: %s\n", version)
+		}
+	case "status":
+		statuses, err := database.MigrateStatus(ctx, db)
+		if err != nil {
+			slog.Error("migration status failed", "error", err)
+			os.Exit(1)
+		}
+		for _, status := range statuses {
+			if status.Applied && status.AppliedAt != nil {
+				fmt.Printf("%s [APPLIED %s]\n", status.Version, status.AppliedAt.UTC().Format(time.RFC3339))
+			} else {
+				fmt.Printf("%s [PENDING]\n", status.Version)
+			}
+		}
+	}
+}
+
+func runSeed(cfg *config.Config) {
+	db, err := database.NewPostgres(cfg)
+	if err != nil {
+		slog.Error("postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		defer sqlDB.Close()
+	}
+
+	if err := seeders.SeedAll(db); err != nil {
+		slog.Error("seed failed", "error", err)
+		os.Exit(1)
+	}
+	fmt.Println("Database seeded successfully.")
+}
+
+func runRichMenuSync(cfg *config.Config) {
+	if cfg.LineChannelAccessToken == "" {
+		slog.Error("LINE_CHANNEL_ACCESS_TOKEN is required")
+		os.Exit(1)
+	}
+	if cfg.LineLiffURL == "" {
+		slog.Error("LINE_LIFF_URL is required")
+		os.Exit(1)
+	}
+
+	api, err := messaging_api.NewMessagingApiAPI(cfg.LineChannelAccessToken)
+	if err != nil {
+		slog.Error("init messaging api failed", "error", err)
+		os.Exit(1)
+	}
+	blobAPI, err := messaging_api.NewMessagingApiBlobAPI(cfg.LineChannelAccessToken)
+	if err != nil {
+		slog.Error("init messaging blob api failed", "error", err)
+		os.Exit(1)
+	}
+
+	req := &messaging_api.RichMenuRequest{
+		Size: &messaging_api.RichMenuSize{
+			Width:  2500,
+			Height: 843,
+		},
+		Selected:    true,
+		Name:        "Money Manager Menu",
+		ChatBarText: "Menu",
+		Areas: []messaging_api.RichMenuArea{
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 0, Width: 833, Height: 843},
+				Action: &messaging_api.PostbackAction{
+					Label: "Income",
+					Data:  `{"action":"income"}`,
+				},
+			},
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 833, Y: 0, Width: 834, Height: 843},
+				Action: &messaging_api.PostbackAction{
+					Label: "Expense",
+					Data:  `{"action":"expense"}`,
+				},
+			},
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 1667, Y: 0, Width: 833, Height: 843},
+				Action: &messaging_api.UriAction{
+					Label: "Report",
+					Uri:   cfg.LineLiffURL,
+				},
+			},
+		},
+	}
+
+	res, err := api.CreateRichMenu(req)
+	if err != nil {
+		slog.Error("create rich menu failed", "error", err)
+		os.Exit(1)
+	}
+
+	const imagePath = "assets/richmenu/menuv1.png"
+	imgFile, err := os.Open(imagePath)
+	if err != nil {
+		slog.Error("open rich menu image failed", "path", imagePath, "error", err)
+		os.Exit(1)
+	}
+	defer imgFile.Close()
+
+	if _, err := blobAPI.SetRichMenuImage(res.RichMenuId, "image/png", imgFile); err != nil {
+		slog.Error("upload rich menu image failed", "error", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("richMenuId: %s\n", res.RichMenuId)
+}

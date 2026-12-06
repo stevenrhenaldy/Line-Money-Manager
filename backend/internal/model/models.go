@@ -1,0 +1,135 @@
+package model
+
+import (
+	"time"
+
+	"gorm.io/datatypes"
+)
+
+type TransactionType int16
+
+const (
+	TypeIncome  TransactionType = 1
+	TypeExpense TransactionType = 2
+)
+
+func (t TransactionType) Label() string {
+	if t == TypeIncome {
+		return "Income"
+	}
+	return "Expense"
+}
+
+const (
+	OnboardingLanguage  int16 = 0
+	OnboardingCurrency  int16 = 1
+	OnboardingCompleted int16 = 2
+)
+
+const (
+	StepSelectDate     int16 = 0
+	StepSelectCategory int16 = 1
+	StepEnterAmount    int16 = 2
+	StepEnterNote      int16 = 3
+	StepCompleteGuided int16 = 5
+	StepCompleteQuick  int16 = 6
+)
+
+type Language struct {
+	ID        uint64    `gorm:"primaryKey" json:"id"`
+	Code      string    `gorm:"size:16;uniqueIndex;not null" json:"code"`
+	Name      string    `gorm:"size:64;not null" json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type Currency struct {
+	ID        uint64    `gorm:"primaryKey" json:"id"`
+	Code      string    `gorm:"size:16;uniqueIndex;not null" json:"code"`
+	Name      string    `gorm:"size:64;not null" json:"name"`
+	Symbol    string    `gorm:"size:16;not null" json:"symbol"`
+	Decimals  int16     `gorm:"type:smallint;not null;default:2" json:"decimals"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type Category struct {
+	ID        uint64          `gorm:"primaryKey" json:"id"`
+	UserID    *uint64         `gorm:"index" json:"user_id,omitempty"`
+	Type      TransactionType `gorm:"type:smallint;not null;index" json:"type"`
+	Name      string          `gorm:"size:64;not null" json:"name"`
+	Aliases   datatypes.JSON  `gorm:"type:jsonb;default:'[]'" json:"aliases"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
+type User struct {
+	ID             uint64    `gorm:"primaryKey" json:"id"`
+	LineUserID     string    `gorm:"size:64;uniqueIndex;not null" json:"line_user_id"`
+	DisplayName    string    `gorm:"size:128;not null;default:''" json:"display_name"`
+	PictureURL     string    `gorm:"type:text;not null;default:''" json:"picture_url"`
+	LanguageID     *uint64   `json:"language_id"`
+	Language       *Language `gorm:"foreignKey:LanguageID" json:"language,omitempty"`
+	CurrencyID     *uint64   `json:"currency_id"`
+	Currency       *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
+	Timezone       string    `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
+	OnboardingStep int16     `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+func (u *User) CurrencySymbol() string {
+	if u != nil && u.Currency != nil && u.Currency.Symbol != "" {
+		return u.Currency.Symbol
+	}
+	return "$"
+}
+
+func (u *User) CurrencyCode() string {
+	if u != nil && u.Currency != nil && u.Currency.Code != "" {
+		return u.Currency.Code
+	}
+	return "USD"
+}
+
+func (u *User) CurrencyDecimals() int {
+	if u != nil && u.Currency != nil {
+		return int(u.Currency.Decimals)
+	}
+	return 2
+}
+
+func (u *User) LanguageCode() string {
+	if u != nil && u.Language != nil && u.Language.Code != "" {
+		return u.Language.Code
+	}
+	return "en"
+}
+
+func (u *User) Location() *time.Location {
+	if u != nil && u.Timezone != "" {
+		if loc, err := time.LoadLocation(u.Timezone); err == nil {
+			return loc
+		}
+	}
+	return time.UTC
+}
+
+func (u *User) Now() time.Time {
+	return time.Now().In(u.Location())
+}
+
+type Transaction struct {
+	ID         uint64          `gorm:"primaryKey" json:"id"`
+	UserID     uint64          `gorm:"not null;index" json:"user_id"`
+	User       *User           `gorm:"foreignKey:UserID" json:"-"`
+	Type       TransactionType `gorm:"type:smallint;not null" json:"type"`
+	CategoryID *uint64         `json:"category_id"`
+	Category   *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	Amount     float64         `gorm:"type:numeric(14,2);not null;default:0" json:"amount"`
+	Date       *time.Time      `gorm:"type:date" json:"date"`
+	Note       string          `gorm:"type:text;not null;default:''" json:"note"`
+	Step       int16           `gorm:"type:smallint;not null;default:0" json:"step"`
+	CreatedAt  time.Time       `json:"created_at"`
+	UpdatedAt  time.Time       `json:"updated_at"`
+}

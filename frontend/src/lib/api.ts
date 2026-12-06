@@ -1,0 +1,275 @@
+import type {
+  AppConfig,
+  AuthUser,
+  Category,
+  CreateCategoryPayload,
+  CreateTransactionPayload,
+  ExportPayload,
+  LiffAuthResponse,
+  MonthlyTransactionsResponse,
+  SettingsOptions,
+  TransactionItem,
+  TransactionType,
+  UpdatePreferencesPayload,
+  UpdateTransactionPayload,
+} from './types';
+
+const TOKEN_STORAGE_KEY = 'lmm_access_token';
+
+let memoryToken: string | null = null;
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export function getAuthToken(): string | null {
+  if (memoryToken) {
+    return memoryToken;
+  }
+  try {
+    const stored = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (stored) {
+      memoryToken = stored;
+      return stored;
+    }
+  } catch {
+    // sessionStorage may be unavailable in restricted contexts
+  }
+  return null;
+}
+
+export function setAuthToken(token: string): void {
+  memoryToken = token;
+  try {
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export function clearAuthToken(): void {
+  memoryToken = null;
+  try {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
+interface ErrorResponseBody {
+  error?: string;
+  message?: string;
+  detail?: string;
+}
+
+async function parseErrorMessage(response: Response): Promise<string> {
+  const fallback = response.statusText || `Request failed with status ${response.status}`;
+  try {
+    const text = await response.text();
+    if (!text) {
+      return fallback;
+    }
+    const parsed = JSON.parse(text) as ErrorResponseBody;
+    return parsed.error || parsed.message || parsed.detail || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const token = getAuthToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (init.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(path, {
+    ...init,
+    headers,
+  });
+
+  if (response.status === 401) {
+    clearAuthToken();
+  }
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(response);
+    throw new ApiError(response.status, message);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await response.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
+}
+
+export function getConfig(): Promise<AppConfig> {
+  return request<AppConfig>('/api/v1/config');
+}
+
+export async function loginWithLiff(idToken: string): Promise<LiffAuthResponse> {
+  const data = await request<LiffAuthResponse>('/api/v1/auth/liff', {
+    method: 'POST',
+    body: JSON.stringify({ id_token: idToken }),
+  });
+  setAuthToken(data.access_token);
+  return data;
+}
+
+export function getMe(): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/me');
+}
+
+export function getSettingsOptions(): Promise<SettingsOptions> {
+  return request<SettingsOptions>('/api/v1/settings/options');
+}
+
+export function updatePreferences(payload: UpdatePreferencesPayload): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/me', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getMonthlyTransactions(
+  year: number,
+  month: number,
+): Promise<MonthlyTransactionsResponse> {
+  const params = new URLSearchParams({
+    year: String(year),
+    month: String(month),
+  });
+  return request<MonthlyTransactionsResponse>(`/api/v1/transactions?${params.toString()}`);
+}
+
+export function getTransaction(id: number): Promise<TransactionItem> {
+  return request<TransactionItem>(`/api/v1/transactions/${id}`);
+}
+
+export function createTransaction(payload: CreateTransactionPayload): Promise<TransactionItem> {
+  return request<TransactionItem>('/api/v1/transactions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTransaction(
+  id: number,
+  payload: UpdateTransactionPayload,
+): Promise<void> {
+  return request<void>(`/api/v1/transactions/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTransaction(id: number): Promise<void> {
+  return request<void>(`/api/v1/transactions/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getCategories(type?: TransactionType): Promise<Category[]> {
+  const query = type !== undefined ? `?type=${type}` : '';
+  const data = await request<Category[] | { categories: Category[] }>(`/api/v1/categories${query}`);
+  return Array.isArray(data) ? data : (data.categories ?? []);
+}
+
+export function createCategory(payload: CreateCategoryPayload): Promise<Category> {
+  return request<Category>('/api/v1/categories', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCategory(id: number): Promise<void> {
+  return request<void>(`/api/v1/categories/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export function exportTransactions(payload: ExportPayload): Promise<{ message?: string }> {
+  return request<{ message?: string }>('/api/v1/export', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+function parseFilenameFromDisposition(disposition: string | null): string {
+  if (!disposition) {
+    return 'transactions.xlsx';
+  }
+  const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(disposition);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1]);
+    } catch {
+      return utf8Match[1];
+    }
+  }
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  if (match?.[1]) {
+    return match[1].trim();
+  }
+  return 'transactions.xlsx';
+}
+
+export async function downloadExport(startDate?: string, endDate?: string): Promise<void> {
+  const params = new URLSearchParams();
+  if (startDate) {
+    params.set('start_date', startDate);
+  }
+  if (endDate) {
+    params.set('end_date', endDate);
+  }
+  const query = params.toString();
+  const url = query ? `/api/v1/export/download?${query}` : '/api/v1/export/download';
+
+  const headers = new Headers();
+  const token = getAuthToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers,
+  });
+
+  if (response.status === 401) {
+    clearAuthToken();
+  }
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(response);
+    throw new ApiError(response.status, message);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = parseFilenameFromDisposition(response.headers.get('Content-Disposition'));
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

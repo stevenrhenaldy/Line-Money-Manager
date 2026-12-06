@@ -1,5 +1,16 @@
-#exclude
-node_modules
+# Dependencies & builds
+node_modules/
+frontend/dist/
+backend/bin/
+backend/tmp/
+
+# Environment
 .env
-exports
-package-lock.json
+backend/.env
+frontend/.env
+
+# OS & Editor
+.DS_Store
+*.log
+.vscode/
+.idea/

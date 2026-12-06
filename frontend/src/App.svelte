@@ -1,0 +1,197 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Dashboard from './components/Dashboard.svelte';
+  import ExportView from './components/ExportView.svelte';
+  import HelpView from './components/HelpView.svelte';
+  import Navbar from './components/Navbar.svelte';
+  import SettingsView from './components/SettingsView.svelte';
+  import TransactionForm from './components/TransactionForm.svelte';
+  import {
+    clearAuthToken,
+    getAuthToken,
+    getMe,
+    loginWithLiff,
+  } from './lib/api';
+  import { t } from './lib/i18n';
+  import { closeLiffWindow, getLiffIdToken } from './lib/liff';
+  import type { AuthUser } from './lib/types';
+
+  type ParsedRoute =
+    | { name: 'dashboard' }
+    | { name: 'new' }
+    | { name: 'edit'; id: number }
+    | { name: 'export' }
+    | { name: 'settings' }
+    | { name: 'help' };
+
+  function parseHashRoute(hash: string): ParsedRoute {
+    const clean = hash.replace(/^#/, '') || '/';
+    if (clean === '/' || clean === '') {
+      return { name: 'dashboard' };
+    }
+    if (clean === '/transactions/new') {
+      return { name: 'new' };
+    }
+    if (clean === '/export') {
+      return { name: 'export' };
+    }
+    if (clean === '/settings') {
+      return { name: 'settings' };
+    }
+    if (clean === '/help') {
+      return { name: 'help' };
+    }
+    const editMatch = /^\/transactions\/(\d+)$/.exec(clean);
+    if (editMatch) {
+      return { name: 'edit', id: Number(editMatch[1]) };
+    }
+    return { name: 'dashboard' };
+  }
+
+  function detectBrowserLang(): string {
+    if (typeof navigator === 'undefined') {
+      return 'en';
+    }
+    const navLang = navigator.language || '';
+    if (navLang.toLowerCase().startsWith('zh')) {
+      return 'zh-TW';
+    }
+    if (navLang.toLowerCase().startsWith('id')) {
+      return 'id';
+    }
+    return 'en';
+  }
+
+  const fallbackLang = detectBrowserLang();
+
+  let route = $state<ParsedRoute>(parseHashRoute(window.location.hash));
+  let authStatus = $state<'loading' | 'authenticated' | 'logged_out' | 'error'>('loading');
+  let user = $state<AuthUser | null>(null);
+  let authError = $state('');
+
+  const uiLang = $derived(user?.language_code || fallbackLang);
+
+  async function authenticate(): Promise<void> {
+    authStatus = 'loading';
+    authError = '';
+
+    try {
+      const existingToken = getAuthToken();
+      if (existingToken) {
+        try {
+          user = await getMe();
+          authStatus = 'authenticated';
+          return;
+        } catch {
+          clearAuthToken();
+        }
+      }
+
+      const idToken = await getLiffIdToken();
+      if (!idToken) {
+        // Redirecting to LINE Login
+        return;
+      }
+
+      const session = await loginWithLiff(idToken);
+      user = session.user;
+      authStatus = 'authenticated';
+    } catch (err) {
+      clearAuthToken();
+      user = null;
+      authError =
+        err instanceof Error
+          ? err.message
+          : t(uiLang, 'app.signInError');
+      authStatus = 'error';
+    }
+  }
+
+  function handleLogout(): void {
+    clearAuthToken();
+    user = null;
+    closeLiffWindow();
+    authStatus = 'logged_out';
+  }
+
+  function handleUnauthorized(): void {
+    clearAuthToken();
+    user = null;
+    void authenticate();
+  }
+
+  onMount(() => {
+    const onHashChange = () => {
+      route = parseHashRoute(window.location.hash);
+    };
+    window.addEventListener('hashchange', onHashChange);
+
+    void authenticate();
+
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  });
+</script>
+
+{#if authStatus === 'authenticated' && user}
+  <Navbar {user} currentRoute={route.name} onLogout={handleLogout} />
+
+  <main class="container app-container py-3 py-sm-4">
+    {#if route.name === 'dashboard'}
+      <Dashboard {user} onUnauthorized={handleUnauthorized} />
+    {:else if route.name === 'new'}
+      <TransactionForm {user} onUnauthorized={handleUnauthorized} />
+    {:else if route.name === 'edit'}
+      <TransactionForm
+        {user}
+        transactionId={route.id}
+        onUnauthorized={handleUnauthorized}
+      />
+    {:else if route.name === 'export'}
+      <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
+    {:else if route.name === 'settings'}
+      <SettingsView
+        {user}
+        onUserUpdated={(u) => (user = u)}
+        onUnauthorized={handleUnauthorized}
+      />
+    {:else if route.name === 'help'}
+      <HelpView {user} onUnauthorized={handleUnauthorized} />
+    {/if}
+  </main>
+{:else}
+  <main class="container app-container min-vh-100 d-flex align-items-center justify-content-center py-4">
+    <div class="card card-compact border-0 shadow-sm w-100" style="max-width: 420px;">
+      <div class="card-body p-4 text-center">
+        <img
+          src="/icon/money_manager_trans_v1.png"
+          alt={t(uiLang, 'app.title')}
+          width="56"
+          height="56"
+          class="mb-3"
+        />
+        <h1 class="h5 fw-semibold mb-2">{t(uiLang, 'app.title')}</h1>
+
+        {#if authStatus === 'loading'}
+          <p class="text-muted small mb-3">{t(uiLang, 'app.signingInLiff')}</p>
+          <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'app.signingIn')}</span>
+          </div>
+        {:else if authStatus === 'logged_out'}
+          <p class="text-muted small mb-3">{t(uiLang, 'app.signedOut')}</p>
+          <button type="button" class="btn btn-primary w-100" onclick={() => authenticate()}>
+            {t(uiLang, 'app.signInAgain')}
+          </button>
+        {:else}
+          <div class="alert alert-danger text-start small mb-3" role="alert">
+            {authError}
+          </div>
+          <button type="button" class="btn btn-primary w-100" onclick={() => authenticate()}>
+            {t(uiLang, 'app.retrySignIn')}
+          </button>
+        {/if}
+      </div>
+    </div>
+  </main>
+{/if}

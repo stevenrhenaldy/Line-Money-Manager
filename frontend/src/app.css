@@ -1,0 +1,36 @@
+body {
+  background-color: #f8f9fa;
+  color: #212529;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-container {
+  max-width: 720px;
+}
+
+.card-compact {
+  border-radius: 0.75rem;
+}
+
+.summary-card .card-body {
+  padding: 0.875rem 1rem;
+}
+
+.tx-row {
+  cursor: pointer;
+  transition: background-color 0.15s ease-in-out;
+}
+
+.tx-row:hover {
+  background-color: #f1f3f5;
+}
+
+.tx-row:active {
+  background-color: #e9ecef;
+}
+
+.avatar-img {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+}

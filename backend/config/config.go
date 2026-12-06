@@ -1,0 +1,134 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/joho/godotenv"
+)
+
+type Config struct {
+	AppEnv             string
+	AppPort            string
+	StaticDir          string
+	CORSAllowedOrigins []string
+	TrustedProxies     []string
+	JWTSecret          string
+	JWTTTL             time.Duration
+
+	DBHost     string
+	DBPort     string
+	DBUser     string
+	DBPassword string
+	DBName     string
+	DBSSLMode  string
+
+	RedisAddr     string
+	RedisPassword string
+	RedisDB       int
+
+	LineChannelSecret      string
+	LineChannelAccessToken string
+	LineChannelID          string
+	LineLiffID             string
+	LineLiffURL            string
+	LineRichMenuID         string
+
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUser     string
+	SMTPPassword string
+	SMTPFrom     string
+}
+
+func Load() *Config {
+	// Load root .env if present (useful when running from backend/ or repo root)
+	_ = godotenv.Load("../.env")
+	_ = godotenv.Load(".env")
+
+	jwtHours := getEnvInt("JWT_TTL_HOURS", 24)
+	origins := splitCommaList(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:5173"))
+	trustedProxies := splitCommaList(getEnv("TRUSTED_PROXIES", ""))
+
+	return &Config{
+		AppEnv:             getEnv("APP_ENV", "development"),
+		AppPort:            getEnv("APP_PORT", "8080"),
+		StaticDir:          getEnv("STATIC_DIR", "./public"),
+		CORSAllowedOrigins: origins,
+		TrustedProxies:     trustedProxies,
+		JWTSecret:          getEnv("JWT_SECRET", "dev-secret-change-me"),
+		JWTTTL:             time.Duration(jwtHours) * time.Hour,
+
+		DBHost:     getEnv("DB_HOST", "localhost"),
+		DBPort:     getEnv("DB_PORT", "5432"),
+		DBUser:     getEnv("DB_USER", "postgres"),
+		DBPassword: getEnv("DB_PASSWORD", "postgres"),
+		DBName:     getEnv("DB_NAME", "money_manager"),
+		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),
+
+		RedisAddr:     getEnv("REDIS_ADDR", "localhost:6379"),
+		RedisPassword: getEnv("REDIS_PASSWORD", ""),
+		RedisDB:       getEnvInt("REDIS_DB", 0),
+
+		LineChannelSecret:      getEnv("LINE_CHANNEL_SECRET", ""),
+		LineChannelAccessToken: getEnv("LINE_CHANNEL_ACCESS_TOKEN", ""),
+		LineChannelID:          getEnv("LINE_CHANNEL_ID", ""),
+		LineLiffID:             getEnv("LINE_LIFF_ID", ""),
+		LineLiffURL:            getEnv("LINE_LIFF_URL", ""),
+		LineRichMenuID:         getEnv("LINE_RICH_MENU_ID", ""),
+
+		SMTPHost:     getEnv("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPort:     getEnvInt("SMTP_PORT", 587),
+		SMTPUser:     getEnv("SMTP_USER", ""),
+		SMTPPassword: getEnv("SMTP_PASSWORD", ""),
+		SMTPFrom:     getEnv("SMTP_FROM", ""),
+	}
+}
+
+func (c *Config) Validate() error {
+	if c.AppEnv != "production" {
+		return nil
+	}
+
+	if c.JWTSecret == "" ||
+		c.JWTSecret == "dev-secret-change-me" ||
+		c.JWTSecret == "change-me-to-a-long-random-secret" ||
+		len(c.JWTSecret) < 32 {
+		return errors.New("production config error: JWT_SECRET must be set to a non-default secret of at least 32 characters")
+	}
+
+	if c.LineChannelSecret == "" || c.LineChannelSecret == "your-channel-secret" {
+		return errors.New("production config error: LINE_CHANNEL_SECRET must be set to a non-default value")
+	}
+
+	return nil
+}
+
+func splitCommaList(raw string) []string {
+	items := make([]string, 0)
+	for _, item := range strings.Split(raw, ",") {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			items = append(items, trimmed)
+		}
+	}
+	return items
+}
+
+func getEnv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func getEnvInt(key string, fallback int) int {
+	if v := os.Getenv(key); v != "" {
+		if parsed, err := strconv.Atoi(v); err == nil {
+			return parsed
+		}
+	}
+	return fallback
+}

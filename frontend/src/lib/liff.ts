@@ -1,0 +1,64 @@
+import liff from '@line/liff';
+import { getConfig } from './api';
+
+let initialized = false;
+
+async function resolveLiffId(): Promise<string> {
+  try {
+    const config = await getConfig();
+    if (config.liff_id?.trim()) {
+      return config.liff_id.trim();
+    }
+  } catch {
+    // Fall back to Vite env variable when /api/v1/config is unavailable
+  }
+
+  const envLiffId = import.meta.env.VITE_LIFF_ID?.trim();
+  if (envLiffId) {
+    return envLiffId;
+  }
+
+  throw new Error('LIFF ID is not configured. Set LINE_LIFF_ID on the server or VITE_LIFF_ID.');
+}
+
+export async function initLiff(): Promise<void> {
+  if (initialized) {
+    return;
+  }
+  const liffId = await resolveLiffId();
+  await liff.init({ liffId });
+  initialized = true;
+}
+
+/**
+ * Ensures LIFF is initialized and user is logged in, then returns the LINE ID token.
+ * Returns null if `liff.login()` triggered a redirect.
+ */
+export async function getLiffIdToken(): Promise<string | null> {
+  await initLiff();
+
+  if (!liff.isLoggedIn()) {
+    liff.login({ redirectUri: window.location.href });
+    return null;
+  }
+
+  const idToken = liff.getIDToken();
+  if (!idToken) {
+    throw new Error('Unable to retrieve LINE ID token. Ensure the openid scope is enabled in LIFF.');
+  }
+  return idToken;
+}
+
+export function closeLiffWindow(): void {
+  try {
+    if (initialized && liff.isInClient()) {
+      liff.closeWindow();
+      return;
+    }
+    if (initialized && liff.isLoggedIn()) {
+      liff.logout();
+    }
+  } catch {
+    // Ignore LIFF errors outside LINE client
+  }
+}
