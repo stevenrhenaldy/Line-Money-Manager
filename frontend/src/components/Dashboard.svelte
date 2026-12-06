@@ -316,7 +316,7 @@
     >
       &lt;
     </button>
-    <span class="btn bg-body text-body border border-secondary-subtle btn-sm fw-semibold px-3 pe-none">
+    <span class="btn month-label border btn-sm fw-semibold px-3 pe-none">
       {monthLabel}
     </span>
     <button
@@ -338,7 +338,7 @@
   <div class="col-4">
     <div class="card card-compact summary-card border-0 shadow-sm h-100">
       <div class="card-body">
-        <div class="text-muted small">{t(lang, 'dashboard.income')}</div>
+        <div class="text-body-secondary small">{t(lang, 'dashboard.income')}</div>
         <div class="fw-bold text-success text-truncate">
           {currencySymbol}{formatNumber(data?.summary.income ?? 0, decimals)}
         </div>
@@ -349,7 +349,7 @@
   <div class="col-4">
     <div class="card card-compact summary-card border-0 shadow-sm h-100">
       <div class="card-body">
-        <div class="text-muted small">{t(lang, 'dashboard.expenses')}</div>
+        <div class="text-body-secondary small">{t(lang, 'dashboard.expenses')}</div>
         <div class="fw-bold text-danger text-truncate">
           {currencySymbol}{formatNumber(data?.summary.expense ?? 0, decimals)}
         </div>
@@ -360,7 +360,7 @@
   <div class="col-4">
     <div class="card card-compact summary-card border-0 shadow-sm h-100">
       <div class="card-body">
-        <div class="text-muted small">{t(lang, 'dashboard.balance')}</div>
+        <div class="text-body-secondary small">{t(lang, 'dashboard.balance')}</div>
         <div
           class="fw-bold text-truncate"
           class:text-primary={(data?.summary.balance ?? 0) >= 0}
@@ -381,7 +381,7 @@
     <button
       id="share-summary-btn"
       type="button"
-      class="btn btn-outline-primary btn-sm"
+      class="btn btn-outline-secondary btn-sm"
       disabled={liffActionBusy}
       onclick={handleShareSummary}
     >
@@ -582,7 +582,7 @@
             {@const symbol = item.currency_symbol || group.currency_symbol || currencySymbol}
             <button
               type="button"
-              class="list-group-item list-group-item-action tx-row px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-start"
+              class="list-group-item list-group-item-action bg-body text-body tx-row px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-start"
               onclick={() => openTransaction(item.id)}
             >
               <div class="min-w-0 flex-grow-1">
@@ -598,7 +598,7 @@
                   </span>
                 </div>
                 {#if item.note}
-                  <div class="small text-muted text-truncate mt-1">{item.note}</div>
+                  <div class="small text-body-secondary text-truncate mt-1">{item.note}</div>
                 {/if}
               </div>
 

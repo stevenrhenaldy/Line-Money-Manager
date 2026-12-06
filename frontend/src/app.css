@@ -16,9 +16,17 @@ body {
   padding: 0.875rem 1rem;
 }
 
+.month-label {
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border-color: var(--bs-border-color);
+  transition: none;
+}
+
 .tx-row {
   cursor: pointer;
-  transition: background-color 0.15s ease-in-out;
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
 }
 
 .tx-row:hover {

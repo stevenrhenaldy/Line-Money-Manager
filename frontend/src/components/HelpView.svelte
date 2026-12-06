@@ -97,7 +97,7 @@
 <div class="card card-compact border-0 shadow-sm mb-3">
   <div class="card-body p-3 p-sm-4">
     <h2 class="h6 fw-semibold mb-2">{t(lang, 'help.formatTitle')}</h2>
-    <div class="bg-light border rounded px-3 py-2 mb-2">
+    <div class="bg-body-tertiary border rounded px-3 py-2 mb-2">
       <code class="fs-6 text-primary fw-semibold">{t(lang, 'help.formatPattern')}</code>
     </div>
     <p class="text-muted small mb-0">{t(lang, 'help.formatDesc')}</p>
@@ -111,7 +111,7 @@
       {#each examples as ex (ex.input)}
         <div class="list-group-item px-0 py-2">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-            <code class="bg-light border rounded px-2 py-1 text-dark fw-medium">{ex.input}</code>
+            <code class="bg-body-tertiary border rounded px-2 py-1 text-body fw-medium">{ex.input}</code>
             <span
               class="badge rounded-pill"
               class:text-bg-success={ex.isIncome}
@@ -123,15 +123,15 @@
           <div class="d-flex flex-wrap gap-3 small text-muted">
             <span>
               {t(lang, 'help.exCategory')}:
-              <strong class="text-dark fw-medium">{translateCategory(lang, ex.categoryKey)}</strong>
+              <strong class="text-body fw-medium">{translateCategory(lang, ex.categoryKey)}</strong>
             </span>
             <span>
               {t(lang, 'help.exAmount')}:
-              <strong class="text-dark fw-medium">{ex.amount}</strong>
+              <strong class="text-body fw-medium">{ex.amount}</strong>
             </span>
             <span>
               {t(lang, 'help.exNote')}:
-              <strong class="text-dark fw-medium">{ex.note}</strong>
+              <strong class="text-body fw-medium">{ex.note}</strong>
             </span>
           </div>
         </div>
@@ -187,7 +187,7 @@
                     </span>
                     <span class="fw-medium">{translateCategory(lang, cat.name)}</span>
                     {#if cat.user_id != null}
-                      <span class="badge text-bg-light border text-secondary fw-normal">
+                      <span class="badge bg-body-secondary text-body border fw-normal">
                         {t(lang, 'help.customBadge')}
                       </span>
                     {/if}
@@ -195,7 +195,7 @@
                   {#if cat.aliases && cat.aliases.length > 0}
                     <div class="d-flex flex-wrap gap-1 mt-2">
                       {#each cat.aliases as alias (alias)}
-                        <span class="badge rounded-pill text-bg-light border text-secondary fw-normal">
+                        <span class="badge rounded-pill bg-body-secondary text-body border fw-normal">
                           {alias}
                         </span>
                       {/each}
@@ -217,9 +217,9 @@
     <div class="list-group list-group-flush">
       <div class="list-group-item px-0 py-2">
         <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
-          <code class="bg-light border rounded px-2 py-0 text-dark">report</code>
+          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">report</code>
           <span class="text-muted small">/</span>
-          <code class="bg-light border rounded px-2 py-0 text-dark">summary</code>
+          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">summary</code>
           <span class="text-muted small">(<code>報表</code> / <code>laporan</code>)</span>
         </div>
         <div class="small text-muted">{t(lang, 'help.cmdReportDesc')}</div>
@@ -227,14 +227,14 @@
 
       <div class="list-group-item px-0 py-2">
         <div class="mb-1">
-          <code class="bg-light border rounded px-2 py-0 text-dark">!cancel</code>
+          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">!cancel</code>
         </div>
         <div class="small text-muted">{t(lang, 'help.cmdCancelDesc')}</div>
       </div>
 
       <div class="list-group-item px-0 py-2">
         <div class="mb-1">
-          <code class="bg-light border rounded px-2 py-0 text-dark">help</code>
+          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">help</code>
         </div>
         <div class="small text-muted">{t(lang, 'help.cmdHelpDesc')}</div>
       </div>
