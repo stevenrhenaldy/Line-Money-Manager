@@ -9,6 +9,7 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
@@ -27,7 +28,7 @@ func NewReferenceRepository(db *gorm.DB, cache *database.Cache) *ReferenceReposi
 func (r *ReferenceRepository) ListLanguages(ctx context.Context) ([]model.Language, error) {
 	const key = "ref:languages:all"
 	var cached []model.Language
-	if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit {
+	if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit && len(cached) > 0 {
 		return cached, nil
 	}
 
@@ -35,7 +36,9 @@ func (r *ReferenceRepository) ListLanguages(ctx context.Context) ([]model.Langua
 	if err := r.db.WithContext(ctx).Order("id ASC").Find(&items).Error; err != nil {
 		return nil, err
 	}
-	_ = r.cache.SetJSON(ctx, key, items, referenceCacheTTL)
+	if len(items) > 0 {
+		_ = r.cache.SetJSON(ctx, key, items, referenceCacheTTL)
+	}
 	return items, nil
 }
 
@@ -50,7 +53,7 @@ func (r *ReferenceRepository) FindLanguageByID(ctx context.Context, id uint64) (
 func (r *ReferenceRepository) ListCurrencies(ctx context.Context) ([]model.Currency, error) {
 	const key = "ref:currencies:all"
 	var cached []model.Currency
-	if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit {
+	if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit && len(cached) > 0 {
 		return cached, nil
 	}
 
@@ -58,7 +61,9 @@ func (r *ReferenceRepository) ListCurrencies(ctx context.Context) ([]model.Curre
 	if err := r.db.WithContext(ctx).Order("id ASC").Find(&items).Error; err != nil {
 		return nil, err
 	}
-	_ = r.cache.SetJSON(ctx, key, items, referenceCacheTTL)
+	if len(items) > 0 {
+		_ = r.cache.SetJSON(ctx, key, items, referenceCacheTTL)
+	}
 	return items, nil
 }
 
@@ -76,7 +81,7 @@ func (r *ReferenceRepository) ListCategories(ctx context.Context, txType *model.
 		key = fmt.Sprintf("ref:categories:type:%d", *txType)
 	}
 	var cached []model.Category
-	if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit {
+	if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit && len(cached) > 0 {
 		return cached, nil
 	}
 
@@ -88,7 +93,9 @@ func (r *ReferenceRepository) ListCategories(ctx context.Context, txType *model.
 	if err := q.Find(&items).Error; err != nil {
 		return nil, err
 	}
-	_ = r.cache.SetJSON(ctx, key, items, referenceCacheTTL)
+	if len(items) > 0 {
+		_ = r.cache.SetJSON(ctx, key, items, referenceCacheTTL)
+	}
 	return items, nil
 }
 
@@ -98,32 +105,6 @@ func (r *ReferenceRepository) FindCategoryByID(ctx context.Context, id uint64) (
 		return nil, err
 	}
 	return &item, nil
-}
-
-// FindNearestCategory matches a keyword against category name or JSONB aliases (case-insensitive).
-func (r *ReferenceRepository) FindNearestCategory(ctx context.Context, keyword string) (*model.Category, error) {
-	kw := strings.TrimSpace(strings.ToLower(keyword))
-	if kw == "" {
-		return nil, gorm.ErrRecordNotFound
-	}
-
-	var cat model.Category
-	// Exact name or alias match first, then prefix/substring fallback
-	err := r.db.WithContext(ctx).
-		Where("LOWER(name) = ? OR aliases @> to_jsonb(?::text)", kw, kw).
-		First(&cat).Error
-	if err == nil {
-		return &cat, nil
-	}
-
-	pattern := "%" + kw + "%"
-	err = r.db.WithContext(ctx).
-		Where("LOWER(name) LIKE ? OR LOWER(aliases::text) LIKE ?", pattern, pattern).
-		First(&cat).Error
-	if err != nil {
-		return nil, err
-	}
-	return &cat, nil
 }
 
 func (r *ReferenceRepository) ListCategoriesForUser(ctx context.Context, userID uint64, txType *model.TransactionType) ([]model.Category, error) {
@@ -167,9 +148,9 @@ func (r *ReferenceRepository) FindNearestCategoryForUser(ctx context.Context, us
 		return &cat, nil
 	}
 
-	pattern := "%" + kw + "%"
+	pattern := "%" + textutil.EscapeLike(kw) + "%"
 	err = r.db.WithContext(ctx).
-		Where("(user_id IS NULL OR user_id = ?) AND (LOWER(name) LIKE ? OR LOWER(aliases::text) LIKE ?)", userID, pattern, pattern).
+		Where(`(user_id IS NULL OR user_id = ?) AND (LOWER(name) LIKE ? ESCAPE '\' OR LOWER(aliases::text) LIKE ? ESCAPE '\')`, userID, pattern, pattern).
 		Order("(user_id IS NOT NULL) DESC, id ASC").
 		First(&cat).Error
 	if err != nil {

@@ -35,6 +35,11 @@ const (
 	StepCompleteQuick  int16 = 6
 )
 
+const (
+	FrequencyWeekly  = "weekly"
+	FrequencyMonthly = "monthly"
+)
+
 type Language struct {
 	ID        uint64    `gorm:"primaryKey" json:"id"`
 	Code      string    `gorm:"size:16;uniqueIndex;not null" json:"code"`
@@ -133,4 +138,44 @@ type Transaction struct {
 	Step          int16           `gorm:"type:smallint;not null;default:0" json:"step"`
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
+}
+
+type Budget struct {
+	ID         uint64    `gorm:"primaryKey" json:"id"`
+	UserID     uint64    `gorm:"not null;index" json:"user_id"`
+	CategoryID *uint64   `json:"category_id"`
+	Category   *Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	Amount     float64   `gorm:"type:numeric(14,2);not null" json:"amount"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type RecurringTransaction struct {
+	ID          uint64          `gorm:"primaryKey" json:"id"`
+	UserID      uint64          `gorm:"not null;index" json:"user_id"`
+	User        *User           `gorm:"foreignKey:UserID" json:"-"`
+	Type        TransactionType `gorm:"type:smallint;not null" json:"type"`
+	CategoryID  uint64          `gorm:"not null" json:"category_id"`
+	Category    *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	Amount      float64         `gorm:"type:numeric(14,2);not null" json:"amount"`
+	Note        string          `gorm:"type:text;not null;default:''" json:"note"`
+	Frequency   string          `gorm:"size:16;not null" json:"frequency"`
+	DayOfWeek   int16           `gorm:"type:smallint;not null;default:0" json:"day_of_week"`
+	DayOfMonth  int16           `gorm:"type:smallint;not null;default:1" json:"day_of_month"`
+	NextRunDate time.Time       `gorm:"type:date;not null" json:"next_run_date"`
+	Active      bool            `gorm:"not null;default:true" json:"active"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+type InvoiceDraw struct {
+	ID           uint64         `gorm:"primaryKey" json:"id"`
+	Year         int            `gorm:"not null;uniqueIndex:idx_invoice_draws_year_month" json:"year"`
+	StartMonth   int16          `gorm:"type:smallint;not null;uniqueIndex:idx_invoice_draws_year_month" json:"start_month"`
+	SpecialPrize string         `gorm:"size:8;not null;default:''" json:"special_prize"`
+	GrandPrize   string         `gorm:"size:8;not null;default:''" json:"grand_prize"`
+	FirstPrizes  datatypes.JSON `gorm:"type:jsonb;default:'[]'" json:"first_prizes"`
+	PublishedAt  *time.Time     `json:"published_at"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
 }

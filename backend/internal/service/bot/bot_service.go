@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
@@ -21,19 +22,35 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
 const (
-	receiptDraftTTL     = 15 * time.Minute
-	receiptRateLimitMax = 10
-	receiptRateLimitTTL = 10 * time.Minute
+	receiptDraftTTL             = 15 * time.Minute
+	receiptRateLimitMax         = 10
+	receiptRateLimitTTL         = 10 * time.Minute
+	maxConcurrentWebhookBatches = 32
 )
+
+const consumeDraftLuaScript = `
+local val = redis.call("GET", KEYS[1])
+if not val then
+  return nil
+end
+local ok, obj = pcall(cjson.decode, val)
+if not ok or tostring(obj["user_id"]) ~= ARGV[1] then
+  return nil
+end
+redis.call("DEL", KEYS[1])
+return val
+`
 
 const receiptRateLimitScript = `
 local count = redis.call("INCR", KEYS[1])
@@ -60,6 +77,11 @@ type ReceiptDraft struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+// BudgetChecker evaluates whether a newly created expense approaches or exceeds a budget.
+type BudgetChecker interface {
+	CheckExpenseBudgetWarning(ctx context.Context, userID uint64, categoryID *uint64, txDate time.Time, langCode, currencySymbol string, decimals int) string
+}
+
 type Service struct {
 	cfg            *config.Config
 	api            *messaging_api.MessagingApiAPI
@@ -70,8 +92,14 @@ type Service struct {
 	searchSvc      *service.SearchService
 	cache          *database.Cache
 	receiptScanner *receipt.Scanner
+	budgetChecker  BudgetChecker
 	draftMu        sync.Mutex
 	receiptDrafts  map[string]ReceiptDraft
+	sem            chan struct{}
+	semOnce        sync.Once
+	wg             sync.WaitGroup
+	shuttingDown   atomic.Bool
+	shutdownMu     sync.RWMutex
 }
 
 func NewService(
@@ -88,6 +116,7 @@ func NewService(
 		txRepo:        txRepo,
 		refRepo:       refRepo,
 		receiptDrafts: make(map[string]ReceiptDraft),
+		sem:           make(chan struct{}, maxConcurrentWebhookBatches),
 	}
 }
 
@@ -109,6 +138,96 @@ func (s *Service) SetCache(cache *database.Cache) {
 // SetReceiptScanner wires the optional two-tier receipt scanner into the bot service.
 func (s *Service) SetReceiptScanner(scanner *receipt.Scanner) {
 	s.receiptScanner = scanner
+}
+
+// SetBudgetChecker wires the optional budget checker for zero-push expense warnings.
+func (s *Service) SetBudgetChecker(c BudgetChecker) {
+	s.budgetChecker = c
+}
+
+func (s *Service) expenseBudgetWarning(ctx context.Context, user *model.User, tx *model.Transaction, langCode string) string {
+	if s.budgetChecker == nil || tx == nil || tx.Type != model.TypeExpense || tx.Date == nil {
+		return ""
+	}
+	return s.budgetChecker.CheckExpenseBudgetWarning(
+		ctx,
+		user.ID,
+		tx.CategoryID,
+		*tx.Date,
+		langCode,
+		user.CurrencySymbol(),
+		user.CurrencyDecimals(),
+	)
+}
+
+func (s *Service) semaphore() chan struct{} {
+	s.semOnce.Do(func() {
+		if s.sem == nil {
+			s.sem = make(chan struct{}, maxConcurrentWebhookBatches)
+		}
+	})
+	return s.sem
+}
+
+// EnqueueEvents schedules a webhook event batch onto a bounded worker pool.
+// Returns false if the service is shutting down or the queue is saturated.
+func (s *Service) EnqueueEvents(events []webhook.EventInterface) bool {
+	if s.shuttingDown.Load() {
+		return false
+	}
+	if len(events) == 0 {
+		return true
+	}
+
+	sem := s.semaphore()
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+
+	select {
+	case sem <- struct{}{}:
+	case <-timer.C:
+		return false
+	}
+
+	s.shutdownMu.RLock()
+	if s.shuttingDown.Load() {
+		s.shutdownMu.RUnlock()
+		<-sem
+		return false
+	}
+	s.wg.Add(1)
+	s.shutdownMu.RUnlock()
+
+	go func() {
+		defer func() {
+			<-sem
+			s.wg.Done()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		s.HandleEvents(ctx, events)
+	}()
+	return true
+}
+
+// Shutdown stops accepting new event batches and waits for in-flight batches to finish or ctx to expire.
+func (s *Service) Shutdown(ctx context.Context) error {
+	s.shutdownMu.Lock()
+	s.shuttingDown.Store(true)
+	s.shutdownMu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (s *Service) HandleEvents(ctx context.Context, events []webhook.EventInterface) {
@@ -353,14 +472,23 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		if err != nil {
 			return nil
 		}
+		if running.Step != model.StepSelectCategory {
+			return s.promptTransactionStep(ctx, e.ReplyToken, user, running, nil)
+		}
 		catRaw, ok := data["category"].(float64)
-		if !ok {
+		if !ok || catRaw <= 0 {
 			return nil
 		}
 		catID := uint64(catRaw)
 		cat, err := s.refRepo.FindCategoryByID(ctx, catID)
 		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
 			return err
+		}
+		if (cat.UserID != nil && *cat.UserID != user.ID) || cat.Type != running.Type {
+			return nil
 		}
 		if err := s.txRepo.UpdateFields(ctx, running.ID, map[string]any{
 			"category_id": catID,
@@ -561,10 +689,11 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 		s.searchSvc.IndexTransactionAsync(tx)
 	}
 
+	warning := s.expenseBudgetWarning(ctx, user, tx, langCode)
 	return s.reply(
 		replyToken,
 		&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
-		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL()),
+		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL(), warning),
 	)
 }
 
@@ -632,7 +761,7 @@ func (s *Service) handleImageMessage(
 		}
 	}
 
-	res, err := s.receiptScanner.Scan(ctx, data, catNames, user.Now())
+	res, err := s.receiptScanner.ScanWithOptions(ctx, data, catNames, user.Now(), user.CurrencyCode() == "TWD")
 	if err != nil {
 		switch {
 		case errors.Is(err, receipt.ErrScannerUnavailable):
@@ -650,7 +779,7 @@ func (s *Service) handleImageMessage(
 		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
 	}
 
-	amount := math.Round(res.Amount*100) / 100
+	amount := money.Round2(res.Amount)
 	note := buildReceiptNote(res.Merchant, res.Note)
 
 	expType := model.TypeExpense
@@ -745,25 +874,32 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 	}
 
 	var cat *model.Category
-	if draft.CategoryID > 0 {
-		if foundCat, err := s.refRepo.FindCategoryByID(ctx, draft.CategoryID); err == nil {
-			cat = foundCat
-		}
-	}
-	if cat == nil && draft.CategoryName != "" {
-		cat = &model.Category{ID: draft.CategoryID, Name: draft.CategoryName, Type: model.TypeExpense}
-	}
-
 	var catIDPtr *uint64
 	if draft.CategoryID > 0 {
-		cid := draft.CategoryID
-		catIDPtr = &cid
+		if foundCat, err := s.refRepo.FindCategoryByID(ctx, draft.CategoryID); err == nil &&
+			(foundCat.UserID == nil || *foundCat.UserID == user.ID) &&
+			foundCat.Type == model.TypeExpense {
+			cat = foundCat
+			cid := foundCat.ID
+			catIDPtr = &cid
+		}
+	}
+	if cat == nil {
+		expType := model.TypeExpense
+		if cats, err := s.refRepo.ListCategoriesForUser(ctx, user.ID, &expType); err == nil {
+			for i := range cats {
+				if strings.EqualFold(cats[i].Name, "other expense") {
+					c := cats[i]
+					cat = &c
+					cid := c.ID
+					catIDPtr = &cid
+					break
+				}
+			}
+		}
 	}
 
 	txType := model.TypeExpense
-	if cat != nil && cat.Type != 0 {
-		txType = cat.Type
-	}
 
 	tx := &model.Transaction{
 		UserID:     user.ID,
@@ -789,10 +925,11 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 		s.searchSvc.IndexTransactionAsync(tx)
 	}
 
+	warning := s.expenseBudgetWarning(ctx, user, tx, langCode)
 	return s.reply(
 		replyToken,
 		&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
-		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL()),
+		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL(), warning),
 	)
 }
 
@@ -917,15 +1054,24 @@ func (s *Service) consumeReceiptDraft(ctx context.Context, draftID string, userI
 		return nil, false, nil
 	}
 	if s.cache != nil && s.cache.Client != nil {
-		var draft ReceiptDraft
-		found, err := s.cache.GetJSON(ctx, receiptDraftCacheKey(draftID), &draft)
-		if err != nil || !found {
+		res, err := s.cache.Client.Eval(
+			ctx,
+			consumeDraftLuaScript,
+			[]string{receiptDraftCacheKey(draftID)},
+			strconv.FormatUint(userID, 10),
+		).Result()
+		if err != nil {
+			if errors.Is(err, redis.Nil) {
+				return nil, false, nil
+			}
 			return nil, false, err
 		}
-		if draft.UserID != userID {
+		raw, ok := res.(string)
+		if !ok || raw == "" {
 			return nil, false, nil
 		}
-		if err := s.cache.Delete(ctx, receiptDraftCacheKey(draftID)); err != nil {
+		var draft ReceiptDraft
+		if err := json.Unmarshal([]byte(raw), &draft); err != nil {
 			return nil, false, err
 		}
 		return &draft, true, nil
@@ -1084,7 +1230,7 @@ func (s *Service) handleGuidedMessage(ctx context.Context, replyToken string, us
 		if err != nil || parsed <= 0 || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 			return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "invalid_amount")})
 		}
-		amount := math.Round(parsed*100) / 100
+		amount := money.Round2(parsed)
 		if amount <= 0 {
 			return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "invalid_amount")})
 		}
@@ -1096,7 +1242,7 @@ func (s *Service) handleGuidedMessage(ctx context.Context, replyToken string, us
 		}
 		running.Step = model.StepEnterNote
 		return s.promptTransactionStep(ctx, replyToken, user, running, &messaging_api.TextMessage{
-			Text: i18n.T(langCode, "tx_amount_echo", user.CurrencySymbol(), formatAmount(amount, user.CurrencyDecimals())),
+			Text: i18n.T(langCode, "tx_amount_echo", user.CurrencySymbol(), money.Format(amount, user.CurrencyDecimals())),
 		})
 
 	case model.StepEnterNote:
@@ -1116,10 +1262,11 @@ func (s *Service) handleGuidedMessage(ctx context.Context, replyToken string, us
 		if s.searchSvc != nil {
 			s.searchSvc.IndexTransactionAsync(saved)
 		}
+		warning := s.expenseBudgetWarning(ctx, user, saved, langCode)
 		return s.reply(
 			replyToken,
 			&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
-			buildReceiptFlex(langCode, saved, user.CurrencySymbol(), user.CurrencyDecimals(), s.cfg.LineLiffURL),
+			buildReceiptFlex(langCode, saved, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL(), warning),
 		)
 	}
 	return nil
@@ -1152,33 +1299,38 @@ func (s *Service) sendMonthlyReport(ctx context.Context, replyToken string, user
 	}
 
 	langCode := user.LanguageCode()
-	var income, expense float64
-	catTotals := make(map[string]float64)
+	var incomeCents, expenseCents money.Cents
+	catTotals := make(map[string]money.Cents)
 
 	for _, tx := range txs {
+		amtCents := money.FromFloat(tx.Amount)
 		switch tx.Type {
 		case model.TypeIncome:
-			income += tx.Amount
+			incomeCents += amtCents
 		case model.TypeExpense:
-			expense += tx.Amount
+			expenseCents += amtCents
 			catName := i18n.CategoryLabel(langCode, "other expense")
 			if tx.Category != nil && tx.Category.Name != "" {
 				catName = i18n.CategoryLabel(langCode, tx.Category.Name)
 			}
-			catTotals[catName] += tx.Amount
+			catTotals[catName] += amtCents
 		}
 	}
 
-	balance := income - expense
+	balanceCents := incomeCents - expenseCents
+	income := incomeCents.Float64()
+	expense := expenseCents.Float64()
+	balance := balanceCents.Float64()
+
 	breakdown := make([]CategoryBreakdown, 0, len(catTotals))
-	for name, amt := range catTotals {
+	for name, amtCents := range catTotals {
 		pct := 0.0
-		if expense > 0 {
-			pct = (amt / expense) * 100
+		if expenseCents > 0 {
+			pct = (float64(amtCents) / float64(expenseCents)) * 100
 		}
 		breakdown = append(breakdown, CategoryBreakdown{
 			Name:    name,
-			Amount:  amt,
+			Amount:  amtCents.Float64(),
 			Percent: pct,
 		})
 	}

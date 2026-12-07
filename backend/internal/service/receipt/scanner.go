@@ -77,6 +77,12 @@ func (s *Scanner) Available() bool {
 
 // Scan validates the image and runs Tier 1 (Taiwan e-Invoice QR) then Tier 2 (Gemini OCR).
 func (s *Scanner) Scan(ctx context.Context, imageBytes []byte, categories []string, now time.Time) (*ScanResult, error) {
+	return s.ScanWithOptions(ctx, imageBytes, categories, now, true)
+}
+
+// ScanWithOptions validates the image and optionally runs Tier 1 (Taiwan e-Invoice QR)
+// before falling back to Tier 2 (Gemini OCR).
+func (s *Scanner) ScanWithOptions(ctx context.Context, imageBytes []byte, categories []string, now time.Time, allowTaiwanQR bool) (*ScanResult, error) {
 	mimeType, err := validateReceiptImage(imageBytes)
 	if err != nil {
 		return nil, err
@@ -86,7 +92,7 @@ func (s *Scanner) Scan(ctx context.Context, imageBytes []byte, categories []stri
 		return nil, ErrScannerUnavailable
 	}
 
-	if s.qr != nil {
+	if allowTaiwanQR && s.qr != nil {
 		payloads, qrErr := s.qr.Decode(ctx, imageBytes)
 		if qrErr == nil && len(payloads) > 0 {
 			if inv, ok := ParseTaiwanEInvoiceQRs(payloads); ok {

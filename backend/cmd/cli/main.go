@@ -12,6 +12,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
 	"github.com/atRestaurant/line-money-manager/backend/internal/logger"
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
@@ -39,6 +40,8 @@ func main() {
 		runRichMenuSync(cfg)
 	case "search:reindex":
 		runSearchReindex(cfg)
+	case "invoices:sync":
+		runInvoicesSync(cfg)
 	default:
 		printUsage()
 		os.Exit(1)
@@ -52,6 +55,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "  seed                 Seed reference data (languages, currencies, categories)")
 	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create LINE Rich Menu and upload assets/richmenu/Menu V2.png")
 	fmt.Fprintln(os.Stderr, "  search:reindex       Backfill all completed transactions into Meilisearch")
+	fmt.Fprintln(os.Stderr, "  invoices:sync        Fetch and upsert Taiwan e-invoice winning numbers from MOF RSS")
 }
 
 func runMigrate(cfg *config.Config, sub string) {
@@ -185,18 +189,40 @@ func runSearchReindex(cfg *config.Config) {
 		os.Exit(1)
 	}
 
-	txs, err := txRepo.ListAllCompleted(ctx)
+	total := 0
+	if err := txRepo.FindInBatchesCompleted(ctx, 500, func(batch []model.Transaction) error {
+		total += len(batch)
+		return searchSvc.IndexBatch(ctx, batch)
+	}); err != nil {
+		slog.Error("meilisearch reindex failed", "error", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Indexed %d transactions into Meilisearch.\n", total)
+}
+
+func runInvoicesSync(cfg *config.Config) {
+	db, err := database.NewPostgres(cfg)
 	if err != nil {
-		slog.Error("list completed transactions failed", "error", err)
+		slog.Error("postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		defer sqlDB.Close()
+	}
+
+	repo := repository.NewInvoiceDrawRepository(db)
+	syncer := service.NewInvoiceDrawSyncer(repo, "")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	count, err := syncer.Sync(ctx)
+	if err != nil {
+		slog.Error("invoice draw sync failed", "error", err)
 		os.Exit(1)
 	}
 
-	if err := searchSvc.IndexBatch(ctx, txs); err != nil {
-		slog.Error("meilisearch index batch failed", "error", err)
-		os.Exit(1)
-	}
-
-	fmt.Printf("Indexed %d transactions into Meilisearch.\n", len(txs))
+	fmt.Printf("Synced %d Taiwan e-invoice draw(s)\n", count)
 }
 
 

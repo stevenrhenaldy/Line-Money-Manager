@@ -1,0 +1,156 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import {
+  ApiError,
+  clearAuthToken,
+  exportTransactions,
+  getAuthToken,
+  getMe,
+  setAuthToken,
+} from '../api';
+
+class MemoryStorage implements Storage {
+  private store = new Map<string, string>();
+
+  get length(): number {
+    return this.store.size;
+  }
+
+  clear(): void {
+    this.store.clear();
+  }
+
+  getItem(key: string): string | null {
+    return this.store.get(key) ?? null;
+  }
+
+  key(index: number): string | null {
+    return Array.from(this.store.keys())[index] ?? null;
+  }
+
+  removeItem(key: string): void {
+    this.store.delete(key);
+  }
+
+  setItem(key: string, value: string): void {
+    this.store.set(key, value);
+  }
+}
+
+const originalFetch = globalThis.fetch;
+const originalSessionStorage = globalThis.sessionStorage;
+
+beforeEach(() => {
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    value: new MemoryStorage(),
+    configurable: true,
+    writable: true,
+  });
+  clearAuthToken();
+});
+
+afterEach(() => {
+  clearAuthToken();
+  globalThis.fetch = originalFetch;
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    value: originalSessionStorage,
+    configurable: true,
+    writable: true,
+  });
+});
+
+describe('ApiError', () => {
+  it('stores status and message', () => {
+    const err = new ApiError(404, 'Not found');
+    assert.ok(err instanceof Error);
+    assert.equal(err.name, 'ApiError');
+    assert.equal(err.status, 404);
+    assert.equal(err.message, 'Not found');
+  });
+});
+
+describe('auth token lifecycle', () => {
+  it('stores, reads, and clears token in sessionStorage', () => {
+    assert.equal(getAuthToken(), null);
+    setAuthToken('tok-123');
+    assert.equal(getAuthToken(), 'tok-123');
+    assert.equal(globalThis.sessionStorage.getItem('lmm_access_token'), 'tok-123');
+    clearAuthToken();
+    assert.equal(getAuthToken(), null);
+    assert.equal(globalThis.sessionStorage.getItem('lmm_access_token'), null);
+  });
+
+  it('clears token on 401 response', async () => {
+    setAuthToken('expired-token');
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        statusText: 'Unauthorized',
+      });
+
+    await assert.rejects(
+      () => getMe(),
+      (err: unknown) => err instanceof ApiError && err.status === 401 && err.message === 'Unauthorized',
+    );
+    assert.equal(getAuthToken(), null);
+  });
+});
+
+describe('exportTransactions', () => {
+  it('forwards format and email in POST body with auth header', async () => {
+    setAuthToken('valid-token');
+    let capturedUrl = '';
+    let capturedInit: RequestInit | undefined;
+
+    globalThis.fetch = async (input, init) => {
+      capturedUrl = String(input);
+      capturedInit = init;
+      return new Response(JSON.stringify({ message: 'Sent' }), { status: 200 });
+    };
+
+    const res = await exportTransactions({
+      email: 'test@example.com',
+      start_date: '2026-01-01',
+      end_date: '2026-01-31',
+      format: 'csv',
+    });
+
+    assert.equal(res.message, 'Sent');
+    assert.equal(capturedUrl, '/api/v1/export');
+    assert.equal(capturedInit?.method, 'POST');
+    const headers = new Headers(capturedInit?.headers);
+    assert.equal(headers.get('Authorization'), 'Bearer valid-token');
+    assert.equal(headers.get('Content-Type'), 'application/json');
+    assert.deepEqual(JSON.parse(String(capturedInit?.body)), {
+      email: 'test@example.com',
+      start_date: '2026-01-01',
+      end_date: '2026-01-31',
+      format: 'csv',
+    });
+  });
+
+  it('parses error from detail/message or falls back to statusText', async () => {
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ detail: 'Invalid email' }), {
+        status: 400,
+        statusText: 'Bad Request',
+      });
+
+    await assert.rejects(
+      () => exportTransactions({ email: 'bad', format: 'pdf' }),
+      (err: unknown) => err instanceof ApiError && err.status === 400 && err.message === 'Invalid email',
+    );
+
+    globalThis.fetch = async () =>
+      new Response('not-json', {
+        status: 502,
+        statusText: 'Bad Gateway',
+      });
+
+    await assert.rejects(
+      () => exportTransactions({ email: 'a@b.com', format: 'xlsx' }),
+      (err: unknown) => err instanceof ApiError && err.status === 502 && err.message === 'Bad Gateway',
+    );
+  });
+});

@@ -2,7 +2,6 @@ package controller
 
 import (
 	"errors"
-	"log"
 	"net/http"
 	"time"
 
@@ -61,8 +60,7 @@ func (ctrl *AuthController) GetConfig(c *gin.Context) {
 
 func (ctrl *AuthController) LiffLogin(c *gin.Context) {
 	var req dto.LiffAuthRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -74,7 +72,7 @@ func (ctrl *AuthController) LiffLogin(c *gin.Context) {
 		case errors.Is(err, service.ErrUserNotEnrolled):
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		default:
-			log.Printf("[auth] liff login error: %v", err)
+			logError(c, "auth", "liff login", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "authentication failed"})
 		}
 		return
@@ -96,7 +94,7 @@ func (ctrl *AuthController) Me(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 			return
 		}
-		log.Printf("[auth] load user error: %v", err)
+		logError(c, "auth", "load user", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load user profile"})
 		return
 	}
@@ -108,14 +106,14 @@ func (ctrl *AuthController) SettingsOptions(c *gin.Context) {
 	ctx := c.Request.Context()
 	languages, err := ctrl.refRepo.ListLanguages(ctx)
 	if err != nil {
-		log.Printf("[auth] list languages error: %v", err)
+		logError(c, "auth", "list languages", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load languages"})
 		return
 	}
 
 	currencies, err := ctrl.refRepo.ListCurrencies(ctx)
 	if err != nil {
-		log.Printf("[auth] list currencies error: %v", err)
+		logError(c, "auth", "list currencies", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load currencies"})
 		return
 	}
@@ -138,8 +136,7 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 	}
 
 	var req dto.UpdatePreferencesRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -154,7 +151,7 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid language_id"})
 			return
 		}
-		log.Printf("[auth] find language error: %v", err)
+		logError(c, "auth", "find language", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate language"})
 		return
 	}
@@ -164,7 +161,7 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid currency_id"})
 			return
 		}
-		log.Printf("[auth] find currency error: %v", err)
+		logError(c, "auth", "find currency", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate currency"})
 		return
 	}
@@ -175,7 +172,7 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 			return
 		}
-		log.Printf("[auth] load user error: %v", err)
+		logError(c, "auth", "load user", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load user profile"})
 		return
 	}
@@ -185,14 +182,14 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 		"currency_id": req.CurrencyID,
 		"timezone":    req.Timezone,
 	}); err != nil {
-		log.Printf("[auth] update preferences error: %v", err)
+		logError(c, "auth", "update preferences", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update preferences"})
 		return
 	}
 
 	updated, err := ctrl.userRepo.FindByID(ctx, userID)
 	if err != nil {
-		log.Printf("[auth] reload user error: %v", err)
+		logError(c, "auth", "reload user", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load updated user profile"})
 		return
 	}

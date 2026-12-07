@@ -2,9 +2,29 @@ package config
 
 import "testing"
 
+func validProductionConfig() Config {
+	return Config{
+		AppEnv:                 "production",
+		JWTSecret:              "0123456789abcdef0123456789abcdef",
+		LineChannelSecret:      "line-channel-secret-prod-value",
+		LineChannelAccessToken: "line-channel-access-token-prod",
+		LineChannelID:          "1234567890",
+		MetricsToken:           "metrics-token-16-chars",
+		RedisAddr:              "redis:6379",
+		RedisPassword:          "redis-prod-password",
+		MeiliHost:              "http://meili:7700",
+		MeiliMasterKey:         "meili-master-key-16",
+		CORSAllowedOrigins:     []string{"https://app.example.com"},
+		TrustedProxies:         []string{"10.0.0.1", "192.168.1.0/24"},
+	}
+}
+
 func TestConfigValidate(t *testing.T) {
-	validJWTSecret := "0123456789abcdef0123456789abcdef" // 32 chars
-	validLineSecret := "line-channel-secret-prod-value"
+	mutate := func(fn func(*Config)) Config {
+		c := validProductionConfig()
+		fn(&c)
+		return c
+	}
 
 	tests := []struct {
 		name    string
@@ -21,66 +41,96 @@ func TestConfigValidate(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "production rejects empty JWT secret",
+			name: "invalid TrustedProxies rejected in development",
 			cfg: Config{
-				AppEnv:            "production",
-				JWTSecret:         "",
-				LineChannelSecret: validLineSecret,
+				AppEnv:         "development",
+				TrustedProxies: []string{"not-an-ip"},
 			},
 			wantErr: true,
 		},
 		{
-			name: "production rejects dev default JWT secret",
-			cfg: Config{
-				AppEnv:            "production",
-				JWTSecret:         "dev-secret-change-me",
-				LineChannelSecret: validLineSecret,
-			},
+			name:    "production rejects empty JWT secret",
+			cfg:     mutate(func(c *Config) { c.JWTSecret = "" }),
 			wantErr: true,
 		},
 		{
-			name: "production rejects placeholder JWT secret",
-			cfg: Config{
-				AppEnv:            "production",
-				JWTSecret:         "change-me-to-a-long-random-secret",
-				LineChannelSecret: validLineSecret,
-			},
+			name:    "production rejects dev default JWT secret",
+			cfg:     mutate(func(c *Config) { c.JWTSecret = "dev-secret-change-me" }),
 			wantErr: true,
 		},
 		{
-			name: "production rejects short JWT secret",
-			cfg: Config{
-				AppEnv:            "production",
-				JWTSecret:         "too-short-secret",
-				LineChannelSecret: validLineSecret,
-			},
+			name:    "production rejects placeholder JWT secret",
+			cfg:     mutate(func(c *Config) { c.JWTSecret = "change-me-to-a-long-random-secret" }),
 			wantErr: true,
 		},
 		{
-			name: "production rejects empty LineChannelSecret",
-			cfg: Config{
-				AppEnv:            "production",
-				JWTSecret:         validJWTSecret,
-				LineChannelSecret: "",
-			},
+			name:    "production rejects short JWT secret",
+			cfg:     mutate(func(c *Config) { c.JWTSecret = "too-short-secret" }),
 			wantErr: true,
 		},
 		{
-			name: "production rejects placeholder LineChannelSecret",
-			cfg: Config{
-				AppEnv:            "production",
-				JWTSecret:         validJWTSecret,
-				LineChannelSecret: "your-channel-secret",
-			},
+			name:    "production rejects empty LineChannelSecret",
+			cfg:     mutate(func(c *Config) { c.LineChannelSecret = "" }),
 			wantErr: true,
 		},
 		{
-			name: "production accepts valid 32+ char JWT secret and non-default LineChannelSecret",
-			cfg: Config{
-				AppEnv:            "production",
-				JWTSecret:         validJWTSecret,
-				LineChannelSecret: validLineSecret,
-			},
+			name:    "production rejects placeholder LineChannelSecret",
+			cfg:     mutate(func(c *Config) { c.LineChannelSecret = "your-channel-secret" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects empty LineChannelAccessToken",
+			cfg:     mutate(func(c *Config) { c.LineChannelAccessToken = "" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects placeholder LineChannelAccessToken",
+			cfg:     mutate(func(c *Config) { c.LineChannelAccessToken = "your-channel-access-token" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects empty LineChannelID",
+			cfg:     mutate(func(c *Config) { c.LineChannelID = "" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects placeholder LineChannelID",
+			cfg:     mutate(func(c *Config) { c.LineChannelID = "your-login-or-liff-channel-id" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects short MetricsToken",
+			cfg:     mutate(func(c *Config) { c.MetricsToken = "short" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects empty RedisPassword when RedisAddr set",
+			cfg:     mutate(func(c *Config) { c.RedisPassword = "" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects short MeiliMasterKey when MeiliHost set",
+			cfg:     mutate(func(c *Config) { c.MeiliMasterKey = "short" }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects empty CORSAllowedOrigins",
+			cfg:     mutate(func(c *Config) { c.CORSAllowedOrigins = nil }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects wildcard CORSAllowedOrigins",
+			cfg:     mutate(func(c *Config) { c.CORSAllowedOrigins = []string{"*"} }),
+			wantErr: true,
+		},
+		{
+			name:    "production rejects localhost CORSAllowedOrigins",
+			cfg:     mutate(func(c *Config) { c.CORSAllowedOrigins = []string{"http://localhost:5173"} }),
+			wantErr: true,
+		},
+		{
+			name:    "production accepts valid config",
+			cfg:     validProductionConfig(),
 			wantErr: false,
 		},
 	}
@@ -98,16 +148,24 @@ func TestConfigValidate(t *testing.T) {
 	}
 }
 
-func TestLoadTrustedProxies(t *testing.T) {
+func TestLoadTrustedProxiesAndAutoMigrate(t *testing.T) {
 	t.Setenv("TRUSTED_PROXIES", "")
+	t.Setenv("AUTO_MIGRATE", "")
 	cfg := Load()
 	if len(cfg.TrustedProxies) != 0 {
 		t.Fatalf("expected empty TrustedProxies when unset, got %v", cfg.TrustedProxies)
 	}
+	if cfg.AutoMigrate {
+		t.Fatalf("expected AutoMigrate false by default")
+	}
 
 	t.Setenv("TRUSTED_PROXIES", " 10.0.0.1 , 192.168.1.0/24 , ")
+	t.Setenv("AUTO_MIGRATE", "true")
 	cfg = Load()
 	if len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0] != "10.0.0.1" || cfg.TrustedProxies[1] != "192.168.1.0/24" {
 		t.Fatalf("unexpected TrustedProxies: %v", cfg.TrustedProxies)
+	}
+	if !cfg.AutoMigrate {
+		t.Fatalf("expected AutoMigrate true when AUTO_MIGRATE=true")
 	}
 }

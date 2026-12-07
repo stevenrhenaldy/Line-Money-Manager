@@ -1,11 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import AnalyticsView from './components/AnalyticsView.svelte';
   import Dashboard from './components/Dashboard.svelte';
-  import ExportView from './components/ExportView.svelte';
-  import HelpView from './components/HelpView.svelte';
   import Navbar from './components/Navbar.svelte';
-  import SettingsView from './components/SettingsView.svelte';
   import TransactionForm from './components/TransactionForm.svelte';
   import {
     clearAuthToken,
@@ -23,6 +19,7 @@
     | { name: 'new' }
     | { name: 'edit'; id: number }
     | { name: 'export' }
+    | { name: 'invoices' }
     | { name: 'settings' }
     | { name: 'help' };
 
@@ -39,6 +36,9 @@
     }
     if (clean === '/export') {
       return { name: 'export' };
+    }
+    if (clean === '/invoices') {
+      return { name: 'invoices' };
     }
     if (clean === '/settings') {
       return { name: 'settings' };
@@ -146,7 +146,15 @@
     {#if route.name === 'dashboard'}
       <Dashboard {user} onUnauthorized={handleUnauthorized} />
     {:else if route.name === 'analytics'}
-      <AnalyticsView {user} onUnauthorized={handleUnauthorized} />
+      {#await import('./components/AnalyticsView.svelte')}
+        <div class="py-5 text-center text-muted">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+          </div>
+        </div>
+      {:then { default: AnalyticsView }}
+        <AnalyticsView {user} onUnauthorized={handleUnauthorized} />
+      {/await}
     {:else if route.name === 'new'}
       <TransactionForm {user} onUnauthorized={handleUnauthorized} />
     {:else if route.name === 'edit'}
@@ -156,15 +164,49 @@
         onUnauthorized={handleUnauthorized}
       />
     {:else if route.name === 'export'}
-      <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
+      {#await import('./components/ExportView.svelte')}
+        <div class="py-5 text-center text-muted">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+          </div>
+        </div>
+      {:then { default: ExportView }}
+        <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
+      {/await}
+    {:else if route.name === 'invoices'}
+      {#await import('./components/InvoicesView.svelte')}
+        <div class="py-5 text-center text-muted">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+          </div>
+        </div>
+      {:then { default: InvoicesView }}
+        <InvoicesView {user} onUnauthorized={handleUnauthorized} />
+      {/await}
     {:else if route.name === 'settings'}
-      <SettingsView
-        {user}
-        onUserUpdated={(u) => (user = u)}
-        onUnauthorized={handleUnauthorized}
-      />
+      {#await import('./components/SettingsView.svelte')}
+        <div class="py-5 text-center text-muted">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+          </div>
+        </div>
+      {:then { default: SettingsView }}
+        <SettingsView
+          {user}
+          onUserUpdated={(u) => (user = u)}
+          onUnauthorized={handleUnauthorized}
+        />
+      {/await}
     {:else if route.name === 'help'}
-      <HelpView {user} onUnauthorized={handleUnauthorized} />
+      {#await import('./components/HelpView.svelte')}
+        <div class="py-5 text-center text-muted">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+          </div>
+        </div>
+      {:then { default: HelpView }}
+        <HelpView {user} onUnauthorized={handleUnauthorized} />
+      {/await}
     {/if}
   </main>
 {:else}

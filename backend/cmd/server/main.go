@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/database"
+	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
 	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
 	"github.com/atRestaurant/line-money-manager/backend/internal/logger"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
@@ -42,6 +44,23 @@ func main() {
 		os.Exit(1)
 	}
 
+	if cfg.AutoMigrate {
+		migCtx, migCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		applied, err := database.MigrateUp(migCtx, db)
+		migCancel()
+		if err != nil {
+			slog.Error("auto-migration failed", "error", err)
+			os.Exit(1)
+		}
+		if len(applied) > 0 {
+			slog.Info("auto-migrations applied", "versions", applied)
+		}
+		if err := seeders.SeedAll(db); err != nil {
+			slog.Error("auto-seed failed", "error", err)
+			os.Exit(1)
+		}
+	}
+
 	cache, err := database.NewRedis(cfg)
 	if err != nil {
 		slog.Warn("redis unavailable; continuing without cache", "error", err)
@@ -70,9 +89,14 @@ func main() {
 	userRepo := repository.NewUserRepository(db, cache)
 	txRepo := repository.NewTransactionRepository(db)
 	refRepo := repository.NewReferenceRepository(db, cache)
+	budgetRepo := repository.NewBudgetRepository(db)
+	recurringRepo := repository.NewRecurringRepository(db)
+	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
 
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
+	txSvc.SetCategoryFinder(refRepo)
+	catSvc := service.NewCategoryService(refRepo)
 	searchSvc := service.NewSearchService(cfg, txRepo)
 	if searchSvc.Enabled() {
 		indexCtx, indexCancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -83,20 +107,47 @@ func main() {
 	}
 	txSvc.SetSearchService(searchSvc)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
+	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
+	recurringSvc.SetSearchService(searchSvc)
+	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
+	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
+	invoiceSvc.SetCategoryLister(refRepo)
+	invoiceSvc.SetSearchService(searchSvc)
+	invoiceSyncer := service.NewInvoiceDrawSyncer(invoiceDrawRepo, service.DefaultMOFFeedURL)
+
 	receiptScanner := receipt.NewScanner(cfg.GeminiAPIKey, cfg.GeminiModel)
 	botSvc := bot.NewService(cfg, lineAPI, userRepo, txRepo, refRepo)
 	botSvc.SetSearchService(searchSvc)
 	botSvc.SetBlobAPI(blobAPI)
 	botSvc.SetCache(cache)
 	botSvc.SetReceiptScanner(receiptScanner)
+	botSvc.SetBudgetChecker(budgetSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
-	catCtrl := controller.NewCategoryController(refRepo)
+	catCtrl := controller.NewCategoryController(catSvc)
 	exportCtrl := controller.NewExportController(exportSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
+	budgetCtrl := controller.NewBudgetController(budgetSvc)
+	recurringCtrl := controller.NewRecurringController(recurringSvc)
+	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
 
-	router := routes.NewRouter(cfg, db, cache, authCtrl, txCtrl, catCtrl, exportCtrl, webhookCtrl, searchSvc)
+	router := routes.NewRouter(routes.Dependencies{
+		Config:        cfg,
+		DB:            db,
+		Cache:         cache,
+		UserChecker:   userRepo,
+		SearchService: searchSvc,
+		AuthCtrl:      authCtrl,
+		TxCtrl:        txCtrl,
+		CatCtrl:       catCtrl,
+		ExportCtrl:    exportCtrl,
+		WebhookCtrl:   webhookCtrl,
+		BudgetCtrl:    budgetCtrl,
+		RecurringCtrl: recurringCtrl,
+		InvoiceCtrl:   invoiceCtrl,
+	})
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.AppPort,
@@ -109,6 +160,39 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		runDue := func() {
+			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			if n, err := recurringSvc.ProcessDue(runCtx, time.Now()); err != nil {
+				slog.Warn("recurring transactions process failed", "error", err)
+			} else if n > 0 {
+				slog.Info("processed due recurring transactions", "count", n)
+			}
+		}
+
+		runDue()
+		ticker := time.NewTicker(15 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				runDue()
+			}
+		}
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		invoiceSyncer.RunScheduledSync(ctx)
+	}()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -123,18 +207,29 @@ func main() {
 	case err := <-errCh:
 		if err != nil {
 			slog.Error("server error", "error", err)
+			stop()
+			wg.Wait()
 			os.Exit(1)
 		}
 	case <-ctx.Done():
 		slog.Info("shutting down server")
 	}
 
+	stop()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("server forced to shutdown", "error", err)
 	}
+
+	wg.Wait()
+
+	if err := botSvc.Shutdown(shutdownCtx); err != nil {
+		slog.Warn("bot service shutdown error", "error", err)
+	}
+	exportSvc.Wait()
+	searchSvc.Wait()
 
 	if cache != nil && cache.Client != nil {
 		if err := cache.Client.Close(); err != nil {

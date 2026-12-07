@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 )
 
 const (
@@ -24,7 +25,7 @@ func GenerateStatementPDF(title, subtitle string, headers []string, rows [][]str
 
 	pageStreamIDs := make([]int, totalPages)
 	pageObjIDs := make([]int, totalPages)
-	nextObjID := 5
+	nextObjID := 7
 	for i := 0; i < totalPages; i++ {
 		pageStreamIDs[i] = nextObjID
 		pageObjIDs[i] = nextObjID + 1
@@ -44,6 +45,8 @@ func GenerateStatementPDF(title, subtitle string, headers []string, rows [][]str
 	objects[2] = fmt.Sprintf("<< /Type /Pages /Kids [ %s ] /Count %d >>", kidsBuilder.String(), totalPages)
 	objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
 	objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+	objects[5] = "<< /Type /Font /Subtype /Type0 /BaseFont /MHei-Medium /Encoding /UniCNS-UTF16-H /DescendantFonts [ 6 0 R ] >>"
+	objects[6] = "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MHei-Medium /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 0 >> /DW 1000 >>"
 
 	for i, pageRows := range pages {
 		streamContent := renderPDFPageContent(
@@ -59,7 +62,7 @@ func GenerateStatementPDF(title, subtitle string, headers []string, rows [][]str
 		)
 		objects[pageStreamIDs[i]] = fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(streamContent), streamContent)
 		objects[pageObjIDs[i]] = fmt.Sprintf(
-			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.0f %.0f] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.0f %.0f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R >>",
 			pdfPageWidth,
 			pdfPageHeight,
 			pageStreamIDs[i],
@@ -110,10 +113,10 @@ func computePDFColumnWidths(headers []string, rows [][]string, totalWidth float6
 	weights := make([]float64, n)
 	var sum float64
 	for col := 0; col < n; col++ {
-		maxLen := len(sanitizePDFText(headers[col]))
+		maxLen := displayWidth(cleanPDFText(headers[col]))
 		for _, row := range rows {
 			if col < len(row) {
-				if l := len(sanitizePDFText(row[col])); l > maxLen {
+				if l := displayWidth(cleanPDFText(row[col])); l > maxLen {
 					maxLen = l
 				}
 			}
@@ -184,7 +187,7 @@ func renderPDFPageContent(
 		x := pdfMarginX
 		for col, h := range headers {
 			w := colWidths[col]
-			cellText := truncateForColumn(sanitizePDFText(h), w)
+			cellText := truncateForColumn(cleanPDFText(h), w)
 			writePDFText(&b, "F2", 8, x+3, y, cellText)
 			x += w
 		}
@@ -203,7 +206,7 @@ func renderPDFPageContent(
 				if col < len(row) {
 					val = row[col]
 				}
-				cellText := truncateForColumn(sanitizePDFText(val), w)
+				cellText := truncateForColumn(cleanPDFText(val), w)
 				writePDFText(&b, "F1", 8, x+3, y, cellText)
 				x += w
 			}
@@ -220,50 +223,89 @@ func renderPDFPageContent(
 }
 
 func writePDFText(b *strings.Builder, font string, size, x, y float64, text string) {
-	escaped := escapePDFString(sanitizePDFText(text))
-	fmt.Fprintf(b, "BT /%s %.1f Tf %.2f %.2f Td (%s) Tj ET\n", font, size, x, y, escaped)
+	cleaned := cleanPDFText(text)
+	if isPrintableASCII(cleaned) {
+		escaped := escapePDFString(cleaned)
+		fmt.Fprintf(b, "BT /%s %.1f Tf %.2f %.2f Td (%s) Tj ET\n", font, size, x, y, escaped)
+		return
+	}
+
+	units := utf16.Encode([]rune(cleaned))
+	var hexBuf strings.Builder
+	hexBuf.Grow(len(units) * 4)
+	for _, u := range units {
+		fmt.Fprintf(&hexBuf, "%04X", u)
+	}
+	fmt.Fprintf(b, "BT /F3 %.1f Tf %.2f %.2f Td <%s> Tj ET\n", size, x, y, hexBuf.String())
 }
 
-func truncateForColumn(asciiText string, colWidth float64) string {
-	maxChars := int((colWidth - 6) / 4.6)
-	if maxChars < 3 {
-		maxChars = 3
+func displayWidth(s string) int {
+	w := 0
+	for _, r := range s {
+		if r >= 0x1100 {
+			w += 2
+		} else {
+			w++
+		}
 	}
-	if len(asciiText) <= maxChars {
-		return asciiText
-	}
-	if maxChars <= 3 {
-		return asciiText[:maxChars]
-	}
-	return asciiText[:maxChars-3] + "..."
+	return w
 }
 
-func sanitizePDFText(s string) string {
+func truncateForColumn(s string, colWidth float64) string {
+	maxCols := int((colWidth - 6) / 4.6)
+	if maxCols < 3 {
+		maxCols = 3
+	}
+	if displayWidth(s) <= maxCols {
+		return s
+	}
+	limit := maxCols
+	withEllipsis := maxCols > 3
+	if withEllipsis {
+		limit = maxCols - 3
+	}
+	var out strings.Builder
+	w := 0
+	for _, r := range s {
+		rw := 1
+		if r >= 0x1100 {
+			rw = 2
+		}
+		if w+rw > limit {
+			break
+		}
+		out.WriteRune(r)
+		w += rw
+	}
+	if withEllipsis {
+		out.WriteString("...")
+	}
+	return out.String()
+}
+
+func cleanPDFText(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
-		switch r {
-		case '\n', '\r', '\t':
+		switch {
+		case r == '\n', r == '\r', r == '\t':
 			b.WriteByte(' ')
-		case '—', '–':
-			b.WriteByte('-')
-		case '’', '‘':
-			b.WriteByte('\'')
-		case '“', '”':
-			b.WriteByte('"')
-		case '•':
-			b.WriteByte('*')
+		case unicode.IsControl(r):
+			b.WriteByte(' ')
 		default:
-			if r >= 0x20 && r <= 0x7e {
-				b.WriteRune(r)
-			} else if !unicode.IsControl(r) {
-				b.WriteByte('?')
-			} else {
-				b.WriteByte(' ')
-			}
+			b.WriteRune(r)
 		}
 	}
 	return b.String()
+}
+
+func isPrintableASCII(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r > 0x7e {
+			return false
+		}
+	}
+	return true
 }
 
 func escapePDFString(s string) string {

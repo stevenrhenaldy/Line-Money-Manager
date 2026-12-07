@@ -3,26 +3,35 @@ package bot
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
 
 func buildLanguagePrompt(langCode string, languages []model.Language) messaging_api.MessageInterface {
-	actions := make([]messaging_api.ActionInterface, 0, len(languages))
-	for _, lang := range languages {
+	text := i18n.T(langCode, "prompt_language_text")
+	if len(languages) == 0 {
+		return &messaging_api.TextMessage{Text: text}
+	}
+	limit := len(languages)
+	if limit > 4 {
+		limit = 4
+	}
+	actions := make([]messaging_api.ActionInterface, 0, limit)
+	for i := 0; i < limit; i++ {
+		lang := languages[i]
 		data, _ := json.Marshal(map[string]any{"language": lang.ID})
 		actions = append(actions, &messaging_api.PostbackAction{
 			Label: lang.Name,
 			Data:  string(data),
 		})
 	}
-	text := i18n.T(langCode, "prompt_language_text")
 	return &messaging_api.TemplateMessage{
 		AltText: text,
 		Template: &messaging_api.ButtonsTemplate{
@@ -34,6 +43,10 @@ func buildLanguagePrompt(langCode string, languages []model.Language) messaging_
 }
 
 func buildCurrencyPrompt(langCode string, currencies []model.Currency) messaging_api.MessageInterface {
+	text := i18n.T(langCode, "prompt_currency_text")
+	if len(currencies) == 0 {
+		return &messaging_api.TextMessage{Text: text}
+	}
 	limit := len(currencies)
 	if limit > 13 {
 		limit = 13
@@ -51,7 +64,7 @@ func buildCurrencyPrompt(langCode string, currencies []model.Currency) messaging
 		})
 	}
 	return &messaging_api.TextMessage{
-		Text: i18n.T(langCode, "prompt_currency_text"),
+		Text: text,
 		QuickReply: &messaging_api.QuickReply{
 			Items: items,
 		},
@@ -85,8 +98,17 @@ func buildDatePrompt(langCode string, now time.Time) messaging_api.MessageInterf
 }
 
 func buildCategoryQuickReply(langCode string, categories []model.Category) messaging_api.MessageInterface {
-	items := make([]messaging_api.QuickReplyItem, 0, len(categories))
-	for _, cat := range categories {
+	text := i18n.T(langCode, "prompt_category")
+	if len(categories) == 0 {
+		return &messaging_api.TextMessage{Text: text}
+	}
+	limit := len(categories)
+	if limit > 13 {
+		limit = 13
+	}
+	items := make([]messaging_api.QuickReplyItem, 0, limit)
+	for i := 0; i < limit; i++ {
+		cat := categories[i]
 		data, _ := json.Marshal(map[string]any{"action": "category-select", "category": cat.ID})
 		items = append(items, messaging_api.QuickReplyItem{
 			Type: "action",
@@ -98,14 +120,14 @@ func buildCategoryQuickReply(langCode string, categories []model.Category) messa
 		})
 	}
 	return &messaging_api.TextMessage{
-		Text: i18n.T(langCode, "prompt_category"),
+		Text: text,
 		QuickReply: &messaging_api.QuickReply{
 			Items: items,
 		},
 	}
 }
 
-func buildReceiptFlex(langCode string, tx *model.Transaction, currencySymbol string, decimals int, liffURL string) messaging_api.MessageInterface {
+func buildReceiptFlex(langCode string, tx *model.Transaction, currencySymbol string, decimals int, liffURL string, budgetWarning ...string) messaging_api.MessageInterface {
 	dateStr := ""
 	if tx.Date != nil {
 		dateStr = tx.Date.Format("2006/01/02")
@@ -142,11 +164,40 @@ func buildReceiptFlex(langCode string, tx *model.Transaction, currencySymbol str
 				Contents: []messaging_api.FlexComponentInterface{
 					row(i18n.T(langCode, "label_date"), dateStr),
 					row(i18n.T(langCode, "label_category"), catName),
-					row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, formatAmount(tx.Amount, decimals))),
+					row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, money.Format(tx.Amount, decimals))),
 					row(i18n.T(langCode, "label_note"), tx.Note),
 				},
 			},
 		},
+	}
+	if len(budgetWarning) > 0 && strings.TrimSpace(budgetWarning[0]) != "" {
+		warn := strings.TrimSpace(budgetWarning[0])
+		bgColor := "#fffbeb"
+		borderColor := "#f59e0b"
+		textColor := "#b45309"
+		if strings.HasPrefix(warn, "🚨") {
+			bgColor = "#fef2f2"
+			borderColor = "#ef4444"
+			textColor = "#b91c1c"
+		}
+		body.Contents = append(body.Contents, &messaging_api.FlexBox{
+			Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Margin:          "lg",
+			BackgroundColor: bgColor,
+			BorderColor:     borderColor,
+			BorderWidth:     "1px",
+			CornerRadius:    "md",
+			PaddingAll:      "md",
+			Contents: []messaging_api.FlexComponentInterface{
+				&messaging_api.FlexText{
+					Text:   warn,
+					Color:  textColor,
+					Size:   "xs",
+					Weight: messaging_api.FlexTextWEIGHT_BOLD,
+					Wrap:   true,
+				},
+			},
+		})
 	}
 	if liffURL != "" {
 		body.Action = &messaging_api.UriAction{Label: i18n.T(langCode, "open_dashboard"), Uri: liffURL}
@@ -232,9 +283,9 @@ func buildMonthlyReportFlex(
 			Margin:  "lg",
 			Spacing: "sm",
 			Contents: []messaging_api.FlexComponentInterface{
-				summaryRow(i18n.T(langCode, "report_income"), fmt.Sprintf("%s %s", currencySymbol, formatAmount(income, decimals)), "#16a34a"),
-				summaryRow(i18n.T(langCode, "report_expense"), fmt.Sprintf("%s %s", currencySymbol, formatAmount(expense, decimals)), "#dc2626"),
-				summaryRow(i18n.T(langCode, "report_balance"), fmt.Sprintf("%s %s", currencySymbol, formatAmount(balance, decimals)), "#111111"),
+				summaryRow(i18n.T(langCode, "report_income"), fmt.Sprintf("%s %s", currencySymbol, money.Format(income, decimals)), "#16a34a"),
+				summaryRow(i18n.T(langCode, "report_expense"), fmt.Sprintf("%s %s", currencySymbol, money.Format(expense, decimals)), "#dc2626"),
+				summaryRow(i18n.T(langCode, "report_balance"), fmt.Sprintf("%s %s", currencySymbol, money.Format(balance, decimals)), "#111111"),
 			},
 		},
 		&messaging_api.FlexSeparator{Margin: "lg"},
@@ -263,7 +314,7 @@ func buildMonthlyReportFlex(
 		catRows := make([]messaging_api.FlexComponentInterface, 0, limit)
 		for i := 0; i < limit; i++ {
 			cat := topCategories[i]
-			line := fmt.Sprintf("%s — %s %s (%.0f%%)", cat.Name, currencySymbol, formatAmount(cat.Amount, decimals), cat.Percent)
+			line := fmt.Sprintf("%s — %s %s (%.0f%%)", cat.Name, currencySymbol, money.Format(cat.Amount, decimals), cat.Percent)
 			catRows = append(catRows, &messaging_api.FlexText{
 				Text:  line,
 				Size:  "sm",
@@ -340,7 +391,7 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 	}
 
 	detailRows := []messaging_api.FlexComponentInterface{
-		row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, formatAmount(draft.Amount, decimals))),
+		row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, money.Format(draft.Amount, decimals))),
 		row(i18n.T(langCode, "label_date"), draft.Date),
 		row(i18n.T(langCode, "label_category"), catLabel),
 		row(i18n.T(langCode, "label_note"), draft.Note),
@@ -389,7 +440,7 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 	})
 
 	return &messaging_api.FlexMessage{
-		AltText: fmt.Sprintf("%s: %s %s", title, currencySymbol, formatAmount(draft.Amount, decimals)),
+		AltText: fmt.Sprintf("%s: %s %s", title, currencySymbol, money.Format(draft.Amount, decimals)),
 		Contents: &messaging_api.FlexBubble{
 			Header: &messaging_api.FlexBox{
 				Layout:        messaging_api.FlexBoxLAYOUT_VERTICAL,
@@ -434,7 +485,7 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 						Style:  messaging_api.FlexButtonSTYLE_PRIMARY,
 						Height: "sm",
 						Action: &messaging_api.PostbackAction{
-							Label: truncateRunes(i18n.T(langCode, "receipt_confirm_btn"), 20),
+							Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_confirm_btn"), 20, false),
 							Data:  string(confirmData),
 						},
 					},
@@ -442,7 +493,7 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 						Style:  messaging_api.FlexButtonSTYLE_SECONDARY,
 						Height: "sm",
 						Action: &messaging_api.PostbackAction{
-							Label: truncateRunes(i18n.T(langCode, "receipt_change_cat_btn"), 20),
+							Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_change_cat_btn"), 20, false),
 							Data:  string(changeCatData),
 						},
 					},
@@ -450,7 +501,7 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 						Style:  messaging_api.FlexButtonSTYLE_LINK,
 						Height: "sm",
 						Action: &messaging_api.PostbackAction{
-							Label: truncateRunes(i18n.T(langCode, "receipt_cancel_btn"), 20),
+							Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_cancel_btn"), 20, false),
 							Data:  string(cancelData),
 						},
 					},
@@ -476,7 +527,7 @@ func buildReceiptCategoryQuickReply(langCode string, draftID string, categories 
 		items = append(items, messaging_api.QuickReplyItem{
 			Type: "action",
 			Action: &messaging_api.PostbackAction{
-				Label: truncateRunes(i18n.CategoryLabel(langCode, cat.Name), 20),
+				Label: textutil.TruncateRunes(i18n.CategoryLabel(langCode, cat.Name), 20, false),
 				Data:  string(data),
 			},
 		})
@@ -498,47 +549,4 @@ func invoiceLabel(langCode string) string {
 	default:
 		return "Invoice"
 	}
-}
-
-func truncateRunes(s string, max int) string {
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max])
-}
-
-func formatAmount(amount float64, decimals int) string {
-	if decimals < 0 {
-		decimals = 0
-	}
-	neg := amount < 0
-	if neg {
-		amount = -amount
-	}
-	factor := math.Pow10(decimals)
-	rounded := math.Round(amount*factor) / factor
-	if rounded == 0 {
-		neg = false
-	}
-	formatted := fmt.Sprintf("%.*f", decimals, rounded)
-	parts := strings.SplitN(formatted, ".", 2)
-	intPart := parts[0]
-
-	var out []byte
-	for i, c := range intPart {
-		if i > 0 && (len(intPart)-i)%3 == 0 {
-			out = append(out, ',')
-		}
-		out = append(out, byte(c))
-	}
-
-	res := string(out)
-	if len(parts) == 2 && decimals > 0 {
-		res += "." + parts[1]
-	}
-	if neg {
-		return "-" + res
-	}
-	return res
 }

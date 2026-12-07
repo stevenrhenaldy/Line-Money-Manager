@@ -1,6 +1,10 @@
 package dto
 
-import "github.com/atRestaurant/line-money-manager/backend/internal/model"
+import (
+	"time"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+)
 
 type LiffAuthRequest struct {
 	IDToken string `json:"id_token" binding:"required"`
@@ -167,6 +171,7 @@ type ExportRequest struct {
 	Email     string `json:"email" binding:"required,email"`
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
+	Format    string `json:"format"`
 }
 
 type UpdatePreferencesRequest struct {
@@ -185,4 +190,124 @@ type CreateCategoryRequest struct {
 	Type    model.TransactionType `json:"type" binding:"required,oneof=1 2"`
 	Name    string                `json:"name" binding:"required,min=1,max=64"`
 	Aliases []string              `json:"aliases"`
+}
+
+type BudgetStatusItem struct {
+	ID           uint64  `json:"id"`
+	CategoryID   *uint64 `json:"category_id"`
+	CategoryName string  `json:"category_name"`
+	Limit        float64 `json:"limit"`
+	Spent        float64 `json:"spent"`
+	Remaining    float64 `json:"remaining"`
+	Percent      float64 `json:"percent"`
+	Status       string  `json:"status"`
+}
+
+type BudgetStatusResponse struct {
+	Year             int                `json:"year"`
+	Month            int                `json:"month"`
+	CurrencySymbol   string             `json:"currency_symbol"`
+	CurrencyDecimals int                `json:"currency_decimals"`
+	Overall          *BudgetStatusItem  `json:"overall"`
+	Categories       []BudgetStatusItem `json:"categories"`
+}
+
+type UpsertBudgetRequest struct {
+	CategoryID *uint64 `json:"category_id"`
+	Amount     float64 `json:"amount" binding:"required,gt=0"`
+}
+
+type RecurringTransactionItem struct {
+	ID           uint64                `json:"id"`
+	Type         model.TransactionType `json:"type"`
+	CategoryID   uint64                `json:"category_id"`
+	CategoryName string                `json:"category_name"`
+	Amount       float64               `json:"amount"`
+	Note         string                `json:"note"`
+	Frequency    string                `json:"frequency"`
+	DayOfWeek    int                   `json:"day_of_week"`
+	DayOfMonth   int                   `json:"day_of_month"`
+	NextRunDate  string                `json:"next_run_date"`
+	Active       bool                  `json:"active"`
+}
+
+type CreateRecurringRequest struct {
+	Type       model.TransactionType `json:"type" binding:"required,oneof=1 2"`
+	CategoryID uint64                `json:"category_id" binding:"required,gt=0"`
+	Amount     float64               `json:"amount" binding:"required,gt=0"`
+	Note       string                `json:"note" binding:"required,min=1,max=500"`
+	Frequency  string                `json:"frequency" binding:"required,oneof=weekly monthly"`
+	DayOfWeek  int                   `json:"day_of_week" binding:"min=0,max=6"`
+	DayOfMonth int                   `json:"day_of_month" binding:"min=0,max=31"`
+}
+
+type ToggleRecurringRequest struct {
+	Active *bool `json:"active" binding:"required"`
+}
+
+type InvoiceItem struct {
+	ID            uint64  `json:"id"`
+	InvoiceNumber string  `json:"invoice_number"`
+	Date          string  `json:"date"`
+	Amount        float64 `json:"amount"`
+	Note          string  `json:"note"`
+	CategoryName  string  `json:"category_name"`
+}
+
+type InvoiceListResponse struct {
+	Year             int           `json:"year"`
+	StartMonth       int           `json:"start_month"`
+	EndMonth         int           `json:"end_month"`
+	CurrencySymbol   string        `json:"currency_symbol"`
+	CurrencyDecimals int           `json:"currency_decimals"`
+	Invoices         []InvoiceItem `json:"invoices"`
+}
+
+type CheckLotteryRequest struct {
+	Year         int      `json:"year"`
+	StartMonth   int      `json:"start_month"`
+	SpecialPrize string   `json:"special_prize"`
+	GrandPrize   string   `json:"grand_prize"`
+	FirstPrizes  []string `json:"first_prizes"`
+}
+
+type InvoicePrizeResult struct {
+	ID            uint64  `json:"id"`
+	InvoiceNumber string  `json:"invoice_number"`
+	Date          string  `json:"date"`
+	Amount        float64 `json:"amount"`
+	Note          string  `json:"note"`
+	PrizeTier     string  `json:"prize_tier"`
+	PrizeAmount   float64 `json:"prize_amount"`
+}
+
+type CheckLotteryResponse struct {
+	Year         int                  `json:"year"`
+	StartMonth   int                  `json:"start_month"`
+	EndMonth     int                  `json:"end_month"`
+	TotalChecked int                  `json:"total_checked"`
+	TotalPrize   float64              `json:"total_prize"`
+	Winners      []InvoicePrizeResult `json:"winners"`
+	Results      []InvoicePrizeResult `json:"results"`
+}
+
+type InvoiceDrawDTO struct {
+	Year         int        `json:"year"`
+	StartMonth   int        `json:"start_month"`
+	EndMonth     int        `json:"end_month"`
+	SpecialPrize string     `json:"special_prize"`
+	GrandPrize   string     `json:"grand_prize"`
+	FirstPrizes  []string   `json:"first_prizes"`
+	PublishedAt  *time.Time `json:"published_at"`
+}
+
+type InvoiceDrawResponse struct {
+	Draw *InvoiceDrawDTO `json:"draw"`
+}
+
+type ImportInvoicesResponse struct {
+	Imported          int `json:"imported"`
+	SkippedDuplicates int `json:"skipped_duplicates"`
+	SkippedInvalid    int `json:"skipped_invalid"`
+	TotalRows         int `json:"total_rows"`
 }

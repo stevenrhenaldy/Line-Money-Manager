@@ -1,0 +1,19 @@
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  meilisearch:
+    environment:
+      MEILI_ENV: ${MEILI_ENV:-development}
+    ports:
+      - "127.0.0.1:${MEILI_PORT:-7700}:7700"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile

@@ -2,11 +2,11 @@
   import { untrack } from 'svelte';
   import {
     ApiError,
+    getBudgets,
     getMonthlyTransactions,
     searchTransactions,
   } from '../lib/api';
   import {
-    formatDayHeader,
     formatMonthYear,
     formatNumber,
     todayISO,
@@ -17,12 +17,16 @@
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
     type AuthUser,
+    type BudgetStatusResponse,
     type DailyTransactionGroup,
     type MonthlyTransactionsResponse,
     type SearchTransactionsResponse,
     type TransactionItem,
     type TransactionType,
   } from '../lib/types';
+  import BudgetStatusCard from './BudgetStatusCard.svelte';
+  import DashboardFilterBar from './dashboard/DashboardFilterBar.svelte';
+  import TransactionDayList from './dashboard/TransactionDayList.svelte';
   import SpendingBreakdown from './SpendingBreakdown.svelte';
 
   const BREAKDOWN_PALETTE = [
@@ -62,6 +66,7 @@
   let loading = $state(true);
   let errorMessage = $state('');
   let data = $state<MonthlyTransactionsResponse | null>(null);
+  let budgetsData = $state<BudgetStatusResponse | null>(null);
 
   let searchQuery = $state('');
   let filterType = $state<'all' | 'expense' | 'income'>('all');
@@ -260,11 +265,20 @@
     liffFeedback = null;
 
     try {
-      const result = await getMonthlyTransactions(targetYear, targetMonth);
+      const [result, budgetsResult] = await Promise.all([
+        getMonthlyTransactions(targetYear, targetMonth),
+        getBudgets(targetYear, targetMonth).catch((err) => {
+          if (err instanceof ApiError && err.status === 401) {
+            throw err;
+          }
+          return null;
+        }),
+      ]);
       if (seq !== requestSeq) {
         return;
       }
       data = result;
+      budgetsData = budgetsResult;
       if (filterCategory) {
         const stillExists = result.days.some((d) =>
           d.items.some((item) => (item.category_name || UNCATEGORIZED_FILTER_KEY) === filterCategory),
@@ -626,6 +640,13 @@
     </div>
   </div>
 {:else if data}
+  <BudgetStatusCard
+    budgets={budgetsData}
+    {lang}
+    hideAmounts={hideAmounts}
+    showManageLink={true}
+  />
+
   <SpendingBreakdown
     expenseCategories={categoryBreakdown}
     currencySymbol={currencySymbol}
@@ -634,56 +655,18 @@
     {hideAmounts}
   />
 
-  <div class="card card-compact border-0 shadow-sm mb-3">
-    <div class="card-body p-2 p-sm-3">
-      <div class="row g-2 align-items-center">
-        <div class="col-12 col-sm">
-          <input
-            id="dashboard-search"
-            type="search"
-            class="form-control form-control-sm"
-            placeholder={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
-            aria-label={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
-            bind:value={searchQuery}
-          />
-        </div>
-        <div class="col-6 col-sm-auto">
-          <select
-            class="form-select form-select-sm"
-            aria-label={t(lang, 'dashboard.allTypes')}
-            bind:value={filterType}
-          >
-            <option value="all">{t(lang, 'dashboard.allTypes')}</option>
-            <option value="expense">{t(lang, 'tx.expense')}</option>
-            <option value="income">{t(lang, 'tx.income')}</option>
-          </select>
-        </div>
-        <div class="col-6 col-sm-auto">
-          <select
-            class="form-select form-select-sm"
-            aria-label={t(lang, 'dashboard.allCategories')}
-            bind:value={filterCategory}
-          >
-            <option value="">{t(lang, 'dashboard.allCategories')}</option>
-            {#each distinctCategories as cat (cat.value)}
-              <option value={cat.value}>{cat.label}</option>
-            {/each}
-          </select>
-        </div>
-        {#if hasActiveFilters}
-          <div class="col-12 col-sm-auto d-grid">
-            <button
-              type="button"
-              class="btn btn-outline-secondary btn-sm"
-              onclick={clearFilters}
-            >
-              {t(lang, 'dashboard.clearFilters')}
-            </button>
-          </div>
-        {/if}
-      </div>
-    </div>
-  </div>
+  <DashboardFilterBar
+    {lang}
+    {searchQuery}
+    {filterType}
+    {filterCategory}
+    {distinctCategories}
+    {hasActiveFilters}
+    onSearchChange={(v) => (searchQuery = v)}
+    onFilterTypeChange={(v) => (filterType = v)}
+    onFilterCategoryChange={(v) => (filterCategory = v)}
+    onClearFilters={clearFilters}
+  />
 
   {#if isSearchActive && searchLoading}
     <div class="card card-compact border-0 shadow-sm">
@@ -736,72 +719,14 @@
         </div>
       </div>
     {:else}
-      <div class="d-flex flex-column gap-3">
-        {#each filteredDays as group (group.date)}
-        {@const groupDecimals = group.currency_decimals ?? decimals}
-        <div class="card card-compact border-0 shadow-sm overflow-hidden">
-          <div class="card-header bg-body-tertiary border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <span class="fw-semibold small">{formatDayHeader(group.date, lang)}</span>
-            <div class="d-flex align-items-center gap-3 small">
-              {#if group.income > 0}
-                <span class="text-success fw-medium">
-                  {hideAmounts
-                    ? '+••••'
-                    : `+${group.currency_symbol || currencySymbol}${formatNumber(group.income, groupDecimals)}`}
-                </span>
-              {/if}
-              {#if group.expense > 0}
-                <span class="text-danger fw-medium">
-                  {hideAmounts
-                    ? '-••••'
-                    : `-${group.currency_symbol || currencySymbol}${formatNumber(group.expense, groupDecimals)}`}
-                </span>
-              {/if}
-            </div>
-          </div>
-
-          <div class="list-group list-group-flush">
-            {#each group.items as item (item.id)}
-              {@const isIncome = item.type === TRANSACTION_TYPE_INCOME}
-              {@const symbol = item.currency_symbol || group.currency_symbol || currencySymbol}
-              {@const itemDecimals = item.currency_decimals ?? groupDecimals}
-              <button
-                type="button"
-                class="list-group-item list-group-item-action bg-body text-body tx-row px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-start"
-                onclick={() => openTransaction(item.id)}
-              >
-                <div class="min-w-0 flex-grow-1">
-                  <div class="d-flex align-items-center gap-2">
-                    <span
-                      class="badge rounded-pill"
-                      class:text-bg-success={isIncome}
-                      class:text-bg-secondary={!isIncome}
-                    >
-                      {item.category_name
-                        ? translateCategory(lang, item.category_name)
-                        : t(lang, 'dashboard.uncategorized')}
-                    </span>
-                  </div>
-                  {#if item.note}
-                    <div class="small text-body-secondary text-truncate mt-1">{item.note}</div>
-                  {/if}
-                </div>
-
-                <div
-                  class="fw-semibold text-nowrap"
-                  class:text-success={isIncome}
-                  class:text-danger={!isIncome}
-                >
-                  {hideAmounts
-                    ? `${isIncome ? '+' : '-'}••••`
-                    : `${isIncome ? '+' : '-'}${symbol}${formatNumber(item.amount, itemDecimals)}`}
-                </div>
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/each}
-    </div>
+      <TransactionDayList
+        days={filteredDays}
+        {lang}
+        {currencySymbol}
+        {decimals}
+        {hideAmounts}
+        onOpenTransaction={openTransaction}
+      />
     {/if}
   {/if}
 {/if}

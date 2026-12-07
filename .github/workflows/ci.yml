@@ -26,6 +26,9 @@ jobs:
       - name: Unit tests
         run: go test -race -v ./...
 
+      - name: Vulnerability check
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
       - name: Build server binary
         run: go build -o /tmp/server ./cmd/server
 
@@ -97,6 +100,12 @@ jobs:
 
       - name: Type check
         run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Security audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Build
         run: npm run build

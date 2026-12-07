@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
 )
 
 func TestBuildReceiptConfirmationFlex_QRAndAI(t *testing.T) {
@@ -325,5 +328,79 @@ func TestReceiptCategoryMatchingFallback(t *testing.T) {
 	}, expenseCats)
 	if fallback == nil || fallback.Name != "other expense" {
 		t.Fatalf("expected other expense fallback, got %+v", fallback)
+	}
+}
+
+func TestConsumeReceiptDraftConcurrent(t *testing.T) {
+	ctx := context.Background()
+	svc := NewService(nil, nil, nil, nil, nil)
+
+	const ownerID uint64 = 777
+	draft := ReceiptDraft{
+		ID:        "draft-concurrent-001",
+		UserID:    ownerID,
+		Amount:    320,
+		Date:      "2026-12-07",
+		Note:      "Dinner",
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := svc.saveReceiptDraft(ctx, draft); err != nil {
+		t.Fatalf("saveReceiptDraft: %v", err)
+	}
+
+	const workers = 10
+	var wg sync.WaitGroup
+	var successes atomic.Int32
+	var errs atomic.Int32
+	start := make(chan struct{})
+
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			<-start
+			got, ok, err := svc.consumeReceiptDraft(ctx, draft.ID, ownerID)
+			if err != nil {
+				errs.Add(1)
+				return
+			}
+			if ok && got != nil {
+				successes.Add(1)
+			}
+		}()
+	}
+
+	close(start)
+	wg.Wait()
+
+	if errs.Load() != 0 {
+		t.Fatalf("expected 0 errors, got %d", errs.Load())
+	}
+	if successes.Load() != 1 {
+		t.Fatalf("expected exactly 1 successful consume, got %d", successes.Load())
+	}
+}
+
+func TestServiceEnqueueEventsAndShutdown(t *testing.T) {
+	svc := NewService(nil, nil, nil, nil, nil)
+
+	if !svc.EnqueueEvents(nil) {
+		t.Fatalf("expected empty event slice to return true before shutdown")
+	}
+	if !svc.EnqueueEvents([]webhook.EventInterface{webhook.UnfollowEvent{}}) {
+		t.Fatalf("expected EnqueueEvents to accept event batch before shutdown")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := svc.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("Shutdown returned error: %v", err)
+	}
+
+	if svc.EnqueueEvents([]webhook.EventInterface{webhook.UnfollowEvent{}}) {
+		t.Fatalf("expected EnqueueEvents to reject batch after Shutdown")
+	}
+	if svc.EnqueueEvents(nil) {
+		t.Fatalf("expected EnqueueEvents to reject even empty batch after Shutdown")
 	}
 }

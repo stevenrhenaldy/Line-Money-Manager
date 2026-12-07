@@ -1,0 +1,72 @@
+package repository
+
+import (
+	"context"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"gorm.io/gorm"
+)
+
+type BudgetRepository struct {
+	db *gorm.DB
+}
+
+func NewBudgetRepository(db *gorm.DB) *BudgetRepository {
+	return &BudgetRepository{db: db}
+}
+
+func (r *BudgetRepository) ListByUser(ctx context.Context, userID uint64) ([]model.Budget, error) {
+	var items []model.Budget
+	err := r.db.WithContext(ctx).
+		Preload("Category").
+		Where("user_id = ?", userID).
+		Order("category_id NULLS FIRST, id ASC").
+		Find(&items).Error
+	return items, err
+}
+
+func (r *BudgetRepository) Upsert(ctx context.Context, userID uint64, categoryID *uint64, amount float64) (*model.Budget, error) {
+	var id uint64
+	if categoryID == nil {
+		if err := r.db.WithContext(ctx).Raw(
+			`INSERT INTO budgets (user_id, category_id, amount, created_at, updated_at)
+			 VALUES (?, NULL, ?, NOW(), NOW())
+			 ON CONFLICT (user_id) WHERE category_id IS NULL
+			 DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
+			 RETURNING id`,
+			userID, amount,
+		).Scan(&id).Error; err != nil {
+			return nil, err
+		}
+	} else {
+		if err := r.db.WithContext(ctx).Raw(
+			`INSERT INTO budgets (user_id, category_id, amount, created_at, updated_at)
+			 VALUES (?, ?, ?, NOW(), NOW())
+			 ON CONFLICT (user_id, category_id) WHERE category_id IS NOT NULL
+			 DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
+			 RETURNING id`,
+			userID, *categoryID, amount,
+		).Scan(&id).Error; err != nil {
+			return nil, err
+		}
+	}
+
+	var item model.Budget
+	if err := r.db.WithContext(ctx).Preload("Category").First(&item, id).Error; err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (r *BudgetRepository) DeleteOwned(ctx context.Context, userID, id uint64) error {
+	res := r.db.WithContext(ctx).
+		Where("id = ? AND user_id = ?", id, userID).
+		Delete(&model.Budget{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}

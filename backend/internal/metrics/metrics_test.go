@@ -257,3 +257,38 @@ func TestPackageLevelHelpersAndLabelEscaping(t *testing.T) {
 		t.Fatalf("expected redis miss metric:\n%s", body)
 	}
 }
+
+func TestPerRouteDurationHistogram(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	reg := NewRegistry()
+
+	reg.ObserveHTTPRequest(http.MethodGet, "/api/v1/budgets", http.StatusOK, 10*time.Millisecond)
+	reg.ObserveHTTPRequest(http.MethodGet, "/api/v1/budgets", http.StatusOK, 30*time.Millisecond)
+	reg.ObserveHTTPRequest(http.MethodPost, "/api/v1/budgets", http.StatusCreated, 200*time.Millisecond)
+
+	r := gin.New()
+	r.GET("/metrics", reg.Handler(nil, ""))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+	body := w.Body.String()
+	wants := []string{
+		"# HELP lmm_http_route_duration_seconds",
+		"# TYPE lmm_http_route_duration_seconds histogram",
+		`lmm_http_route_duration_seconds_bucket{le="0.01",method="GET",route="/api/v1/budgets"} 1`,
+		`lmm_http_route_duration_seconds_bucket{le="0.05",method="GET",route="/api/v1/budgets"} 2`,
+		`lmm_http_route_duration_seconds_bucket{le="+Inf",method="GET",route="/api/v1/budgets"} 2`,
+		`lmm_http_route_duration_seconds_count{method="GET",route="/api/v1/budgets"} 2`,
+		`lmm_http_route_duration_seconds_sum{method="GET",route="/api/v1/budgets"} 0.04`,
+		`lmm_http_route_duration_seconds_bucket{le="0.25",method="POST",route="/api/v1/budgets"} 1`,
+		`lmm_http_route_duration_seconds_count{method="POST",route="/api/v1/budgets"} 1`,
+	}
+	for _, want := range wants {
+		if !strings.Contains(body, want) {
+			t.Errorf("expected body to contain %q\nbody:\n%s", want, body)
+		}
+	}
+}

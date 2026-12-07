@@ -32,16 +32,26 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
 1. **Configure environment:**
    ```bash
    cp .env.example .env
-   # Fill in JWT_SECRET, LINE_* credentials, and SMTP_* settings
+   # Fill in JWT_SECRET, LINE_*, REDIS_PASSWORD, MEILI_MASTER_KEY, METRICS_TOKEN, CORS_ALLOWED_ORIGINS, and SMTP_* settings
    ```
-   When `APP_ENV=production`, the server enforces production secret validation (`JWT_SECRET` must be at least 32 characters and `LINE_CHANNEL_SECRET` is required) and uses `TRUSTED_PROXIES` for forwarded client IP resolution.
+   When `APP_ENV=production`, the server enforces strict startup validation:
+   - `JWT_SECRET` must be a non-default secret of at least 32 characters.
+   - `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, and `LINE_CHANNEL_ID` must be set to non-default values.
+   - `REDIS_PASSWORD` must be non-empty.
+   - `MEILI_MASTER_KEY` must be at least 16 characters when `MEILI_HOST` is set.
+   - `METRICS_TOKEN` must be at least 16 characters.
+   - `CORS_ALLOWED_ORIGINS` must be non-empty and must not contain `localhost` or `127.0.0.1`.
+   - `TRUSTED_PROXIES` must contain valid IPs or CIDR ranges.
+
+   Optional receipt OCR fallback can be enabled by setting `GEMINI_API_KEY` and `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
 
 2. **Start the stack:**
    ```bash
    docker compose up -d --build
    ```
+   By default, `AUTO_MIGRATE=true` runs embedded SQL migrations automatically on server startup. Set `AUTO_MIGRATE=false` if you prefer to run migrations manually.
 
-3. **Run database migrations:**
+3. **Run database migrations (optional if `AUTO_MIGRATE=true`):**
    ```bash
    docker compose exec app /app/cli migrate up
    docker compose exec app /app/cli migrate status
@@ -61,9 +71,10 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    docker compose up -d app
    ```
 
-6. **(Optional) Backfill existing transactions into Meilisearch:**
+6. **(Optional) Backfill existing transactions into Meilisearch & sync Taiwan e-invoice winning numbers:**
    ```bash
    docker compose exec app /app/cli search:reindex
+   docker compose exec app /app/cli invoices:sync
    ```
 
 7. **Configure Nginx Proxy Manager:**
@@ -80,6 +91,7 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    ```bash
    make up
    ```
+   `make up` merges `docker-compose.yml` with `docker-compose.dev.yml`, binding PostgreSQL (`5432`), Redis (`6379`), and Meilisearch (`7700`) strictly to `127.0.0.1` for local development. In production (`docker compose up -d`), those backing services stay on the internal Docker network without host port bindings.
 
 2. **Run migrations, seed data, reindex search (if needed), and start the Go backend (`:8080`):**
    ```bash
@@ -133,6 +145,7 @@ Available chat commands (when no guided entry is active, except `!cancel`):
 | `POST` | `/api/v1/auth/liff` | Public | Verifies LIFF ID token & returns JWT |
 | `GET` | `/api/v1/auth/me` | Bearer JWT | Authenticated user profile & currency |
 | `GET` | `/api/v1/transactions` | Bearer JWT | Monthly summary + daily grouped transactions (`?year=&month=`) |
+| `GET` | `/api/v1/transactions/analytics` | Bearer JWT | Category breakdown & daily/monthly spending analytics |
 | `GET` | `/api/v1/transactions/trends` | Bearer JWT | Monthly income & expense trend series |
 | `GET` | `/api/v1/transactions/search` | Bearer JWT | Search completed transactions (`?q=&type=&category_id=&limit=`) |
 | `POST` | `/api/v1/transactions` | Bearer JWT | Create transaction |
@@ -140,14 +153,35 @@ Available chat commands (when no guided entry is active, except `!cancel`):
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |
 | `DELETE` | `/api/v1/transactions/:id` | Bearer JWT | Delete owned transaction |
 | `GET` | `/api/v1/categories` | Bearer JWT | List categories (`?type=1\|2`) |
-| `POST` | `/api/v1/export` | Bearer JWT | Generate Excel (`.xlsx`), CSV, or PDF export in memory and email via SMTP |
+| `POST` | `/api/v1/categories` | Bearer JWT | Create custom category |
+| `DELETE` | `/api/v1/categories/:id` | Bearer JWT | Delete custom category |
+| `GET` | `/api/v1/budgets` | Bearer JWT | Get monthly budget status |
+| `PUT` | `/api/v1/budgets` | Bearer JWT | Create or update category/overall budget |
+| `DELETE` | `/api/v1/budgets/:id` | Bearer JWT | Delete budget |
+| `GET` | `/api/v1/recurring` | Bearer JWT | List recurring transaction rules |
+| `POST` | `/api/v1/recurring` | Bearer JWT | Create recurring transaction rule |
+| `PATCH` | `/api/v1/recurring/:id` | Bearer JWT | Toggle recurring rule active state |
+| `DELETE` | `/api/v1/recurring/:id` | Bearer JWT | Delete recurring rule |
+| `GET` | `/api/v1/invoices` | Bearer JWT | List scanned/imported Taiwan e-invoices |
+| `GET` | `/api/v1/invoices/draws` | Bearer JWT | Get Taiwan e-invoice winning draw numbers |
+| `POST` | `/api/v1/invoices/check` | Bearer JWT | Check invoices against winning draw numbers |
+| `POST` | `/api/v1/invoices/import-csv` | Bearer JWT | Import Taiwan e-invoice CSV |
+| `POST` | `/api/v1/export` | Bearer JWT | Generate export (`format`: `xlsx`, `csv`, or `pdf`) in memory and email via SMTP |
 | `GET` | `/api/v1/export/download` | Bearer JWT | Download Excel (`.xlsx`), CSV, or PDF export directly |
 
 ---
 
 ## Security & Hardening
 
-- **Production secret validation (`APP_ENV=production`):** Startup fails fast unless `JWT_SECRET` is at least 32 characters (and not a default placeholder) and `LINE_CHANNEL_SECRET` is set.
+- **Production secret & network validation (`APP_ENV=production`):** Startup fails fast unless:
+  - `JWT_SECRET` is a non-default secret of at least 32 characters
+  - `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, and `LINE_CHANNEL_ID` are non-default values
+  - `REDIS_PASSWORD` is non-empty
+  - `MEILI_MASTER_KEY` is at least 16 characters when `MEILI_HOST` is set
+  - `METRICS_TOKEN` is at least 16 characters
+  - `CORS_ALLOWED_ORIGINS` is non-empty and contains no `localhost` or `127.0.0.1` origins
+  - `TRUSTED_PROXIES` entries are all valid IPs or CIDR ranges
+- **Network isolation:** `docker-compose.yml` keeps PostgreSQL, Redis, and Meilisearch on the internal Docker network with no published host ports. Use `docker-compose.dev.yml` (via `make up`) to bind them strictly to `127.0.0.1` for local development.
 - **Structured logging:** Uses Go `log/slog` with structured JSON logs to stdout when `APP_ENV=production` (info level) and human-readable text logs in development (debug level).
 - **Trusted proxies (`TRUSTED_PROXIES`):** Comma-separated IPs/CIDRs trusted for reverse-proxy headers (`X-Forwarded-For`), used by Gin for accurate client IP extraction behind Nginx Proxy Manager (default in `.env.example`: `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`).
 - **Redis rate limits:**
@@ -185,8 +219,10 @@ Available chat commands (when no guided entry is active, except `!cancel`):
   ```bash
   make test-integration
   ```
-- **Frontend type-check & build:**
+- **Frontend type-check, unit tests & build:**
   ```bash
-  cd frontend && npm run check && npm run build
+  make frontend-check
+  make frontend-test
+  make frontend-build
   ```
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit`, `backend-integration` (with PostgreSQL 16 and Redis 7 service containers), `frontend`, and `docker` build verification on pushes and pull requests to `V2`, `master`, and `main`.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit` (including `govulncheck`), `backend-integration` (with PostgreSQL 16 and Redis 7 service containers), `frontend` (`npm run check`, `npm test`, `npm audit --omit=dev --audit-level=high`, `npm run build`), and `docker` build verification on pushes and pull requests to `V2`, `master`, and `main`.

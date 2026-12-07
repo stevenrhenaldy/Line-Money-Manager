@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/xuri/excelize/v2"
 )
 
 func TestSanitizeCSVCell(t *testing.T) {
@@ -132,12 +133,12 @@ func TestGenerateStatementPDFSingleAndMultiPage(t *testing.T) {
 	if !strings.Contains(pdf, "Page 3 of 3") {
 		t.Fatalf("expected Page 3 of 3 footer")
 	}
-	// Escaped parentheses and backslash, sanitized non-ASCII rune 'é' -> '?'
+	// Escaped parentheses for ASCII and /F3 UTF-16BE hex for non-ASCII 'é' in Café
 	if !strings.Contains(pdf, `Food \(Dining\)`) {
 		t.Fatalf("expected escaped parentheses in PDF stream")
 	}
-	if !strings.Contains(pdf, `Caf? latte #1 \\ special`) {
-		t.Fatalf("expected sanitized non-ASCII and escaped backslash in PDF stream")
+	if !strings.Contains(pdf, `/F3 8.0 Tf`) || !strings.Contains(pdf, `00430061006600E9`) {
+		t.Fatalf("expected /F3 UTF-16BE hex for Café in PDF stream")
 	}
 
 	// Empty rows should still produce a valid 1-page PDF
@@ -148,5 +149,69 @@ func TestGenerateStatementPDFSingleAndMultiPage(t *testing.T) {
 	emptyPDF := emptyBuf.String()
 	if !strings.HasPrefix(emptyPDF, "%PDF-1.4\n") || !strings.Contains(emptyPDF, "/Count 1") || !strings.HasSuffix(emptyPDF, "%%EOF\n") {
 		t.Fatalf("expected valid 1-page PDF for empty rows")
+	}
+}
+
+func TestGenerateStatementPDFCJKUnicode(t *testing.T) {
+	headers := []string{"No.", "Date", "Category", "Note", "Type", "Income", "Expense", "Balance"}
+	rows := [][]string{
+		{"1", "2026-03-15", "Food", "牛肉麵", "Expense", "", "180.00", "-180.00"},
+	}
+
+	buf, err := GenerateStatementPDF("Money Manager Statement", "Account: Alice", headers, rows, nil)
+	if err != nil {
+		t.Fatalf("GenerateStatementPDF failed: %v", err)
+	}
+
+	pdf := buf.String()
+	for _, token := range []string{"/Encoding /UniCNS-UTF16-H", "/BaseFont /MHei-Medium", "/F3 5 0 R", "<725B80899EB5>"} {
+		if !strings.Contains(pdf, token) {
+			t.Fatalf("expected CJK PDF to contain %q", token)
+		}
+	}
+}
+
+func TestBuildExcelBufferSanitizesFormulas(t *testing.T) {
+	d := time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC)
+	user := &model.User{
+		DisplayName: "Alice",
+		Currency:    &model.Currency{Code: "USD", Symbol: "$", Decimals: 2},
+	}
+	txs := []model.Transaction{
+		{
+			ID:       1,
+			Type:     model.TypeExpense,
+			Category: &model.Category{Name: "=Food"},
+			Amount:   12.5,
+			Date:     &d,
+			Note:     "@SUM(A1)",
+		},
+	}
+
+	buf, err := buildExcelBuffer(user, txs)
+	if err != nil {
+		t.Fatalf("buildExcelBuffer failed: %v", err)
+	}
+
+	f, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatalf("open generated xlsx: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	catCell, err := f.GetCellValue("Transactions", "C2")
+	if err != nil {
+		t.Fatalf("get C2: %v", err)
+	}
+	if catCell != "'=Food" {
+		t.Fatalf("C2 = %q, want '=Food", catCell)
+	}
+
+	noteCell, err := f.GetCellValue("Transactions", "D2")
+	if err != nil {
+		t.Fatalf("get D2: %v", err)
+	}
+	if noteCell != "'@SUM(A1)" {
+		t.Fatalf("D2 = %q, want '@SUM(A1)", noteCell)
 	}
 }

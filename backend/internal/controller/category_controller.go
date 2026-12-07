@@ -2,7 +2,6 @@ package controller
 
 import (
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,17 +9,17 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
 type CategoryController struct {
-	refRepo *repository.ReferenceRepository
+	catSvc *service.CategoryService
 }
 
-func NewCategoryController(refRepo *repository.ReferenceRepository) *CategoryController {
-	return &CategoryController{refRepo: refRepo}
+func NewCategoryController(catSvc *service.CategoryService) *CategoryController {
+	return &CategoryController{catSvc: catSvc}
 }
 
 func (ctrl *CategoryController) List(c *gin.Context) {
@@ -35,9 +34,9 @@ func (ctrl *CategoryController) List(c *gin.Context) {
 		txType = &t
 	}
 
-	categories, err := ctrl.refRepo.ListCategoriesForUser(c.Request.Context(), middleware.GetAuthUserID(c), txType)
+	categories, err := ctrl.catSvc.ListForUser(c.Request.Context(), middleware.GetAuthUserID(c), txType)
 	if err != nil {
-		log.Printf("[category] list error: %v", err)
+		logError(c, "category", "list categories", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load categories"})
 		return
 	}
@@ -53,8 +52,7 @@ func (ctrl *CategoryController) Create(c *gin.Context) {
 	}
 
 	var req dto.CreateCategoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+	if !bindJSON(c, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Name) == "" {
@@ -62,13 +60,13 @@ func (ctrl *CategoryController) Create(c *gin.Context) {
 		return
 	}
 
-	cat, err := ctrl.refRepo.CreateUserCategory(c.Request.Context(), userID, req.Type, req.Name, req.Aliases)
+	cat, err := ctrl.catSvc.CreateCustom(c.Request.Context(), userID, req)
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
 			c.JSON(http.StatusConflict, gin.H{"error": "category already exists"})
 			return
 		}
-		log.Printf("[category] create error: %v", err)
+		logError(c, "category", "create category", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create category"})
 		return
 	}
@@ -89,14 +87,13 @@ func (ctrl *CategoryController) Delete(c *gin.Context) {
 		return
 	}
 
-	deleted, err := ctrl.refRepo.DeleteUserCategory(c.Request.Context(), userID, catID)
-	if err != nil {
-		log.Printf("[category] delete error: %v", err)
+	if err := ctrl.catSvc.DeleteCustom(c.Request.Context(), userID, catID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "category not found or cannot be deleted"})
+			return
+		}
+		logError(c, "category", "delete category", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete category"})
-		return
-	}
-	if deleted == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "category not found or cannot be deleted"})
 		return
 	}
 

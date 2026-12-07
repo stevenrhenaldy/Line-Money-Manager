@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
@@ -58,6 +59,8 @@ type SearchService struct {
 	masterKey  string
 	httpClient *http.Client
 	txRepo     transactionSearcher
+	sem        chan struct{}
+	wg         sync.WaitGroup
 }
 
 func NewSearchService(cfg *config.Config, txRepo *repository.TransactionRepository) *SearchService {
@@ -77,7 +80,29 @@ func NewSearchService(cfg *config.Config, txRepo *repository.TransactionReposito
 		masterKey:  masterKey,
 		httpClient: &http.Client{Timeout: meiliAsyncTimeout},
 		txRepo:     searcher,
+		sem:        make(chan struct{}, 32),
 	}
+}
+
+func (s *SearchService) Wait() {
+	if s == nil {
+		return
+	}
+	s.wg.Wait()
+}
+
+func (s *SearchService) runAsync(fn func(ctx context.Context)) {
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		if s.sem != nil {
+			s.sem <- struct{}{}
+			defer func() { <-s.sem }()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), meiliAsyncTimeout)
+		defer cancel()
+		fn(ctx)
+	}()
 }
 
 func (s *SearchService) Enabled() bool {
@@ -142,13 +167,24 @@ func (s *SearchService) IndexTransactionAsync(tx *model.Transaction) {
 		return
 	}
 	doc := toSearchDoc(tx)
-	go func(d searchDoc) {
-		ctx, cancel := context.WithTimeout(context.Background(), meiliAsyncTimeout)
-		defer cancel()
-		if err := s.indexDocs(ctx, []searchDoc{d}); err != nil {
-			slog.Warn("meilisearch index transaction failed", "tx_id", d.ID, "err", err)
+	s.runAsync(func(ctx context.Context) {
+		if err := s.indexDocs(ctx, []searchDoc{doc}); err != nil {
+			slog.Warn("meilisearch index transaction failed", "tx_id", doc.ID, "err", err)
 		}
-	}(doc)
+	})
+}
+
+func (s *SearchService) IndexBatchAsync(txs []model.Transaction) {
+	if !s.Enabled() || len(txs) == 0 {
+		return
+	}
+	copied := make([]model.Transaction, len(txs))
+	copy(copied, txs)
+	s.runAsync(func(ctx context.Context) {
+		if err := s.IndexBatch(ctx, copied); err != nil {
+			slog.Warn("meilisearch index batch failed", "count", len(copied), "err", err)
+		}
+	})
 }
 
 func (s *SearchService) IndexBatch(ctx context.Context, txs []model.Transaction) error {
@@ -190,34 +226,30 @@ func (s *SearchService) DeleteTransactionAsync(txID uint64) {
 	if !s.Enabled() || txID == 0 {
 		return
 	}
-	go func(id uint64) {
-		ctx, cancel := context.WithTimeout(context.Background(), meiliAsyncTimeout)
-		defer cancel()
-		if err := s.DeleteTransaction(ctx, id); err != nil {
-			slog.Warn("meilisearch delete transaction failed", "tx_id", id, "err", err)
+	s.runAsync(func(ctx context.Context) {
+		if err := s.DeleteTransaction(ctx, txID); err != nil {
+			slog.Warn("meilisearch delete transaction failed", "tx_id", txID, "err", err)
 		}
-	}(txID)
+	})
 }
 
 func (s *SearchService) DeleteUserTransactionsAsync(userID uint64) {
 	if !s.Enabled() || userID == 0 {
 		return
 	}
-	go func(uid uint64) {
-		ctx, cancel := context.WithTimeout(context.Background(), meiliAsyncTimeout)
-		defer cancel()
+	s.runAsync(func(ctx context.Context) {
 		payload := map[string]string{
-			"filter": fmt.Sprintf("user_id = %d", uid),
+			"filter": fmt.Sprintf("user_id = %d", userID),
 		}
 		status, body, err := s.doJSON(ctx, http.MethodPost, "/indexes/"+meiliTransactionsIndex+"/documents/delete", payload)
 		if err != nil {
-			slog.Warn("meilisearch delete user transactions failed", "user_id", uid, "err", err)
+			slog.Warn("meilisearch delete user transactions failed", "user_id", userID, "err", err)
 			return
 		}
 		if !isHTTPSuccess(status) {
-			slog.Warn("meilisearch delete user transactions failed", "user_id", uid, "status", status, "body", string(body))
+			slog.Warn("meilisearch delete user transactions failed", "user_id", userID, "status", status, "body", string(body))
 		}
-	}(userID)
+	})
 }
 
 func (s *SearchService) Search(

@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"gorm.io/gorm"
 )
 
 type fakeTxRepo struct {
@@ -19,6 +21,7 @@ type fakeTxRepo struct {
 	aggErr        error
 	catAggRows    []repository.CategoryAggregateRow
 	catAggErr     error
+	findByIDTx    *model.Transaction
 	calledYear    int
 	calledMonth   int
 	calledUserID  uint64
@@ -30,6 +33,9 @@ type fakeTxRepo struct {
 
 func (f *fakeTxRepo) Create(_ context.Context, _ *model.Transaction) error { return nil }
 func (f *fakeTxRepo) FindByID(_ context.Context, _ uint64) (*model.Transaction, error) {
+	if f.findByIDTx != nil {
+		return f.findByIDTx, nil
+	}
 	return nil, nil
 }
 func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID uint64, year, month int) ([]model.Transaction, error) {
@@ -396,4 +402,100 @@ func TestGetAnalytics_CurrentAndFutureAndEmptyEdgeCases(t *testing.T) {
 			t.Fatalf("expected catAggErr, got %v", err)
 		}
 	})
+}
+
+type fakeTxCategoryFinder struct {
+	categories map[uint64]*model.Category
+}
+
+func (f *fakeTxCategoryFinder) FindCategoryByID(_ context.Context, id uint64) (*model.Category, error) {
+	c, ok := f.categories[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return c, nil
+}
+
+func TestTransactionServiceCategoryValidation(t *testing.T) {
+	ownerID := uint64(1)
+	otherID := uint64(2)
+	catFinder := &fakeTxCategoryFinder{
+		categories: map[uint64]*model.Category{
+			1: {ID: 1, UserID: nil, Type: model.TypeExpense, Name: "food"},
+			2: {ID: 2, UserID: &ownerID, Type: model.TypeExpense, Name: "boba"},
+			3: {ID: 3, UserID: &otherID, Type: model.TypeExpense, Name: "private-other"},
+			4: {ID: 4, UserID: &ownerID, Type: model.TypeIncome, Name: "salary"},
+		},
+	}
+
+	txRepo := &fakeTxRepo{
+		findByIDTx: &model.Transaction{ID: 10, UserID: ownerID, Type: model.TypeExpense},
+	}
+	svc := &TransactionService{txRepo: txRepo, userRepo: &fakeUserRepo{user: &model.User{ID: ownerID}}}
+	svc.SetCategoryFinder(catFinder)
+	ctx := context.Background()
+
+	// Create rejects another user's private category
+	_, err := svc.Create(ctx, ownerID, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		CategoryID: 3,
+		Amount:     100,
+		Date:       "2026-03-01",
+	})
+	if !errors.Is(err, ErrForbidden) {
+		t.Fatalf("Create with other user's category: got %v, want ErrForbidden", err)
+	}
+
+	// Create rejects wrong category type
+	_, err = svc.Create(ctx, ownerID, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		CategoryID: 4,
+		Amount:     100,
+		Date:       "2026-03-01",
+	})
+	if !errors.Is(err, ErrInvalidCategoryType) {
+		t.Fatalf("Create with wrong category type: got %v, want ErrInvalidCategoryType", err)
+	}
+
+	// Create succeeds with owned custom category
+	if _, err := svc.Create(ctx, ownerID, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		CategoryID: 2,
+		Amount:     100,
+		Date:       "2026-03-01",
+	}); err != nil {
+		t.Fatalf("Create with owned category failed: %v", err)
+	}
+
+	// UpdateOwned rejects another user's private category
+	err = svc.UpdateOwned(ctx, ownerID, 10, dto.UpdateTransactionRequest{
+		Type:       model.TypeExpense,
+		CategoryID: 3,
+		Amount:     50,
+		Date:       "2026-03-01",
+	})
+	if !errors.Is(err, ErrForbidden) {
+		t.Fatalf("UpdateOwned with other user's category: got %v, want ErrForbidden", err)
+	}
+
+	// UpdateOwned rejects wrong category type
+	err = svc.UpdateOwned(ctx, ownerID, 10, dto.UpdateTransactionRequest{
+		Type:       model.TypeExpense,
+		CategoryID: 4,
+		Amount:     50,
+		Date:       "2026-03-01",
+	})
+	if !errors.Is(err, ErrInvalidCategoryType) {
+		t.Fatalf("UpdateOwned with wrong category type: got %v, want ErrInvalidCategoryType", err)
+	}
+
+	// UpdateOwned succeeds with global category
+	if err := svc.UpdateOwned(ctx, ownerID, 10, dto.UpdateTransactionRequest{
+		Type:       model.TypeExpense,
+		CategoryID: 1,
+		Amount:     50,
+		Date:       "2026-03-01",
+	}); err != nil {
+		t.Fatalf("UpdateOwned with global category failed: %v", err)
+	}
 }

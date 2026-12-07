@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,7 +89,7 @@ func setupIntegrationEnv(t *testing.T) (*config.Config, *gorm.DB, *database.Cach
 	}
 
 	if err := db.WithContext(ctx).Exec(
-		"TRUNCATE TABLE transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
+		"TRUNCATE TABLE budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
 	).Error; err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}
@@ -154,7 +155,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.WithContext(ctx).Exec(
-		"DROP TABLE IF EXISTS schema_migrations, transactions, users, categories, currencies, languages CASCADE",
+		"DROP TABLE IF EXISTS schema_migrations, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("drop tables: %v", err)
 	}
@@ -168,6 +169,9 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"001_init.sql",
 		"002_timezone_numeric_currencies.sql",
 		"003_user_custom_categories.sql",
+		"004_transaction_invoice_number.sql",
+		"005_budgets_recurring_invoices.sql",
+		"006_invoice_draws.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -255,12 +259,24 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 	}
 
 	const cacheKey = "user:line:U_int_1"
+	idCacheKey := fmt.Sprintf("user:id:%d", u.ID)
 	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
 	if err != nil {
 		t.Fatalf("redis EXISTS: %v", err)
 	}
 	if exists != 1 {
 		t.Fatalf("expected redis key %q to exist, got %d", cacheKey, exists)
+	}
+
+	if _, err := userRepo.FindByID(ctx, u.ID); err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	idExists, err := cache.Client.Exists(ctx, idCacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS id key: %v", err)
+	}
+	if idExists != 1 {
+		t.Fatalf("expected redis key %q to exist, got %d", idCacheKey, idExists)
 	}
 
 	if err := userRepo.UpdateFields(ctx, "U_int_1", map[string]any{"timezone": "Asia/Taipei"}); err != nil {
@@ -274,6 +290,13 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 	if exists != 0 {
 		t.Fatalf("expected redis key %q to be invalidated, got %d", cacheKey, exists)
 	}
+	idExists, err = cache.Client.Exists(ctx, idCacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS id key after update: %v", err)
+	}
+	if idExists != 0 {
+		t.Fatalf("expected redis key %q to be invalidated, got %d", idCacheKey, idExists)
+	}
 
 	updated, err := userRepo.FindByLineID(ctx, "U_int_1")
 	if err != nil {
@@ -281,6 +304,9 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 	}
 	if updated.Timezone != "Asia/Taipei" {
 		t.Fatalf("expected Timezone Asia/Taipei, got %q", updated.Timezone)
+	}
+	if _, err := userRepo.FindByID(ctx, u.ID); err != nil {
+		t.Fatalf("FindByID repopulate: %v", err)
 	}
 
 	exists, err = cache.Client.Exists(ctx, cacheKey).Result()
@@ -301,6 +327,13 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 	}
 	if exists != 0 {
 		t.Fatalf("expected redis key %q to be removed, got %d", cacheKey, exists)
+	}
+	idExists, err = cache.Client.Exists(ctx, idCacheKey).Result()
+	if err != nil {
+		t.Fatalf("redis EXISTS id key after delete: %v", err)
+	}
+	if idExists != 0 {
+		t.Fatalf("expected redis key %q to be removed, got %d", idCacheKey, idExists)
 	}
 
 	if _, err := userRepo.FindByLineID(ctx, "U_int_1"); !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -426,19 +459,45 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	userRepo := repository.NewUserRepository(db, cache)
 	txRepo := repository.NewTransactionRepository(db)
 	refRepo := repository.NewReferenceRepository(db, cache)
+	budgetRepo := repository.NewBudgetRepository(db)
+	recurringRepo := repository.NewRecurringRepository(db)
+	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
 
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
+	txSvc.SetCategoryFinder(refRepo)
+	catSvc := service.NewCategoryService(refRepo)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
+	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
+	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
+	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
+	invoiceSvc.SetCategoryLister(refRepo)
 	botSvc := bot.NewService(cfg, nil, userRepo, txRepo, refRepo)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
-	catCtrl := controller.NewCategoryController(refRepo)
+	catCtrl := controller.NewCategoryController(catSvc)
 	exportCtrl := controller.NewExportController(exportSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
+	budgetCtrl := controller.NewBudgetController(budgetSvc)
+	recurringCtrl := controller.NewRecurringController(recurringSvc)
+	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
 
-	router := routes.NewRouter(cfg, db, cache, nil, authCtrl, txCtrl, catCtrl, exportCtrl, webhookCtrl)
+	router := routes.NewRouter(routes.Dependencies{
+		Config:        cfg,
+		DB:            db,
+		Cache:         cache,
+		UserChecker:   userRepo,
+		AuthCtrl:      authCtrl,
+		TxCtrl:        txCtrl,
+		CatCtrl:       catCtrl,
+		ExportCtrl:    exportCtrl,
+		WebhookCtrl:   webhookCtrl,
+		BudgetCtrl:    budgetCtrl,
+		RecurringCtrl: recurringCtrl,
+		InvoiceCtrl:   invoiceCtrl,
+	})
 
 	u1, err := userRepo.CreateOrGetByLineID(ctx, "U_http_1", "User One", "")
 	if err != nil {
@@ -637,5 +696,107 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 	if retryAfter := rec.Header().Get("Retry-After"); retryAfter == "" {
 		t.Fatal("expected non-empty Retry-After header on 429 response")
+	}
+
+	// 10. Cross-tenant custom category IDOR (403) and wrong category type (400)
+	u1CustomCat, err := refRepo.CreateUserCategory(ctx, u1.ID, model.TypeExpense, "u1-secret-cat", nil)
+	if err != nil {
+		t.Fatalf("CreateUserCategory: %v", err)
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt2, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		Date:       today,
+		CategoryID: u1CustomCat.ID,
+		Amount:     10,
+		Note:       "idor attempt",
+	})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-tenant category expected 403, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt1, dto.CreateTransactionRequest{
+		Type:       model.TypeIncome,
+		Date:       today,
+		CategoryID: u1CustomCat.ID,
+		Amount:     10,
+		Note:       "wrong type",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("wrong category type expected 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 11. Concurrent PUT /api/v1/budgets (8 goroutines upserting overall budget simultaneously)
+	var budgetWG sync.WaitGroup
+	budgetCodes := make(chan int, 8)
+	for i := 0; i < 8; i++ {
+		budgetWG.Add(1)
+		go func(idx int) {
+			defer budgetWG.Done()
+			r := doJSONRequest(t, router, http.MethodPut, "/api/v1/budgets", jwt1, dto.UpsertBudgetRequest{
+				Amount: 1000 + float64(idx),
+			})
+			budgetCodes <- r.Code
+		}(i)
+	}
+	budgetWG.Wait()
+	close(budgetCodes)
+	for code := range budgetCodes {
+		if code != http.StatusOK {
+			t.Fatalf("concurrent PUT /api/v1/budgets expected 200, got %d", code)
+		}
+	}
+
+	// 12. RecurringService.ProcessDue atomic execution in Asia/Taipei timezone
+	nowTaipei := time.Now().In(loc)
+	if _, err := recurringSvc.Create(ctx, u1.ID, dto.CreateRecurringRequest{
+		Type:       model.TypeExpense,
+		CategoryID: catID,
+		Amount:     99.5,
+		Note:       "taipei-recurring",
+		Frequency:  "monthly",
+		DayOfMonth: nowTaipei.Day(),
+	}); err != nil {
+		t.Fatalf("Create recurring: %v", err)
+	}
+	processed, err := recurringSvc.ProcessDue(ctx, nowTaipei)
+	if err != nil {
+		t.Fatalf("ProcessDue: %v", err)
+	}
+	if processed != 1 {
+		t.Fatalf("expected 1 recurring processed, got %d", processed)
+	}
+	processedAgain, err := recurringSvc.ProcessDue(ctx, nowTaipei)
+	if err != nil {
+		t.Fatalf("ProcessDue second run: %v", err)
+	}
+	if processedAgain != 0 {
+		t.Fatalf("expected 0 recurring processed on second run same day, got %d", processedAgain)
+	}
+
+	// 13. GET /api/v1/export/download?format=pdf with Traditional Chinese note ("牛肉麵")
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt1, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		Date:       today,
+		CategoryID: catID,
+		Amount:     150,
+		Note:       "牛肉麵",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST chinese note tx status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/export/download?format=pdf", jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/export/download?format=pdf status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "/UniCNS-UTF16-H") {
+		t.Fatalf("expected PDF to contain /UniCNS-UTF16-H for CJK font")
+	}
+
+	// 14. Immediate JWT revocation (401) when user is deleted via DeleteByLineID
+	if err := userRepo.DeleteByLineID(ctx, u2.LineUserID); err != nil {
+		t.Fatalf("DeleteByLineID u2: %v", err)
+	}
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/auth/me", jwt2, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted user JWT expected 401, got %d (%s)", rec.Code, rec.Body.String())
 	}
 }

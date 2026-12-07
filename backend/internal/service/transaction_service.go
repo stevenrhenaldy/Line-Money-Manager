@@ -3,18 +3,18 @@ package service
 import (
 	"context"
 	"errors"
-	"math"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 )
 
 func round2(v float64) float64 {
-	return math.Round(v*100) / 100
+	return money.Round2(v)
 }
 
 func ptrFloat(v float64) *float64 {
@@ -41,9 +41,14 @@ type userFinder interface {
 	FindByID(ctx context.Context, id uint64) (*model.User, error)
 }
 
+type categoryFinder interface {
+	FindCategoryByID(ctx context.Context, id uint64) (*model.Category, error)
+}
+
 type TransactionService struct {
 	txRepo    transactionRepository
 	userRepo  userFinder
+	catFinder categoryFinder
 	searchSvc *SearchService
 }
 
@@ -61,6 +66,28 @@ func NewTransactionService(txRepo *repository.TransactionRepository, userRepo *r
 // SetSearchService wires optional Meilisearch indexing and search into TransactionService.
 func (s *TransactionService) SetSearchService(searchSvc *SearchService) {
 	s.searchSvc = searchSvc
+}
+
+// SetCategoryFinder wires optional category ownership and type validation into TransactionService.
+func (s *TransactionService) SetCategoryFinder(cf categoryFinder) {
+	s.catFinder = cf
+}
+
+func (s *TransactionService) validateCategoryForUser(ctx context.Context, userID, categoryID uint64, txType model.TransactionType) error {
+	if s.catFinder == nil {
+		return nil
+	}
+	cat, err := s.catFinder.FindCategoryByID(ctx, categoryID)
+	if err != nil {
+		return err
+	}
+	if cat.UserID != nil && *cat.UserID != userID {
+		return ErrForbidden
+	}
+	if cat.Type != txType {
+		return ErrInvalidCategoryType
+	}
+	return nil
 }
 
 func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, year, month int) (*dto.MonthlyTransactionsResponse, error) {
@@ -85,8 +112,9 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 		return nil, err
 	}
 
-	var totalIncome, totalExpense float64
+	var totalIncome, totalExpense money.Cents
 	dayIndex := make(map[string]int)
+	dayTotals := make([][2]money.Cents, 0)
 	days := make([]dto.DailyTransactionGroup, 0)
 
 	for _, tx := range items {
@@ -96,6 +124,7 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 		if !exists {
 			idx = len(days)
 			dayIndex[item.Date] = idx
+			dayTotals = append(dayTotals, [2]money.Cents{})
 			days = append(days, dto.DailyTransactionGroup{
 				Date:             item.Date,
 				CurrencySymbol:   symbol,
@@ -104,29 +133,30 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 			})
 		}
 
+		amt := money.FromFloat(tx.Amount)
 		if tx.Type == model.TypeIncome {
-			totalIncome += tx.Amount
-			days[idx].Income += tx.Amount
+			totalIncome += amt
+			dayTotals[idx][0] += amt
 		} else {
-			totalExpense += tx.Amount
-			days[idx].Expense += tx.Amount
+			totalExpense += amt
+			dayTotals[idx][1] += amt
 		}
 
 		days[idx].Items = append(days[idx].Items, item)
 	}
 
 	for i := range days {
-		days[i].Income = round2(days[i].Income)
-		days[i].Expense = round2(days[i].Expense)
+		days[i].Income = dayTotals[i][0].Float64()
+		days[i].Expense = dayTotals[i][1].Float64()
 	}
 
 	return &dto.MonthlyTransactionsResponse{
 		Summary: dto.MonthlySummary{
 			Year:             year,
 			Month:            month,
-			Income:           round2(totalIncome),
-			Expense:          round2(totalExpense),
-			Balance:          round2(totalIncome - totalExpense),
+			Income:           totalIncome.Float64(),
+			Expense:          totalExpense.Float64(),
+			Balance:          (totalIncome - totalExpense).Float64(),
 			CurrencySymbol:   symbol,
 			CurrencyDecimals: decimals,
 		},
@@ -161,15 +191,16 @@ func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, month
 		year  int
 		month int
 	}
-	totals := make(map[yearMonth][2]float64, len(rows))
+	totals := make(map[yearMonth][2]money.Cents, len(rows))
 	for _, row := range rows {
 		key := yearMonth{year: row.Year, month: row.Month}
 		vals := totals[key]
+		amt := money.FromFloat(row.Total)
 		switch row.Type {
 		case model.TypeIncome:
-			vals[0] += row.Total
+			vals[0] += amt
 		case model.TypeExpense:
-			vals[1] += row.Total
+			vals[1] += amt
 		}
 		totals[key] = vals
 	}
@@ -179,14 +210,14 @@ func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, month
 		cur := startMonth.AddDate(0, i, 0)
 		y, m := cur.Year(), int(cur.Month())
 		vals := totals[yearMonth{year: y, month: m}]
-		income := round2(vals[0])
-		expense := round2(vals[1])
+		income := vals[0].Float64()
+		expense := vals[1].Float64()
 		points = append(points, dto.MonthlyTrendPoint{
 			Year:    y,
 			Month:   m,
 			Income:  income,
 			Expense: expense,
-			Balance: round2(income - expense),
+			Balance: (vals[0] - vals[1]).Float64(),
 		})
 	}
 
@@ -239,57 +270,59 @@ func (s *TransactionService) GetAnalytics(ctx context.Context, userID uint64, ye
 		return nil, err
 	}
 
-	var totalIncome, totalExpense float64
-	dailyIncome := make([]float64, daysInMonth+1)
-	dailyExpense := make([]float64, daysInMonth+1)
-	var weekdayExpense [7]float64
+	var totalIncome, totalExpense money.Cents
+	dailyIncome := make([]money.Cents, daysInMonth+1)
+	dailyExpense := make([]money.Cents, daysInMonth+1)
+	var weekdayExpense [7]money.Cents
 
 	expenseCatAcc := make(map[string]*categoryAcc)
 	incomeCatAcc := make(map[string]*categoryAcc)
 	expenseTxs := make([]model.Transaction, 0)
 
 	for _, tx := range items {
+		amt := money.FromFloat(tx.Amount)
 		switch tx.Type {
 		case model.TypeIncome:
-			totalIncome += tx.Amount
+			totalIncome += amt
 			if tx.Date != nil {
 				d := tx.Date.Day()
 				if d >= 1 && d <= daysInMonth {
-					dailyIncome[d] += tx.Amount
+					dailyIncome[d] += amt
 				}
 			}
 			accumulateCategory(incomeCatAcc, tx)
 		case model.TypeExpense:
-			totalExpense += tx.Amount
+			totalExpense += amt
 			if tx.Date != nil {
 				d := tx.Date.Day()
 				if d >= 1 && d <= daysInMonth {
-					dailyExpense[d] += tx.Amount
+					dailyExpense[d] += amt
 				}
 				wd := int(tx.Date.Weekday())
-				weekdayExpense[wd] += tx.Amount
+				weekdayExpense[wd] += amt
 			}
 			accumulateCategory(expenseCatAcc, tx)
 			expenseTxs = append(expenseTxs, tx)
 		}
 	}
 
-	income := round2(totalIncome)
-	expense := round2(totalExpense)
-	balance := round2(income - expense)
+	income := totalIncome.Float64()
+	expense := totalExpense.Float64()
+	balance := (totalIncome - totalExpense).Float64()
 
-	var prevIncomeRaw, prevExpenseRaw float64
+	var prevIncomeCents, prevExpenseCents money.Cents
 	for _, row := range prevRows {
+		amt := money.FromFloat(row.Total)
 		switch row.Type {
 		case model.TypeIncome:
-			prevIncomeRaw += row.Total
+			prevIncomeCents += amt
 		case model.TypeExpense:
-			prevExpenseRaw += row.Total
+			prevExpenseCents += amt
 		}
 	}
-	prevIncome := round2(prevIncomeRaw)
-	prevExpense := round2(prevExpenseRaw)
-	prevBalance := round2(prevIncome - prevExpense)
+	prevIncome := prevIncomeCents.Float64()
+	prevExpense := prevExpenseCents.Float64()
+	prevBalance := (prevIncomeCents - prevExpenseCents).Float64()
 
 	var dailyAvgExpense float64
 	if elapsedDays > 0 {
@@ -301,21 +334,21 @@ func (s *TransactionService) GetAnalytics(ctx context.Context, userID uint64, ye
 	}
 
 	dailySeries := make([]dto.DailyAnalyticsPoint, 0, daysInMonth)
-	var runningBalance float64
+	var runningBalance money.Cents
 	for d := 1; d <= daysInMonth; d++ {
 		dayDate := time.Date(year, time.Month(month), d, 0, 0, 0, 0, time.UTC)
-		dayInc := round2(dailyIncome[d])
-		dayExp := round2(dailyExpense[d])
-		net := round2(dayInc - dayExp)
-		runningBalance = round2(runningBalance + net)
+		dayInc := dailyIncome[d].Float64()
+		dayExp := dailyExpense[d].Float64()
+		netCents := dailyIncome[d] - dailyExpense[d]
+		runningBalance += netCents
 		dailySeries = append(dailySeries, dto.DailyAnalyticsPoint{
 			Date:              dayDate.Format("2006-01-02"),
 			Day:               d,
 			Weekday:           int(dayDate.Weekday()),
 			Income:            dayInc,
 			Expense:           dayExp,
-			Net:               net,
-			CumulativeBalance: runningBalance,
+			Net:               netCents.Float64(),
+			CumulativeBalance: runningBalance.Float64(),
 		})
 	}
 
@@ -365,7 +398,7 @@ func (s *TransactionService) GetAnalytics(ctx context.Context, userID uint64, ye
 type categoryAcc struct {
 	categoryID *uint64
 	name       string
-	amount     float64
+	amount     money.Cents
 	count      int
 }
 
@@ -388,14 +421,14 @@ func accumulateCategory(accMap map[string]*categoryAcc, tx model.Transaction) {
 	} else if entry.categoryID == nil && tx.CategoryID != nil {
 		entry.categoryID = tx.CategoryID
 	}
-	entry.amount += tx.Amount
+	entry.amount += money.FromFloat(tx.Amount)
 	entry.count++
 }
 
 func buildCategoryBreakdown(accMap map[string]*categoryAcc, total float64) []dto.CategoryBreakdownItem {
 	items := make([]dto.CategoryBreakdownItem, 0, len(accMap))
 	for _, entry := range accMap {
-		amt := round2(entry.amount)
+		amt := entry.amount.Float64()
 		var pct float64
 		if total > 0 {
 			pct = round2(amt / total * 100)
@@ -420,7 +453,7 @@ func buildCategoryBreakdown(accMap map[string]*categoryAcc, total float64) []dto
 	return items
 }
 
-func buildWeekdayStats(year, month, elapsedDays int, weekdayTotals [7]float64) ([]dto.WeekdayStat, float64, float64) {
+func buildWeekdayStats(year, month, elapsedDays int, weekdayTotals [7]money.Cents) ([]dto.WeekdayStat, float64, float64) {
 	var dayCounts [7]int
 	for d := 1; d <= elapsedDays; d++ {
 		wd := int(time.Date(year, time.Month(month), d, 0, 0, 0, 0, time.UTC).Weekday())
@@ -428,11 +461,11 @@ func buildWeekdayStats(year, month, elapsedDays int, weekdayTotals [7]float64) (
 	}
 
 	stats := make([]dto.WeekdayStat, 7)
-	var monFriTotal, satSunTotal float64
+	var monFriTotal, satSunTotal money.Cents
 	var monFriDays, satSunDays int
 
 	for wd := 0; wd < 7; wd++ {
-		total := round2(weekdayTotals[wd])
+		total := weekdayTotals[wd].Float64()
 		cnt := dayCounts[wd]
 		var avg float64
 		if cnt > 0 {
@@ -455,10 +488,10 @@ func buildWeekdayStats(year, month, elapsedDays int, weekdayTotals [7]float64) (
 
 	var weekdayAvg, weekendAvg float64
 	if monFriDays > 0 {
-		weekdayAvg = round2(monFriTotal / float64(monFriDays))
+		weekdayAvg = round2(monFriTotal.Float64() / float64(monFriDays))
 	}
 	if satSunDays > 0 {
-		weekendAvg = round2(satSunTotal / float64(satSunDays))
+		weekendAvg = round2(satSunTotal.Float64() / float64(satSunDays))
 	}
 	return stats, weekdayAvg, weekendAvg
 }
@@ -594,6 +627,9 @@ func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.
 	if err != nil {
 		return nil, ErrInvalidDate
 	}
+	if err := s.validateCategoryForUser(ctx, userID, req.CategoryID, req.Type); err != nil {
+		return nil, err
+	}
 	catID := req.CategoryID
 	tx := &model.Transaction{
 		UserID:     userID,
@@ -628,6 +664,9 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 	parsedDate, err := time.Parse("2006-01-02", req.Date)
 	if err != nil {
 		return ErrInvalidDate
+	}
+	if err := s.validateCategoryForUser(ctx, userID, req.CategoryID, req.Type); err != nil {
+		return err
 	}
 
 	if err := s.txRepo.UpdateFields(ctx, txID, map[string]any{

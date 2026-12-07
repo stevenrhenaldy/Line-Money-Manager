@@ -68,6 +68,7 @@
 
     const payload: ExportPayload = {
       email: trimmedEmail,
+      format,
     };
     if (startDate) {
       payload.start_date = startDate;

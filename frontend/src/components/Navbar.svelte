@@ -11,7 +11,7 @@
 
   interface Props {
     user: AuthUser;
-    currentRoute: 'dashboard' | 'analytics' | 'new' | 'edit' | 'export' | 'settings' | 'help';
+    currentRoute: 'dashboard' | 'analytics' | 'new' | 'edit' | 'export' | 'invoices' | 'settings' | 'help';
     onLogout: () => void;
   }
 
@@ -29,11 +29,17 @@
   ] as const;
 
   const secondaryNavItems = [
+    { route: 'invoices', href: '#/invoices', labelKey: 'nav.invoices' },
     { route: 'settings', href: '#/settings', labelKey: 'nav.settings' },
     { route: 'help', href: '#/help', labelKey: 'nav.help' },
   ] as const;
 
-  const mobileNavItems = [...primaryNavItems, ...secondaryNavItems];
+  const isTwdUser = $derived(user.currency_code === 'TWD');
+  const mobileNavItems = $derived(
+    isTwdUser
+      ? [...primaryNavItems, ...secondaryNavItems]
+      : [...primaryNavItems, ...secondaryNavItems.filter((item) => item.route !== 'invoices')],
+  );
 
   function closeMenus() {
     userMenuOpen = false;
@@ -210,6 +216,17 @@
               {displayName}
             </div>
             <hr class="dropdown-divider my-1" />
+            {#if isTwdUser}
+              <a
+                class="dropdown-item"
+                class:active={currentRoute === 'invoices'}
+                href="#/invoices"
+                role="menuitem"
+                onclick={closeMenus}
+              >
+                {t(lang, 'nav.invoices')}
+              </a>
+            {/if}
             <a
               class="dropdown-item"
               class:active={currentRoute === 'settings'}

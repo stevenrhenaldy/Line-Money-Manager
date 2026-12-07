@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 
@@ -27,19 +26,19 @@ func (ctrl *ExportController) Export(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 
 	var req dto.ExportRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+	if !bindJSON(c, &req) {
 		return
 	}
 
 	if err := ctrl.exportService.ExportAndEmail(c.Request.Context(), userID, req); err != nil {
 		switch {
-		case errors.Is(err, service.ErrInvalidDate):
+		case errors.Is(err, service.ErrInvalidDate),
+			errors.Is(err, service.ErrInvalidExportFormat):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 		default:
-			log.Printf("[export] export error: %v", err)
+			logError(c, "export", "export transactions", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to export transactions"})
 		}
 		return
@@ -83,7 +82,7 @@ func (ctrl *ExportController) Download(c *gin.Context) {
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 		default:
-			log.Printf("[export] download error: %v", err)
+			logError(c, "export", "download transactions", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to export transactions"})
 		}
 		return

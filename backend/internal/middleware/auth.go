@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -11,7 +12,12 @@ import (
 const (
 	ContextUserIDKey     = "auth_user_id"
 	ContextLineUserIDKey = "auth_line_user_id"
+	JWTIssuer            = "line-money-manager"
 )
+
+type UserExistenceChecker interface {
+	UserExists(ctx context.Context, id uint64) (bool, error)
+}
 
 type JWTClaims struct {
 	UserID     uint64 `json:"uid"`
@@ -19,7 +25,12 @@ type JWTClaims struct {
 	jwt.RegisteredClaims
 }
 
-func JWTAuth(secret string) gin.HandlerFunc {
+func JWTAuth(secret string, checker ...UserExistenceChecker) gin.HandlerFunc {
+	var userChecker UserExistenceChecker
+	if len(checker) > 0 {
+		userChecker = checker[0]
+	}
+
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" || !strings.HasPrefix(header, "Bearer ") {
@@ -29,15 +40,33 @@ func JWTAuth(secret string) gin.HandlerFunc {
 
 		tokenStr := strings.TrimPrefix(header, "Bearer ")
 		claims := &JWTClaims{}
-		token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
-			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-				return nil, jwt.ErrSignatureInvalid
-			}
-			return []byte(secret), nil
-		})
-		if err != nil || !token.Valid {
+		token, err := jwt.ParseWithClaims(
+			tokenStr,
+			claims,
+			func(t *jwt.Token) (any, error) {
+				if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+					return nil, jwt.ErrSignatureInvalid
+				}
+				return []byte(secret), nil
+			},
+			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+			jwt.WithExpirationRequired(),
+		)
+		if err != nil || !token.Valid || claims.UserID == 0 {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
 			return
+		}
+		if claims.Issuer != "" && claims.Issuer != JWTIssuer {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
+			return
+		}
+
+		if userChecker != nil {
+			exists, err := userChecker.UserExists(c.Request.Context(), claims.UserID)
+			if err == nil && !exists {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+				return
+			}
 		}
 
 		c.Set(ContextUserIDKey, claims.UserID)

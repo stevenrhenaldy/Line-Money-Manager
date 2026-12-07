@@ -20,61 +20,136 @@ import (
 	"gorm.io/gorm"
 )
 
-func NewRouter(
-	cfg *config.Config,
-	db *gorm.DB,
-	cache *database.Cache,
-	authCtrl *controller.AuthController,
-	txCtrl *controller.TransactionController,
-	catCtrl *controller.CategoryController,
-	exportCtrl *controller.ExportController,
-	webhookCtrl *controller.WebhookController,
-	searchSvc *service.SearchService,
-) *gin.Engine {
+const (
+	maxJSONBodyBytes   int64 = 1 << 20 // 1 MiB
+	maxUploadBodyBytes int64 = 3 << 20 // 3 MiB
+)
+
+type Dependencies struct {
+	Config        *config.Config
+	DB            *gorm.DB
+	Cache         *database.Cache
+	UserChecker   middleware.UserExistenceChecker
+	SearchService *service.SearchService
+	AuthCtrl      *controller.AuthController
+	TxCtrl        *controller.TransactionController
+	CatCtrl       *controller.CategoryController
+	ExportCtrl    *controller.ExportController
+	WebhookCtrl   *controller.WebhookController
+	BudgetCtrl    *controller.BudgetController
+	RecurringCtrl *controller.RecurringController
+	InvoiceCtrl   *controller.InvoiceController
+}
+
+func NewRouter(deps Dependencies) *gin.Engine {
+	cfg := deps.Config
+
 	r := gin.New()
 	var proxies []string
 	if len(cfg.TrustedProxies) > 0 {
 		proxies = cfg.TrustedProxies
 	}
 	if err := r.SetTrustedProxies(proxies); err != nil {
-		slog.Warn("invalid trusted proxies config", "error", err)
+		slog.Error("invalid trusted proxies config, disabling trusted proxies", "error", err)
+		_ = r.SetTrustedProxies(nil)
 	}
-	r.Use(middleware.RequestLogger(), gin.Recovery(), middleware.SecurityHeaders())
-	r.Use(cors.New(cors.Config{
-		AllowOrigins: cfg.CORSAllowedOrigins,
-		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders: []string{"Origin", "Content-Type", "Authorization"},
-	}))
 
-	r.GET("/health", healthHandler(db, cache, searchSvc))
-	r.GET("/metrics", metrics.Handler(db, cfg.MetricsToken))
-	r.POST("/webhook", webhookCtrl.Handle)
+	r.Use(
+		middleware.RequestID(),
+		middleware.RequestLogger(),
+		gin.Recovery(),
+		middleware.SecurityHeaders(),
+		cors.New(cors.Config{
+			AllowOrigins: cfg.CORSAllowedOrigins,
+			AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+			AllowHeaders: []string{"Origin", "Content-Type", "Authorization"},
+		}),
+	)
+
+	r.GET("/health", healthHandler(deps.DB, deps.Cache, deps.SearchService))
+	r.GET("/metrics", metrics.Handler(deps.DB, cfg.MetricsToken))
+	r.POST("/webhook", middleware.MaxBodyBytes(maxJSONBodyBytes), deps.WebhookCtrl.Handle)
 
 	v1 := r.Group("/api/v1")
 	{
-		v1.GET("/config", authCtrl.GetConfig)
-		v1.POST("/auth/liff", middleware.RateLimit(cache, "auth_liff", 20, time.Minute, middleware.KeyByIP), authCtrl.LiffLogin)
+		v1.GET("/config", deps.AuthCtrl.GetConfig)
+		v1.POST(
+			"/auth/liff",
+			middleware.MaxBodyBytes(maxJSONBodyBytes),
+			middleware.RateLimit(deps.Cache, "auth_liff", 20, time.Minute, middleware.KeyByIP),
+			deps.AuthCtrl.LiffLogin,
+		)
 
-		protected := v1.Group("", middleware.JWTAuth(cfg.JWTSecret))
+		protected := v1.Group("", middleware.JWTAuth(cfg.JWTSecret, deps.UserChecker))
 		{
-			protected.GET("/auth/me", authCtrl.Me)
-			protected.PUT("/auth/me", authCtrl.UpdatePreferences)
-			protected.GET("/settings/options", authCtrl.SettingsOptions)
+			jsonProtected := protected.Group("", middleware.MaxBodyBytes(maxJSONBodyBytes))
+			{
+				jsonProtected.GET("/auth/me", deps.AuthCtrl.Me)
+				jsonProtected.PUT("/auth/me", deps.AuthCtrl.UpdatePreferences)
+				jsonProtected.GET("/settings/options", deps.AuthCtrl.SettingsOptions)
 
-			protected.GET("/transactions", txCtrl.List)
-			protected.GET("/transactions/analytics", txCtrl.Analytics)
-			protected.GET("/transactions/trends", txCtrl.Trends)
-			protected.GET("/transactions/search", txCtrl.Search)
-			protected.POST("/transactions", txCtrl.Create)
-			protected.GET("/transactions/:id", txCtrl.Show)
-			protected.PUT("/transactions/:id", txCtrl.Update)
-			protected.DELETE("/transactions/:id", txCtrl.Delete)
+				jsonProtected.GET("/transactions", deps.TxCtrl.List)
+				jsonProtected.GET(
+					"/transactions/analytics",
+					middleware.RateLimit(deps.Cache, "transactions_analytics", 60, time.Minute, middleware.KeyByUserOrIP),
+					deps.TxCtrl.Analytics,
+				)
+				jsonProtected.GET("/transactions/trends", deps.TxCtrl.Trends)
+				jsonProtected.GET(
+					"/transactions/search",
+					middleware.RateLimit(deps.Cache, "transactions_search", 60, time.Minute, middleware.KeyByUserOrIP),
+					deps.TxCtrl.Search,
+				)
+				jsonProtected.POST("/transactions", deps.TxCtrl.Create)
+				jsonProtected.GET("/transactions/:id", deps.TxCtrl.Show)
+				jsonProtected.PUT("/transactions/:id", deps.TxCtrl.Update)
+				jsonProtected.DELETE("/transactions/:id", deps.TxCtrl.Delete)
 
-			protected.GET("/categories", catCtrl.List)
-			protected.POST("/categories", catCtrl.Create)
-			protected.DELETE("/categories/:id", catCtrl.Delete)
-			protected.POST("/export", middleware.RateLimit(cache, "export", 5, 10*time.Minute, middleware.KeyByUserOrIP), exportCtrl.Export)
-			protected.GET("/export/download", middleware.RateLimit(cache, "export_download", 15, time.Minute, middleware.KeyByUserOrIP), exportCtrl.Download)
+				jsonProtected.GET("/categories", deps.CatCtrl.List)
+				jsonProtected.POST("/categories", deps.CatCtrl.Create)
+				jsonProtected.DELETE("/categories/:id", deps.CatCtrl.Delete)
+
+				jsonProtected.POST(
+					"/export",
+					middleware.RateLimit(deps.Cache, "export", 3, 15*time.Minute, middleware.KeyByUserOrIP),
+					deps.ExportCtrl.Export,
+				)
+				jsonProtected.GET(
+					"/export/download",
+					middleware.RateLimit(deps.Cache, "export_download", 15, time.Minute, middleware.KeyByUserOrIP),
+					deps.ExportCtrl.Download,
+				)
+
+				if deps.BudgetCtrl != nil {
+					jsonProtected.GET("/budgets", deps.BudgetCtrl.GetStatus)
+					jsonProtected.PUT("/budgets", deps.BudgetCtrl.Upsert)
+					jsonProtected.DELETE("/budgets/:id", deps.BudgetCtrl.Delete)
+				}
+				if deps.RecurringCtrl != nil {
+					jsonProtected.GET("/recurring", deps.RecurringCtrl.List)
+					jsonProtected.POST("/recurring", deps.RecurringCtrl.Create)
+					jsonProtected.PATCH("/recurring/:id", deps.RecurringCtrl.Toggle)
+					jsonProtected.DELETE("/recurring/:id", deps.RecurringCtrl.Delete)
+				}
+				if deps.InvoiceCtrl != nil {
+					jsonProtected.GET("/invoices", deps.InvoiceCtrl.List)
+					jsonProtected.GET("/invoices/draws", deps.InvoiceCtrl.GetDraw)
+					jsonProtected.POST(
+						"/invoices/check",
+						middleware.RateLimit(deps.Cache, "invoices_check", 30, time.Minute, middleware.KeyByUserOrIP),
+						deps.InvoiceCtrl.CheckLottery,
+					)
+				}
+			}
+
+			if deps.InvoiceCtrl != nil {
+				protected.POST(
+					"/invoices/import-csv",
+					middleware.MaxBodyBytes(maxUploadBodyBytes),
+					middleware.RateLimit(deps.Cache, "invoices_import_csv", 5, time.Minute, middleware.KeyByUserOrIP),
+					deps.InvoiceCtrl.ImportCSV,
+				)
+			}
 		}
 	}
 

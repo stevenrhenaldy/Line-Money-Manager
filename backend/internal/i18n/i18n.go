@@ -3,6 +3,8 @@ package i18n
 import (
 	"fmt"
 	"strings"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 )
 
 const defaultLang = "en"
@@ -67,6 +69,8 @@ var translations = map[string]map[string]string{
 		"receipt_rate_limited":   "Too many receipt scans in a short time. Please try again in a few minutes.",
 		"receipt_too_large":      "Receipt image is too large. Please send a smaller photo.",
 		"receipt_pick_category":  "Please choose a category for this receipt:",
+		"budget_warning_near":    "⚠️ Budget alert: %s is at %.0f%% (%s%s / %s%s)",
+		"budget_warning_over":    "🚨 Over budget: %s reached %.0f%% (%s%s / %s%s)",
 	},
 	"zh-TW": {
 		"welcome":                "嗨 %s，\n我是 Money Manager！\n我會協助您記錄每天的收入與支出。\n首先，讓我們先完成帳戶設定。",
@@ -127,6 +131,8 @@ var translations = map[string]map[string]string{
 		"receipt_rate_limited":   "短時間內掃描過多收據，請稍候幾分鐘再試。",
 		"receipt_too_large":      "收據圖片過大，請傳送較小的照片。",
 		"receipt_pick_category":  "請為此筆收據選擇分類：",
+		"budget_warning_near":    "⚠️ 預算提醒：%s 已達 %.0f%%（%s%s / %s%s）",
+		"budget_warning_over":    "🚨 超出預算：%s 已達 %.0f%%（%s%s / %s%s）",
 	},
 	"id": {
 		"welcome":                "Hai %s,\nSaya Money Manager!\nSaya akan membantu Anda mencatat pemasukan dan pengeluaran.\nPertama, mari atur akun Anda.",
@@ -187,6 +193,8 @@ var translations = map[string]map[string]string{
 		"receipt_rate_limited":   "Terlalu banyak pemindaian struk dalam waktu singkat. Silakan coba lagi beberapa menit lagi.",
 		"receipt_too_large":      "Gambar struk terlalu besar. Silakan kirim foto yang lebih kecil.",
 		"receipt_pick_category":  "Silakan pilih kategori untuk struk ini:",
+		"budget_warning_near":    "⚠️ Peringatan anggaran: %s mencapai %.0f%% (%s%s / %s%s)",
+		"budget_warning_over":    "🚨 Melebihi anggaran: %s mencapai %.0f%% (%s%s / %s%s)",
 	},
 }
 
@@ -272,13 +280,5 @@ func CategoryLabel(langCode, name string) string {
 			return label
 		}
 	}
-	return capitalize(name)
-}
-
-func capitalize(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	return textutil.Capitalize(name)
 }

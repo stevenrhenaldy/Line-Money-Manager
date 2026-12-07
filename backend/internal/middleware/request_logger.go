@@ -1,12 +1,68 @@
 package middleware
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"log/slog"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
 	"github.com/gin-gonic/gin"
 )
+
+const ContextRequestIDKey = "request_id"
+
+// RequestID propagates a validated X-Request-ID header or generates a new 16-byte hex ID.
+func RequestID() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.GetHeader("X-Request-ID")
+		if !isSafeRequestID(id) {
+			id = generateRequestID()
+		}
+		c.Set(ContextRequestIDKey, id)
+		c.Header("X-Request-ID", id)
+		c.Next()
+	}
+}
+
+// GetRequestID returns the request ID stored in the Gin context, or empty string if unset.
+func GetRequestID(c *gin.Context) string {
+	if v, ok := c.Get(ContextRequestIDKey); ok {
+		if id, ok := v.(string); ok {
+			return id
+		}
+	}
+	return ""
+}
+
+func isSafeRequestID(id string) bool {
+	if len(id) < 1 || len(id) > 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		ch := id[i]
+		isUpper := ch >= 'A' && ch <= 'Z'
+		isLower := ch >= 'a' && ch <= 'z'
+		isDigit := ch >= '0' && ch <= '9'
+		isPunct := ch == '.' || ch == '_' || ch == '-'
+		if !isUpper && !isLower && !isDigit && !isPunct {
+			return false
+		}
+	}
+	return true
+}
+
+func generateRequestID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "req-" + time.Now().UTC().Format("20060102150405.000000000")
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func isQuietProbePath(path string) bool {
+	return path == "/health" || path == "/metrics"
+}
 
 // RequestLogger logs completed HTTP requests with structured fields via slog.
 func RequestLogger() gin.HandlerFunc {
@@ -22,8 +78,13 @@ func RequestLogger() gin.HandlerFunc {
 		}
 		metrics.ObserveHTTPRequest(c.Request.Method, routePath, status, duration)
 
+		if status < 400 && isQuietProbePath(c.Request.URL.Path) {
+			return
+		}
+
 		latencyMs := float64(duration.Microseconds()) / 1000.0
 		attrs := []any{
+			"request_id", GetRequestID(c),
 			"method", c.Request.Method,
 			"path", c.Request.URL.Path,
 			"status", status,

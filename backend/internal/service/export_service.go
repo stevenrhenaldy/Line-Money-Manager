@@ -4,25 +4,34 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/wneessen/go-mail"
 	"github.com/xuri/excelize/v2"
 )
+
+const MaxExportRows = 50000
+
+var ErrInvalidExportFormat = errors.New("invalid format, must be xlsx, csv, or pdf")
 
 type ExportService struct {
 	cfg      *config.Config
 	txRepo   *repository.TransactionRepository
 	userRepo *repository.UserRepository
 	sem      chan struct{}
+	wg       sync.WaitGroup
 }
 
 func NewExportService(cfg *config.Config, txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *ExportService {
@@ -32,6 +41,13 @@ func NewExportService(cfg *config.Config, txRepo *repository.TransactionReposito
 		userRepo: userRepo,
 		sem:      make(chan struct{}, 5),
 	}
+}
+
+func (s *ExportService) Wait() {
+	if s == nil {
+		return
+	}
+	s.wg.Wait()
 }
 
 func (s *ExportService) loadExportData(ctx context.Context, userID uint64, startDateStr, endDateStr string) (*model.User, []model.Transaction, error) {
@@ -56,7 +72,7 @@ func (s *ExportService) loadExportData(ctx context.Context, userID uint64, start
 		endDate = &t
 	}
 
-	transactions, err := s.txRepo.ListCompletedByDateRange(ctx, userID, startDate, endDate)
+	transactions, err := s.txRepo.ListCompletedByDateRangeLimited(ctx, userID, startDate, endDate, MaxExportRows)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -136,7 +152,30 @@ func (s *ExportService) BuildPDF(ctx context.Context, userID uint64, startDateSt
 }
 
 func (s *ExportService) ExportAndEmail(ctx context.Context, userID uint64, req dto.ExportRequest) error {
-	buf, _, err := s.BuildExcel(ctx, userID, req.StartDate, req.EndDate)
+	format := strings.ToLower(strings.TrimSpace(req.Format))
+	if format == "" {
+		format = "xlsx"
+	}
+
+	var (
+		buf      *bytes.Buffer
+		filename string
+		mimeType string
+		err      error
+	)
+	switch format {
+	case "xlsx":
+		buf, filename, err = s.BuildExcel(ctx, userID, req.StartDate, req.EndDate)
+		mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	case "csv":
+		buf, filename, err = s.BuildCSV(ctx, userID, req.StartDate, req.EndDate)
+		mimeType = "text/csv; charset=utf-8"
+	case "pdf":
+		buf, filename, err = s.BuildPDF(ctx, userID, req.StartDate, req.EndDate)
+		mimeType = "application/pdf"
+	default:
+		return ErrInvalidExportFormat
+	}
 	if err != nil {
 		return err
 	}
@@ -146,7 +185,9 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uint64, req d
 		return err
 	}
 
+	s.wg.Add(1)
 	go func() {
+		defer s.wg.Done()
 		if s.sem != nil {
 			s.sem <- struct{}{}
 			defer func() { <-s.sem }()
@@ -155,7 +196,7 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uint64, req d
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
-		if err := s.sendEmailWithAttachment(bgCtx, user, req.Email, buf); err != nil {
+		if err := s.sendEmailWithAttachment(bgCtx, user, req.Email, buf, filename, mimeType); err != nil {
 			slog.Error("async export email failed", "user_id", userID, "email", req.Email, "error", err)
 			return
 		}
@@ -175,51 +216,49 @@ func buildExcelBuffer(user *model.User, transactions []model.Transaction) (*byte
 	headers := []string{"No.", "Date", "Category", "Note", "Income/Expense", "Currency", "Income", "Expense", "Account"}
 	for idx, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(idx+1, 1)
-		_ = f.SetCellValue(sheet, cell, h)
+		_ = f.SetCellStr(sheet, cell, h)
 	}
 
 	boldStyle, _ := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}})
 	_ = f.SetRowStyle(sheet, 1, 1, boldStyle)
 
-	var runningBalance float64
+	var runningBalance money.Cents
 	currencyCode := user.CurrencyCode()
 
 	for i, tx := range transactions {
 		row := i + 2
-		dateStr := ""
-		if tx.Date != nil {
-			dateStr = tx.Date.Format("2006-01-02")
-		}
-		catName := ""
-		if tx.Category != nil {
-			catName = tx.Category.Name
-		}
+		dateStr, catName := txDateAndCategory(tx)
+		amt := money.FromFloat(tx.Amount)
 
 		var incomeVal, expenseVal any
 		if tx.Type == model.TypeIncome {
-			runningBalance = round2(runningBalance + tx.Amount)
-			incomeVal = round2(tx.Amount)
+			runningBalance += amt
+			incomeVal = amt.Float64()
 			expenseVal = ""
 		} else {
-			runningBalance = round2(runningBalance - tx.Amount)
+			runningBalance -= amt
 			incomeVal = ""
-			expenseVal = round2(tx.Amount)
+			expenseVal = amt.Float64()
 		}
 
 		values := []any{
 			i + 1,
 			dateStr,
-			catName,
-			tx.Note,
+			SanitizeCSVCell(catName),
+			SanitizeCSVCell(tx.Note),
 			tx.Type.Label(),
 			currencyCode,
 			incomeVal,
 			expenseVal,
-			round2(runningBalance),
+			runningBalance.Float64(),
 		}
 		for col, v := range values {
 			cell, _ := excelize.CoordinatesToCellName(col+1, row)
-			_ = f.SetCellValue(sheet, cell, v)
+			if strVal, ok := v.(string); ok {
+				_ = f.SetCellStr(sheet, cell, strVal)
+			} else {
+				_ = f.SetCellValue(sheet, cell, v)
+			}
 		}
 	}
 
@@ -258,19 +297,20 @@ func buildCSVBuffer(user *model.User, transactions []model.Transaction) (*bytes.
 		return nil, err
 	}
 
-	var runningBalance float64
+	var runningBalance money.Cents
 	currencyCode := user.CurrencyCode()
 	decimals := user.CurrencyDecimals()
 
 	for i, tx := range transactions {
 		dateStr, catName := txDateAndCategory(tx)
+		amt := money.FromFloat(tx.Amount)
 		var incomeStr, expenseStr string
 		if tx.Type == model.TypeIncome {
-			runningBalance = round2(runningBalance + tx.Amount)
-			incomeStr = formatExportAmount(tx.Amount, decimals)
+			runningBalance += amt
+			incomeStr = formatExportAmount(amt.Float64(), decimals)
 		} else {
-			runningBalance = round2(runningBalance - tx.Amount)
-			expenseStr = formatExportAmount(tx.Amount, decimals)
+			runningBalance -= amt
+			expenseStr = formatExportAmount(amt.Float64(), decimals)
 		}
 
 		record := []string{
@@ -282,7 +322,7 @@ func buildCSVBuffer(user *model.User, transactions []model.Transaction) (*bytes.
 			currencyCode,
 			incomeStr,
 			expenseStr,
-			formatExportAmount(runningBalance, decimals),
+			formatExportAmount(runningBalance.Float64(), decimals),
 		}
 		if err := w.Write(record); err != nil {
 			return nil, err
@@ -319,20 +359,21 @@ func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDat
 	subtitle := fmt.Sprintf("Account: %s | Period: %s | Currency: %s", accountName, period, currencyCode)
 	headers := []string{"No.", "Date", "Category", "Note", "Type", "Income", "Expense", "Balance"}
 
-	var totalIncome, totalExpense, runningBalance float64
+	var totalIncome, totalExpense, runningBalance money.Cents
 	rows := make([][]string, 0, len(transactions))
 
 	for i, tx := range transactions {
 		dateStr, catName := txDateAndCategory(tx)
+		amt := money.FromFloat(tx.Amount)
 		var incomeStr, expenseStr string
 		if tx.Type == model.TypeIncome {
-			totalIncome += tx.Amount
-			runningBalance = round2(runningBalance + tx.Amount)
-			incomeStr = formatExportAmount(tx.Amount, decimals)
+			totalIncome += amt
+			runningBalance += amt
+			incomeStr = formatExportAmount(amt.Float64(), decimals)
 		} else {
-			totalExpense += tx.Amount
-			runningBalance = round2(runningBalance - tx.Amount)
-			expenseStr = formatExportAmount(tx.Amount, decimals)
+			totalExpense += amt
+			runningBalance -= amt
+			expenseStr = formatExportAmount(amt.Float64(), decimals)
 		}
 
 		rows = append(rows, []string{
@@ -343,22 +384,22 @@ func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDat
 			tx.Type.Label(),
 			incomeStr,
 			expenseStr,
-			formatExportAmount(runningBalance, decimals),
+			formatExportAmount(runningBalance.Float64(), decimals),
 		})
 	}
 
-	netBalance := round2(totalIncome - totalExpense)
+	netBalance := totalIncome - totalExpense
 	summaryLines := []string{
 		fmt.Sprintf("Transactions: %d", len(transactions)),
-		fmt.Sprintf("Total Income: %s %s", currencyCode, formatExportAmount(totalIncome, decimals)),
-		fmt.Sprintf("Total Expense: %s %s", currencyCode, formatExportAmount(totalExpense, decimals)),
-		fmt.Sprintf("Net Balance: %s %s", currencyCode, formatExportAmount(netBalance, decimals)),
+		fmt.Sprintf("Total Income: %s %s", currencyCode, formatExportAmount(totalIncome.Float64(), decimals)),
+		fmt.Sprintf("Total Expense: %s %s", currencyCode, formatExportAmount(totalExpense.Float64(), decimals)),
+		fmt.Sprintf("Net Balance: %s %s", currencyCode, formatExportAmount(netBalance.Float64(), decimals)),
 	}
 
 	return GenerateStatementPDF(title, subtitle, headers, rows, summaryLines)
 }
 
-func (s *ExportService) sendEmailWithAttachment(ctx context.Context, user *model.User, toEmail string, xlsx *bytes.Buffer) error {
+func (s *ExportService) sendEmailWithAttachment(ctx context.Context, user *model.User, toEmail string, attachment *bytes.Buffer, filename, mimeType string) error {
 	m := mail.NewMsg()
 	from := s.cfg.SMTPFrom
 	if from == "" {
@@ -370,14 +411,16 @@ func (s *ExportService) sendEmailWithAttachment(ctx context.Context, user *model
 	if err := m.To(toEmail); err != nil {
 		return err
 	}
-	m.Subject(fmt.Sprintf("Money Manager Export - %s", user.DisplayName))
+	safeName := textutil.SanitizeHeaderValue(user.DisplayName, 64)
+	m.Subject(fmt.Sprintf("Money Manager Export - %s", safeName))
 
 	body := fmt.Sprintf(
-		"Hi %s,\n\nThank you for using Money Manager. Your transaction log is attached as transaction.xlsx.\n",
-		user.DisplayName,
+		"Hi %s,\n\nThank you for using Money Manager. Your transaction log is attached as %s.\n",
+		safeName,
+		filename,
 	)
 	m.SetBodyString(mail.TypeTextPlain, body)
-	if err := m.AttachReader("transaction.xlsx", bytes.NewReader(xlsx.Bytes())); err != nil {
+	if err := m.AttachReader(filename, bytes.NewReader(attachment.Bytes()), mail.WithFileContentType(mail.ContentType(mimeType))); err != nil {
 		return err
 	}
 

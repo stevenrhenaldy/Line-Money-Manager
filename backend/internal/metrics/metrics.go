@@ -38,6 +38,19 @@ type botEventKey struct {
 	status    string
 }
 
+const dbStatsCacheTTL = 30 * time.Second
+
+type httpRouteKey struct {
+	method string
+	route  string
+}
+
+type routeHistogram struct {
+	buckets []uint64
+	count   uint64
+	sum     float64
+}
+
 // Registry stores in-memory application metrics in a thread-safe manner.
 type Registry struct {
 	mu                  sync.RWMutex
@@ -45,12 +58,20 @@ type Registry struct {
 	httpDurationBuckets []uint64
 	httpDurationCount   uint64
 	httpDurationSum     float64
+	httpRouteDurations  map[httpRouteKey]*routeHistogram
 	botEvents           map[botEventKey]uint64
 
 	redisHits   atomic.Uint64
 	redisMisses atomic.Uint64
 	redisErrors atomic.Uint64
 	redisOther  map[string]uint64
+
+	dbStatsMu       sync.Mutex
+	dbStatsCachedAt time.Time
+	cachedUsers     int64
+	cachedHasUsers  bool
+	cachedActive30d int64
+	cachedHasActive bool
 }
 
 // NewRegistry creates an isolated metrics registry.
@@ -58,6 +79,7 @@ func NewRegistry() *Registry {
 	return &Registry{
 		httpRequests:        make(map[httpRequestKey]uint64),
 		httpDurationBuckets: make([]uint64, len(httpDurationBuckets)),
+		httpRouteDurations:  make(map[httpRouteKey]*routeHistogram),
 		botEvents:           make(map[botEventKey]uint64),
 		redisOther:          make(map[string]uint64),
 	}
@@ -108,6 +130,20 @@ func (r *Registry) ObserveHTTPRequest(method, route string, status int, duration
 			r.httpDurationBuckets[i]++
 		}
 	}
+
+	rkey := httpRouteKey{method: method, route: route}
+	rh, ok := r.httpRouteDurations[rkey]
+	if !ok {
+		rh = &routeHistogram{buckets: make([]uint64, len(httpDurationBuckets))}
+		r.httpRouteDurations[rkey] = rh
+	}
+	rh.count++
+	rh.sum += secs
+	for i, bound := range httpDurationBuckets {
+		if secs <= bound {
+			rh.buckets[i]++
+		}
+	}
 }
 
 // IncBotEvent increments the LINE bot event counter on the registry.
@@ -150,15 +186,7 @@ func (r *Registry) Handler(db *gorm.DB, token string) gin.HandlerFunc {
 		var usersTotal, activeUsers30d int64
 		var hasUsersTotal, hasActiveUsers30d bool
 		if db != nil {
-			ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
-			defer cancel()
-
-			if err := db.WithContext(ctx).Raw("SELECT COUNT(*) FROM users").Scan(&usersTotal).Error; err == nil {
-				hasUsersTotal = true
-			}
-			if err := db.WithContext(ctx).Raw("SELECT COUNT(DISTINCT user_id) FROM transactions WHERE created_at >= NOW() - INTERVAL '30 days'").Scan(&activeUsers30d).Error; err == nil {
-				hasActiveUsers30d = true
-			}
+			hasUsersTotal, usersTotal, hasActiveUsers30d, activeUsers30d = r.getDBStats(c.Request.Context(), db)
 		}
 
 		body := r.render(hasUsersTotal, usersTotal, hasActiveUsers30d, activeUsers30d)
@@ -173,6 +201,41 @@ func validBearerToken(authHeader, expected string) bool {
 	}
 	provided := strings.TrimPrefix(authHeader, prefix)
 	return subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) == 1
+}
+
+func (r *Registry) getDBStats(parentCtx context.Context, db *gorm.DB) (bool, int64, bool, int64) {
+	r.dbStatsMu.Lock()
+	defer r.dbStatsMu.Unlock()
+
+	if !r.dbStatsCachedAt.IsZero() && time.Since(r.dbStatsCachedAt) < dbStatsCacheTTL {
+		return r.cachedHasUsers, r.cachedUsers, r.cachedHasActive, r.cachedActive30d
+	}
+
+	ctx, cancel := context.WithTimeout(parentCtx, time.Second)
+	defer cancel()
+
+	var usersTotal, activeUsers30d int64
+	var hasUsers, hasActive bool
+	if err := db.WithContext(ctx).Raw("SELECT COUNT(*) FROM users").Scan(&usersTotal).Error; err == nil {
+		hasUsers = true
+	}
+	if err := db.WithContext(ctx).Raw("SELECT COUNT(DISTINCT user_id) FROM transactions WHERE created_at >= NOW() - INTERVAL '30 days'").Scan(&activeUsers30d).Error; err == nil {
+		hasActive = true
+	}
+
+	r.dbStatsCachedAt = time.Now()
+	r.cachedHasUsers = hasUsers
+	r.cachedUsers = usersTotal
+	r.cachedHasActive = hasActive
+	r.cachedActive30d = activeUsers30d
+	return hasUsers, usersTotal, hasActive, activeUsers30d
+}
+
+type httpRouteEntry struct {
+	key     httpRouteKey
+	buckets []uint64
+	count   uint64
+	sum     float64
 }
 
 type httpRequestEntry struct {
@@ -195,6 +258,18 @@ func (r *Registry) render(hasUsersTotal bool, usersTotal int64, hasActiveUsers30
 	copy(bucketCounts, r.httpDurationBuckets)
 	durationCount := r.httpDurationCount
 	durationSum := r.httpDurationSum
+
+	routeEntries := make([]httpRouteEntry, 0, len(r.httpRouteDurations))
+	for k, rh := range r.httpRouteDurations {
+		bc := make([]uint64, len(rh.buckets))
+		copy(bc, rh.buckets)
+		routeEntries = append(routeEntries, httpRouteEntry{
+			key:     k,
+			buckets: bc,
+			count:   rh.count,
+			sum:     rh.sum,
+		})
+	}
 
 	botEntries := make([]botEventEntry, 0, len(r.botEvents))
 	for k, v := range r.botEvents {
@@ -219,6 +294,13 @@ func (r *Registry) render(hasUsersTotal bool, usersTotal int64, hasActiveUsers30
 			return httpEntries[i].key.route < httpEntries[j].key.route
 		}
 		return httpEntries[i].key.status < httpEntries[j].key.status
+	})
+
+	sort.Slice(routeEntries, func(i, j int) bool {
+		if routeEntries[i].key.method != routeEntries[j].key.method {
+			return routeEntries[i].key.method < routeEntries[j].key.method
+		}
+		return routeEntries[i].key.route < routeEntries[j].key.route
 	})
 
 	sort.Slice(botEntries, func(i, j int) bool {
@@ -262,6 +344,31 @@ func (r *Registry) render(hasUsersTotal bool, usersTotal int64, hasActiveUsers30
 	fmt.Fprintf(&b, "lmm_http_request_duration_seconds_bucket%s %d\n", formatLabels(map[string]string{"le": "+Inf"}), durationCount)
 	fmt.Fprintf(&b, "lmm_http_request_duration_seconds_sum %s\n", strconv.FormatFloat(durationSum, 'g', -1, 64))
 	fmt.Fprintf(&b, "lmm_http_request_duration_seconds_count %d\n", durationCount)
+
+	b.WriteString("# HELP lmm_http_route_duration_seconds HTTP request duration in seconds by method and route.\n")
+	b.WriteString("# TYPE lmm_http_route_duration_seconds histogram\n")
+	for _, entry := range routeEntries {
+		for i, bound := range httpDurationBuckets {
+			labels := formatLabels(map[string]string{
+				"method": entry.key.method,
+				"route":  entry.key.route,
+				"le":     strconv.FormatFloat(bound, 'g', -1, 64),
+			})
+			fmt.Fprintf(&b, "lmm_http_route_duration_seconds_bucket%s %d\n", labels, entry.buckets[i])
+		}
+		infLabels := formatLabels(map[string]string{
+			"method": entry.key.method,
+			"route":  entry.key.route,
+			"le":     "+Inf",
+		})
+		fmt.Fprintf(&b, "lmm_http_route_duration_seconds_bucket%s %d\n", infLabels, entry.count)
+		baseLabels := formatLabels(map[string]string{
+			"method": entry.key.method,
+			"route":  entry.key.route,
+		})
+		fmt.Fprintf(&b, "lmm_http_route_duration_seconds_sum%s %s\n", baseLabels, strconv.FormatFloat(entry.sum, 'g', -1, 64))
+		fmt.Fprintf(&b, "lmm_http_route_duration_seconds_count%s %d\n", baseLabels, entry.count)
+	}
 
 	b.WriteString("# HELP lmm_bot_events_total Total number of LINE Bot events processed.\n")
 	b.WriteString("# TYPE lmm_bot_events_total counter\n")

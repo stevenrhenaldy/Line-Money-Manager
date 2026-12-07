@@ -320,3 +320,38 @@ func TestSearchService_SearchFallbackPostgres(t *testing.T) {
 		}
 	})
 }
+
+func TestSearchService_IndexBatchAsyncAndWait(t *testing.T) {
+	var mu sync.Mutex
+	var indexedCount int
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/indexes/transactions/documents" {
+			var docs []searchDoc
+			if err := json.NewDecoder(r.Body).Decode(&docs); err != nil {
+				t.Fatalf("decode docs: %v", err)
+			}
+			mu.Lock()
+			indexedCount += len(docs)
+			mu.Unlock()
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte(`{"taskUid":1}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	svc := NewSearchService(&config.Config{MeiliHost: srv.URL}, nil)
+	svc.IndexBatchAsync([]model.Transaction{
+		{ID: 1, UserID: 1, Type: model.TypeExpense, Amount: 50, Note: "lunch"},
+		{ID: 2, UserID: 1, Type: model.TypeExpense, Amount: 80, Note: "dinner"},
+	})
+	svc.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if indexedCount != 2 {
+		t.Fatalf("indexedCount = %d, want 2", indexedCount)
+	}
+}

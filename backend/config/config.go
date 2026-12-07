@@ -2,6 +2,8 @@ package config
 
 import (
 	"errors"
+	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -26,6 +28,7 @@ type Config struct {
 	DBPassword string
 	DBName     string
 	DBSSLMode  string
+	AutoMigrate bool
 
 	RedisAddr     string
 	RedisPassword string
@@ -74,8 +77,9 @@ func Load() *Config {
 		DBPort:     getEnv("DB_PORT", "5432"),
 		DBUser:     getEnv("DB_USER", "postgres"),
 		DBPassword: getEnv("DB_PASSWORD", "postgres"),
-		DBName:     getEnv("DB_NAME", "money_manager"),
-		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),
+		DBName:      getEnv("DB_NAME", "money_manager"),
+		DBSSLMode:   getEnv("DB_SSLMODE", "disable"),
+		AutoMigrate: getEnvBool("AUTO_MIGRATE", false),
 
 		RedisAddr:     getEnv("REDIS_ADDR", "localhost:6379"),
 		RedisPassword: getEnv("REDIS_PASSWORD", ""),
@@ -103,6 +107,15 @@ func Load() *Config {
 }
 
 func (c *Config) Validate() error {
+	for _, p := range c.TrustedProxies {
+		if net.ParseIP(p) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(p); err != nil {
+			return fmt.Errorf("config error: invalid TRUSTED_PROXIES entry %q", p)
+		}
+	}
+
 	if c.AppEnv != "production" {
 		return nil
 	}
@@ -116,6 +129,35 @@ func (c *Config) Validate() error {
 
 	if c.LineChannelSecret == "" || c.LineChannelSecret == "your-channel-secret" {
 		return errors.New("production config error: LINE_CHANNEL_SECRET must be set to a non-default value")
+	}
+
+	if c.LineChannelAccessToken == "" || c.LineChannelAccessToken == "your-channel-access-token" {
+		return errors.New("production config error: LINE_CHANNEL_ACCESS_TOKEN must be set to a non-default value")
+	}
+
+	if c.LineChannelID == "" || c.LineChannelID == "your-login-or-liff-channel-id" {
+		return errors.New("production config error: LINE_CHANNEL_ID must be set to a non-default value")
+	}
+
+	if c.MetricsToken == "" || len(c.MetricsToken) < 16 {
+		return errors.New("production config error: METRICS_TOKEN must be set to at least 16 characters")
+	}
+
+	if c.RedisAddr != "" && c.RedisPassword == "" {
+		return errors.New("production config error: REDIS_PASSWORD must be set when REDIS_ADDR is configured")
+	}
+
+	if c.MeiliHost != "" && len(c.MeiliMasterKey) < 16 {
+		return errors.New("production config error: MEILI_MASTER_KEY must be at least 16 characters when MEILI_HOST is configured")
+	}
+
+	if len(c.CORSAllowedOrigins) == 0 {
+		return errors.New("production config error: CORS_ALLOWED_ORIGINS must not be empty")
+	}
+	for _, origin := range c.CORSAllowedOrigins {
+		if origin == "*" || origin == "http://localhost:5173" {
+			return fmt.Errorf("production config error: invalid CORS_ALLOWED_ORIGINS entry %q", origin)
+		}
 	}
 
 	return nil
@@ -141,6 +183,15 @@ func getEnv(key, fallback string) string {
 func getEnvInt(key string, fallback int) int {
 	if v := os.Getenv(key); v != "" {
 		if parsed, err := strconv.Atoi(v); err == nil {
+			return parsed
+		}
+	}
+	return fallback
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	if v := os.Getenv(key); v != "" {
+		if parsed, err := strconv.ParseBool(v); err == nil {
 			return parsed
 		}
 	}

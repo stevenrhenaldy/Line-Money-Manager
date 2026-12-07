@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,7 +74,10 @@ func (s *AuthService) AuthenticateLiff(ctx context.Context, idToken string) (*dt
 		UserID:     user.ID,
 		LineUserID: user.LineUserID,
 		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    middleware.JWTIssuer,
+			Subject:   strconv.FormatUint(user.ID, 10),
 			IssuedAt:  jwt.NewNumericDate(now),
+			NotBefore: jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(s.cfg.JWTTTL)),
 		},
 	}

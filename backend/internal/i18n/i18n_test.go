@@ -1,6 +1,9 @@
 package i18n
 
-import "testing"
+import (
+	"testing"
+	"unicode/utf8"
+)
 
 var requiredKeys = []string{
 	"welcome",
@@ -61,6 +64,8 @@ var requiredKeys = []string{
 	"receipt_rate_limited",
 	"receipt_too_large",
 	"receipt_pick_category",
+	"budget_warning_near",
+	"budget_warning_over",
 }
 
 var seededCategories = []string{
@@ -149,5 +154,8 @@ func TestCategoryLabel(t *testing.T) {
 	}
 	if got := CategoryLabel("en", ""); got != "" {
 		t.Errorf("CategoryLabel empty = %q, want empty", got)
+	}
+	if got := CategoryLabel("zh-TW", "早餐"); got != "早餐" || !utf8.ValidString(got) {
+		t.Errorf("CategoryLabel(zh-TW, 早餐) = %q (valid UTF-8: %v), want 早餐", got, utf8.ValidString(got))
 	}
 }

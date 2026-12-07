@@ -145,6 +145,7 @@ export interface ExportPayload {
   email: string;
   start_date?: string;
   end_date?: string;
+  format?: ExportFormat;
 }
 
 export interface AnalyticsSummary {
@@ -212,4 +213,126 @@ export interface AnalyticsResponse {
   income_categories: CategoryBreakdownItem[];
   category_trends: CategoryTrendItem[];
   top_expenses: TransactionItem[];
+}
+
+export interface BudgetStatusItem {
+  id: number;
+  category_id: number | null;
+  category_name: string;
+  limit: number;
+  spent: number;
+  remaining: number;
+  percent: number;
+  status: 'ok' | 'warning' | 'exceeded' | string;
+}
+
+export interface BudgetStatusResponse {
+  year: number;
+  month: number;
+  currency_symbol: string;
+  currency_decimals: number;
+  overall: BudgetStatusItem | null;
+  categories: BudgetStatusItem[];
+}
+
+export interface UpsertBudgetPayload {
+  category_id: number | null;
+  amount: number;
+}
+
+export type RecurringFrequency = 'weekly' | 'monthly';
+
+export interface RecurringTransactionItem {
+  id: number;
+  type: TransactionType;
+  category_id: number;
+  category_name: string;
+  amount: number;
+  note: string;
+  frequency: RecurringFrequency;
+  day_of_week: number;
+  day_of_month: number;
+  next_run_date: string;
+  active: boolean;
+  currency_symbol?: string;
+  currency_decimals?: number;
+}
+
+export interface CreateRecurringPayload {
+  type: TransactionType;
+  category_id: number;
+  amount: number;
+  note: string;
+  frequency: RecurringFrequency;
+  day_of_week: number;
+  day_of_month: number;
+}
+
+export interface InvoiceItem {
+  id: number;
+  invoice_number: string;
+  date: string;
+  amount: number;
+  note: string;
+  category_name: string;
+  currency_symbol?: string;
+  currency_decimals?: number;
+}
+
+export interface InvoiceListResponse {
+  year: number;
+  start_month: number;
+  end_month: number;
+  currency_symbol: string;
+  currency_decimals: number;
+  invoices: InvoiceItem[];
+}
+
+export interface CheckLotteryPayload {
+  year: number;
+  start_month: number;
+  special_prize: string;
+  grand_prize: string;
+  first_prizes: string[];
+}
+
+export interface InvoicePrizeResult {
+  id: number;
+  invoice_number: string;
+  date: string;
+  amount: number;
+  note: string;
+  prize_tier: string;
+  prize_amount: number;
+}
+
+export interface CheckLotteryResponse {
+  year: number;
+  start_month: number;
+  end_month: number;
+  total_checked: number;
+  total_prize: number;
+  winners: InvoicePrizeResult[];
+  results: InvoicePrizeResult[];
+}
+
+export interface InvoiceDrawDTO {
+  year: number;
+  start_month: number;
+  end_month: number;
+  special_prize: string;
+  grand_prize: string;
+  first_prizes: string[];
+  published_at?: string | null;
+}
+
+export interface InvoiceDrawResponse {
+  draw: InvoiceDrawDTO | null;
+}
+
+export interface ImportInvoicesResponse {
+  imported: number;
+  skipped_duplicates: number;
+  skipped_invalid: number;
+  total_rows: number;
 }

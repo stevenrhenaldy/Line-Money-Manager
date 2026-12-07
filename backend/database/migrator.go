@@ -23,8 +23,19 @@ type MigrationStatus struct {
 	AppliedAt *time.Time
 }
 
+const migrationAdvisoryLockID int64 = 72839401
+
+type dbExecutor interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
 // EnsureMigrationsTable creates schema_migrations if it does not already exist.
 func EnsureMigrationsTable(ctx context.Context, db *sql.DB) error {
+	return ensureMigrationsTable(ctx, db)
+}
+
+func ensureMigrationsTable(ctx context.Context, db dbExecutor) error {
 	const query = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
 	version VARCHAR(255) PRIMARY KEY,
@@ -43,11 +54,24 @@ func MigrateUp(ctx context.Context, db *gorm.DB) ([]string, error) {
 		return nil, fmt.Errorf("postgres underlying db: %w", err)
 	}
 
-	if err := EnsureMigrationsTable(ctx, sqlDB); err != nil {
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquire migration connection: %w", err)
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", migrationAdvisoryLockID)
+		_ = conn.Close()
+	}()
+
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationAdvisoryLockID); err != nil {
+		return nil, fmt.Errorf("acquire migration advisory lock: %w", err)
+	}
+
+	if err := ensureMigrationsTable(ctx, conn); err != nil {
 		return nil, err
 	}
 
-	applied, err := loadAppliedMigrations(ctx, sqlDB)
+	applied, err := loadAppliedMigrations(ctx, conn)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +92,7 @@ func MigrateUp(ctx context.Context, db *gorm.DB) ([]string, error) {
 			return newlyApplied, fmt.Errorf("read migration %s: %w", name, err)
 		}
 
-		tx, err := sqlDB.BeginTx(ctx, nil)
+		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return newlyApplied, fmt.Errorf("begin migration tx %s: %w", name, err)
 		}
@@ -145,7 +169,7 @@ func listMigrationFiles() ([]string, error) {
 	return files, nil
 }
 
-func loadAppliedMigrations(ctx context.Context, db *sql.DB) (map[string]time.Time, error) {
+func loadAppliedMigrations(ctx context.Context, db dbExecutor) (map[string]time.Time, error) {
 	rows, err := db.QueryContext(ctx, "SELECT version, applied_at FROM schema_migrations")
 	if err != nil {
 		return nil, fmt.Errorf("query schema_migrations: %w", err)

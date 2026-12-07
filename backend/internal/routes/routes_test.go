@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -55,17 +58,14 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		LineChannelSecret:  "channel-secret",
 	}
 
-	r := NewRouter(
-		cfg,
-		nil,
-		nil,
-		controller.NewAuthController(cfg, nil, nil, nil),
-		controller.NewTransactionController(nil),
-		controller.NewCategoryController(nil),
-		controller.NewExportController(nil),
-		controller.NewWebhookController(cfg, nil),
-		nil,
-	)
+	r := NewRouter(Dependencies{
+		Config:      cfg,
+		AuthCtrl:    controller.NewAuthController(cfg, nil, nil, nil),
+		TxCtrl:      controller.NewTransactionController(nil),
+		CatCtrl:     controller.NewCategoryController(nil),
+		ExportCtrl:  controller.NewExportController(nil),
+		WebhookCtrl: controller.NewWebhookController(cfg, nil),
+	})
 
 	t.Run("GET /api/v1/config returns liff_id and security headers", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/config", nil)
@@ -87,6 +87,15 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}
 		if w.Header().Get("Referrer-Policy") != "strict-origin-when-cross-origin" {
 			t.Fatalf("missing Referrer-Policy header")
+		}
+		if w.Header().Get("Content-Security-Policy") == "" {
+			t.Fatalf("missing Content-Security-Policy header")
+		}
+		if w.Header().Get("Permissions-Policy") == "" {
+			t.Fatalf("missing Permissions-Policy header")
+		}
+		if w.Header().Get("X-Request-ID") == "" {
+			t.Fatalf("missing X-Request-ID header")
 		}
 		if w.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5173" {
 			t.Fatalf("missing CORS header, got %q", w.Header().Get("Access-Control-Allow-Origin"))
@@ -123,17 +132,14 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 			JWTSecret:          "test-secret-key",
 			MetricsToken:       "secret-metrics-token",
 		}
-		protectedRouter := NewRouter(
-			protectedCfg,
-			nil,
-			nil,
-			controller.NewAuthController(protectedCfg, nil, nil, nil),
-			controller.NewTransactionController(nil),
-			controller.NewCategoryController(nil),
-			controller.NewExportController(nil),
-			controller.NewWebhookController(protectedCfg, nil),
-			nil,
-		)
+		protectedRouter := NewRouter(Dependencies{
+			Config:      protectedCfg,
+			AuthCtrl:    controller.NewAuthController(protectedCfg, nil, nil, nil),
+			TxCtrl:      controller.NewTransactionController(nil),
+			CatCtrl:     controller.NewCategoryController(nil),
+			ExportCtrl:  controller.NewExportController(nil),
+			WebhookCtrl: controller.NewWebhookController(protectedCfg, nil),
+		})
 
 		unauthReq := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 		unauthW := httptest.NewRecorder()
@@ -335,17 +341,14 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 			LineLiffID:         "123456-liff",
 			LineChannelSecret:  "channel-secret",
 		}
-		trustedRouter := NewRouter(
-			trustedCfg,
-			nil,
-			nil,
-			controller.NewAuthController(trustedCfg, nil, nil, nil),
-			controller.NewTransactionController(nil),
-			controller.NewCategoryController(nil),
-			controller.NewExportController(nil),
-			controller.NewWebhookController(trustedCfg, nil),
-			nil,
-		)
+		trustedRouter := NewRouter(Dependencies{
+			Config:      trustedCfg,
+			AuthCtrl:    controller.NewAuthController(trustedCfg, nil, nil, nil),
+			TxCtrl:      controller.NewTransactionController(nil),
+			CatCtrl:     controller.NewCategoryController(nil),
+			ExportCtrl:  controller.NewExportController(nil),
+			WebhookCtrl: controller.NewWebhookController(trustedCfg, nil),
+		})
 		trustedRouter.GET("/test-client-ip", func(c *gin.Context) {
 			observedIP = c.ClientIP()
 			c.Status(http.StatusOK)
@@ -354,6 +357,165 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		trustedRouter.ServeHTTP(w, req)
 		if observedIP != "203.0.113.99" {
 			t.Fatalf("expected trusted proxy to yield 203.0.113.99, got %q", observedIP)
+		}
+	})
+	t.Run("Body size limit returns 413 for oversized payloads", func(t *testing.T) {
+		tok := makeTestToken(t, cfg.JWTSecret, 1)
+
+		oversizedJSON := bytes.Repeat([]byte("a"), (1<<20)+100)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/transactions", bytes.NewReader(oversizedJSON))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("expected 413 for oversized JSON body, got %d: %s", w.Code, w.Body.String())
+		}
+
+		webhookReq := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewReader(oversizedJSON))
+		webhookReq.Header.Set("Content-Type", "application/json")
+		webhookW := httptest.NewRecorder()
+		r.ServeHTTP(webhookW, webhookReq)
+		if webhookW.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("expected 413 for oversized webhook body, got %d: %s", webhookW.Code, webhookW.Body.String())
+		}
+	})
+}
+
+func TestFeatureRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	cfg := &config.Config{
+		AppEnv:             "test",
+		StaticDir:          t.TempDir(),
+		CORSAllowedOrigins: []string{"http://localhost:5173"},
+		JWTSecret:          "test-secret-key",
+		LineLiffID:         "123456-liff",
+		LineChannelSecret:  "channel-secret",
+	}
+
+	r := NewRouter(Dependencies{
+		Config:        cfg,
+		AuthCtrl:      controller.NewAuthController(cfg, nil, nil, nil),
+		TxCtrl:        controller.NewTransactionController(nil),
+		CatCtrl:       controller.NewCategoryController(nil),
+		ExportCtrl:    controller.NewExportController(nil),
+		WebhookCtrl:   controller.NewWebhookController(cfg, nil),
+		BudgetCtrl:    controller.NewBudgetController(nil),
+		RecurringCtrl: controller.NewRecurringController(nil),
+		InvoiceCtrl:   controller.NewInvoiceController(nil),
+	})
+
+	t.Run("Feature routes require JWT auth", func(t *testing.T) {
+		endpoints := []struct {
+			method string
+			path   string
+		}{
+			{http.MethodGet, "/api/v1/budgets"},
+			{http.MethodPut, "/api/v1/budgets"},
+			{http.MethodDelete, "/api/v1/budgets/1"},
+			{http.MethodGet, "/api/v1/recurring"},
+			{http.MethodPost, "/api/v1/recurring"},
+			{http.MethodPatch, "/api/v1/recurring/1"},
+			{http.MethodDelete, "/api/v1/recurring/1"},
+			{http.MethodGet, "/api/v1/invoices"},
+			{http.MethodGet, "/api/v1/invoices/draws"},
+			{http.MethodPost, "/api/v1/invoices/check"},
+			{http.MethodPost, "/api/v1/invoices/import-csv"},
+		}
+		for _, ep := range endpoints {
+			req := httptest.NewRequest(ep.method, ep.path, nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("%s %s expected 401, got %d: %s", ep.method, ep.path, w.Code, w.Body.String())
+			}
+		}
+	})
+
+	t.Run("Feature routes validate request inputs with 400", func(t *testing.T) {
+		tok := makeTestToken(t, cfg.JWTSecret, 1)
+
+		cases := []struct {
+			method string
+			path   string
+			body   string
+		}{
+			{http.MethodGet, "/api/v1/budgets?year=1999", ""},
+			{http.MethodGet, "/api/v1/budgets?month=13", ""},
+			{http.MethodPut, "/api/v1/budgets", `{}`},
+			{http.MethodPut, "/api/v1/budgets", `{"amount":-10}`},
+			{http.MethodDelete, "/api/v1/budgets/0", ""},
+			{http.MethodPost, "/api/v1/recurring", `{}`},
+			{http.MethodPatch, "/api/v1/recurring/0", `{"active":true}`},
+			{http.MethodPatch, "/api/v1/recurring/1", `{}`},
+			{http.MethodDelete, "/api/v1/recurring/0", ""},
+			{http.MethodGet, "/api/v1/invoices?year=1999", ""},
+			{http.MethodGet, "/api/v1/invoices?start_month=2", ""},
+			{http.MethodGet, "/api/v1/invoices/draws?year=1999", ""},
+			{http.MethodGet, "/api/v1/invoices/draws?start_month=2", ""},
+			{http.MethodPost, "/api/v1/invoices/check", `{bad-json`},
+			{http.MethodPost, "/api/v1/invoices/check", `{"year":1999}`},
+			{http.MethodPost, "/api/v1/invoices/check", `{"start_month":4}`},
+			{http.MethodPost, "/api/v1/invoices/import-csv", ""},
+		}
+
+		for _, tc := range cases {
+			var bodyReader *strings.Reader
+			if tc.body != "" {
+				bodyReader = strings.NewReader(tc.body)
+			} else {
+				bodyReader = strings.NewReader("")
+			}
+			req := httptest.NewRequest(tc.method, tc.path, bodyReader)
+			if tc.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			req.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("%s %s (%s) expected 400, got %d: %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
+			}
+		}
+
+		makeCSVUploadReq := func(content []byte) *http.Request {
+			var body bytes.Buffer
+			mw := multipart.NewWriter(&body)
+			part, err := mw.CreateFormFile("file", "carrier.csv")
+			if err != nil {
+				t.Fatalf("CreateFormFile: %v", err)
+			}
+			if _, err := part.Write(content); err != nil {
+				t.Fatalf("part.Write: %v", err)
+			}
+			if err := mw.Close(); err != nil {
+				t.Fatalf("mw.Close: %v", err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/invoices/import-csv", &body)
+			req.Header.Set("Content-Type", mw.FormDataContentType())
+			req.Header.Set("Authorization", "Bearer "+tok)
+			return req
+		}
+
+		emptyW := httptest.NewRecorder()
+		r.ServeHTTP(emptyW, makeCSVUploadReq([]byte("   \n")))
+		if emptyW.Code != http.StatusBadRequest {
+			t.Fatalf("empty CSV upload expected 400, got %d: %s", emptyW.Code, emptyW.Body.String())
+		}
+
+		oversized := bytes.Repeat([]byte("A"), service.MaxInvoiceCSVBytes+1)
+		oversizedW := httptest.NewRecorder()
+		r.ServeHTTP(oversizedW, makeCSVUploadReq(oversized))
+		if oversizedW.Code != http.StatusBadRequest {
+			t.Fatalf("oversized CSV upload expected 400, got %d: %s", oversizedW.Code, oversizedW.Body.String())
+		}
+
+		tooLarge := bytes.Repeat([]byte("A"), (3<<20)+1024)
+		tooLargeW := httptest.NewRecorder()
+		r.ServeHTTP(tooLargeW, makeCSVUploadReq(tooLarge))
+		if tooLargeW.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("upload >3MiB expected 413, got %d: %s", tooLargeW.Code, tooLargeW.Body.String())
 		}
 	})
 }

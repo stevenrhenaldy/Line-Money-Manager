@@ -1,0 +1,276 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"math"
+	"time"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
+	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/money"
+	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+)
+
+const (
+	BudgetStatusOK       = "ok"
+	BudgetStatusWarning  = "warning"
+	BudgetStatusExceeded = "exceeded"
+
+	budgetWarningThreshold  = 80.0
+	budgetExceededThreshold = 100.0
+)
+
+var (
+	ErrInvalidBudgetAmount   = errors.New("budget amount must be greater than 0")
+	ErrInvalidBudgetCategory = errors.New("budget category must be an expense category")
+)
+
+type budgetRepository interface {
+	ListByUser(ctx context.Context, userID uint64) ([]model.Budget, error)
+	Upsert(ctx context.Context, userID uint64, categoryID *uint64, amount float64) (*model.Budget, error)
+	DeleteOwned(ctx context.Context, userID, id uint64) error
+}
+
+type budgetTxRepository interface {
+	ListCompletedByMonth(ctx context.Context, userID uint64, year, month int) ([]model.Transaction, error)
+}
+
+type budgetCategoryFinder interface {
+	FindCategoryByID(ctx context.Context, id uint64) (*model.Category, error)
+}
+
+type BudgetService struct {
+	budgetRepo budgetRepository
+	txRepo     budgetTxRepository
+	userRepo   userFinder
+	refRepo    budgetCategoryFinder
+}
+
+func NewBudgetService(
+	budgetRepo *repository.BudgetRepository,
+	txRepo *repository.TransactionRepository,
+	userRepo *repository.UserRepository,
+	refRepo *repository.ReferenceRepository,
+) *BudgetService {
+	svc := &BudgetService{}
+	if budgetRepo != nil {
+		svc.budgetRepo = budgetRepo
+	}
+	if txRepo != nil {
+		svc.txRepo = txRepo
+	}
+	if userRepo != nil {
+		svc.userRepo = userRepo
+	}
+	if refRepo != nil {
+		svc.refRepo = refRepo
+	}
+	return svc
+}
+
+func newBudgetServiceWithDeps(
+	budgetRepo budgetRepository,
+	txRepo budgetTxRepository,
+	userRepo userFinder,
+	refRepo budgetCategoryFinder,
+) *BudgetService {
+	return &BudgetService{
+		budgetRepo: budgetRepo,
+		txRepo:     txRepo,
+		userRepo:   userRepo,
+		refRepo:    refRepo,
+	}
+}
+
+func (s *BudgetService) GetStatus(ctx context.Context, userID uint64, year, month int) (*dto.BudgetStatusResponse, error) {
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if year == 0 || month == 0 {
+		now := user.Now()
+		if year == 0 {
+			year = now.Year()
+		}
+		if month == 0 {
+			month = int(now.Month())
+		}
+	}
+
+	budgets, err := s.budgetRepo.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	txs, err := s.txRepo.ListCompletedByMonth(ctx, userID, year, month)
+	if err != nil {
+		return nil, err
+	}
+
+	var totalExpense money.Cents
+	catSpent := make(map[uint64]money.Cents)
+	for _, tx := range txs {
+		if tx.Type != model.TypeExpense {
+			continue
+		}
+		amt := money.FromFloat(tx.Amount)
+		totalExpense += amt
+		if tx.CategoryID != nil {
+			catSpent[*tx.CategoryID] += amt
+		}
+	}
+
+	var overall *dto.BudgetStatusItem
+	categories := make([]dto.BudgetStatusItem, 0, len(budgets))
+
+	for _, b := range budgets {
+		limit := round2(b.Amount)
+		if b.CategoryID == nil {
+			item := buildBudgetStatusItem(b.ID, nil, "", limit, totalExpense.Float64())
+			overall = &item
+			continue
+		}
+
+		catName := ""
+		if b.Category != nil {
+			catName = b.Category.Name
+		}
+		spent := catSpent[*b.CategoryID].Float64()
+		categories = append(categories, buildBudgetStatusItem(b.ID, b.CategoryID, catName, limit, spent))
+	}
+
+	return &dto.BudgetStatusResponse{
+		Year:             year,
+		Month:            month,
+		CurrencySymbol:   user.CurrencySymbol(),
+		CurrencyDecimals: user.CurrencyDecimals(),
+		Overall:          overall,
+		Categories:       categories,
+	}, nil
+}
+
+func (s *BudgetService) Upsert(ctx context.Context, userID uint64, req dto.UpsertBudgetRequest) (*model.Budget, error) {
+	if req.Amount <= 0 || math.IsNaN(req.Amount) || math.IsInf(req.Amount, 0) {
+		return nil, ErrInvalidBudgetAmount
+	}
+
+	var categoryID *uint64
+	if req.CategoryID != nil {
+		if *req.CategoryID == 0 {
+			return nil, ErrInvalidBudgetCategory
+		}
+		cat, err := s.refRepo.FindCategoryByID(ctx, *req.CategoryID)
+		if err != nil {
+			return nil, err
+		}
+		if cat.UserID != nil && *cat.UserID != userID {
+			return nil, ErrForbidden
+		}
+		if cat.Type != model.TypeExpense {
+			return nil, ErrInvalidBudgetCategory
+		}
+		id := *req.CategoryID
+		categoryID = &id
+	}
+
+	return s.budgetRepo.Upsert(ctx, userID, categoryID, round2(req.Amount))
+}
+
+func (s *BudgetService) Delete(ctx context.Context, userID, id uint64) error {
+	return s.budgetRepo.DeleteOwned(ctx, userID, id)
+}
+
+// CheckExpenseBudgetWarning evaluates whether a newly recorded expense causes a matching
+// category budget or the overall monthly budget to reach >=80% or >=100%, returning a
+// localized warning string for the LINE Bot reply (or "" when below threshold).
+func (s *BudgetService) CheckExpenseBudgetWarning(
+	ctx context.Context,
+	userID uint64,
+	categoryID *uint64,
+	txDate time.Time,
+	langCode, currencySymbol string,
+	decimals int,
+) string {
+	status, err := s.GetStatus(ctx, userID, txDate.Year(), int(txDate.Month()))
+	if err != nil || status == nil {
+		return ""
+	}
+
+	var triggered *dto.BudgetStatusItem
+	var label string
+
+	if categoryID != nil {
+		for i := range status.Categories {
+			cat := &status.Categories[i]
+			if cat.CategoryID != nil && *cat.CategoryID == *categoryID {
+				if cat.Percent >= budgetWarningThreshold {
+					triggered = cat
+					if cat.CategoryName != "" {
+						label = i18n.CategoryLabel(langCode, cat.CategoryName)
+					} else {
+						label = overallBudgetLabel(langCode)
+					}
+				}
+				break
+			}
+		}
+	}
+
+	if triggered == nil && status.Overall != nil && status.Overall.Percent >= budgetWarningThreshold {
+		triggered = status.Overall
+		label = overallBudgetLabel(langCode)
+	}
+
+	if triggered == nil {
+		return ""
+	}
+
+	spentStr := money.Format(triggered.Spent, decimals)
+	limitStr := money.Format(triggered.Limit, decimals)
+
+	if triggered.Percent >= budgetExceededThreshold {
+		return i18n.T(langCode, "budget_warning_over", label, triggered.Percent, currencySymbol, spentStr, currencySymbol, limitStr)
+	}
+	return i18n.T(langCode, "budget_warning_near", label, triggered.Percent, currencySymbol, spentStr, currencySymbol, limitStr)
+}
+
+func buildBudgetStatusItem(id uint64, categoryID *uint64, categoryName string, limit, spent float64) dto.BudgetStatusItem {
+	remaining := round2(limit - spent)
+	var percent float64
+	if limit > 0 {
+		percent = round2(spent / limit * 100)
+	}
+	return dto.BudgetStatusItem{
+		ID:           id,
+		CategoryID:   categoryID,
+		CategoryName: categoryName,
+		Limit:        limit,
+		Spent:        spent,
+		Remaining:    remaining,
+		Percent:      percent,
+		Status:       budgetThresholdStatus(percent),
+	}
+}
+
+func budgetThresholdStatus(percent float64) string {
+	if percent >= budgetExceededThreshold {
+		return BudgetStatusExceeded
+	}
+	if percent >= budgetWarningThreshold {
+		return BudgetStatusWarning
+	}
+	return BudgetStatusOK
+}
+
+func overallBudgetLabel(langCode string) string {
+	switch langCode {
+	case "zh-TW":
+		return "總預算"
+	case "id":
+		return "Anggaran Total"
+	default:
+		return "Overall"
+	}
+}

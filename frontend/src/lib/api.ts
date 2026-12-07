@@ -2,20 +2,29 @@ import type {
   AnalyticsResponse,
   AppConfig,
   AuthUser,
+  BudgetStatusResponse,
   Category,
+  CheckLotteryPayload,
+  CheckLotteryResponse,
   CreateCategoryPayload,
+  CreateRecurringPayload,
   CreateTransactionPayload,
   ExportFormat,
   ExportPayload,
+  ImportInvoicesResponse,
+  InvoiceDrawResponse,
+  InvoiceListResponse,
   LiffAuthResponse,
   MonthlyTransactionsResponse,
   MonthlyTrendsResponse,
+  RecurringTransactionItem,
   SearchTransactionsResponse,
   SettingsOptions,
   TransactionItem,
   TransactionType,
   UpdatePreferencesPayload,
   UpdateTransactionPayload,
+  UpsertBudgetPayload,
 } from './types';
 
 const TOKEN_STORAGE_KEY = 'lmm_access_token';
@@ -322,4 +331,114 @@ export async function downloadExport(
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
+}
+
+export function getBudgets(year?: number, month?: number): Promise<BudgetStatusResponse> {
+  const params = new URLSearchParams();
+  if (year !== undefined) {
+    params.set('year', String(year));
+  }
+  if (month !== undefined) {
+    params.set('month', String(month));
+  }
+  const query = params.toString();
+  const path = query ? `/api/v1/budgets?${query}` : '/api/v1/budgets';
+  return request<BudgetStatusResponse>(path);
+}
+
+export function upsertBudget(payload: UpsertBudgetPayload): Promise<void> {
+  return request<void>('/api/v1/budgets', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBudget(id: number): Promise<void> {
+  return request<void>(`/api/v1/budgets/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export function getRecurringTransactions(): Promise<RecurringTransactionItem[]> {
+  return request<RecurringTransactionItem[]>('/api/v1/recurring');
+}
+
+export function createRecurringTransaction(
+  payload: CreateRecurringPayload,
+): Promise<RecurringTransactionItem> {
+  return request<RecurringTransactionItem>('/api/v1/recurring', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function toggleRecurringTransaction(id: number, active: boolean): Promise<void> {
+  return request<void>(`/api/v1/recurring/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ active }),
+  });
+}
+
+export function deleteRecurringTransaction(id: number): Promise<void> {
+  return request<void>(`/api/v1/recurring/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export function getInvoices(year?: number, startMonth?: number): Promise<InvoiceListResponse> {
+  const params = new URLSearchParams();
+  if (year !== undefined) {
+    params.set('year', String(year));
+  }
+  if (startMonth !== undefined) {
+    params.set('start_month', String(startMonth));
+  }
+  const query = params.toString();
+  const path = query ? `/api/v1/invoices?${query}` : '/api/v1/invoices';
+  return request<InvoiceListResponse>(path);
+}
+
+export function getInvoiceDraw(year?: number, startMonth?: number): Promise<InvoiceDrawResponse> {
+  const params = new URLSearchParams();
+  if (year !== undefined) {
+    params.set('year', String(year));
+  }
+  if (startMonth !== undefined) {
+    params.set('start_month', String(startMonth));
+  }
+  const query = params.toString();
+  const path = query ? `/api/v1/invoices/draws?${query}` : '/api/v1/invoices/draws';
+  return request<InvoiceDrawResponse>(path);
+}
+
+export function checkInvoiceLottery(
+  payload: CheckLotteryPayload,
+): Promise<CheckLotteryResponse> {
+  return request<CheckLotteryResponse>('/api/v1/invoices/check', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function importInvoicesCSV(file: File): Promise<ImportInvoicesResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const token = getAuthToken();
+  const response = await fetch('/api/v1/invoices/import-csv', {
+    method: 'POST',
+    headers: token ? { Authorization: 'Bearer ' + token } : {},
+    body: formData,
+  });
+
+  if (response.status === 401) {
+    clearAuthToken();
+  }
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(response);
+    throw new ApiError(response.status, message);
+  }
+
+  return (await response.json()) as ImportInvoicesResponse;
 }

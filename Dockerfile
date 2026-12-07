@@ -15,7 +15,7 @@ WORKDIR /app/backend
 RUN apk add --no-cache git ca-certificates tzdata
 
 COPY backend/go.mod backend/go.sum* ./
-RUN go mod tidy && go mod download
+RUN go mod download && go mod verify
 
 COPY backend/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/server ./cmd/server
@@ -32,7 +32,6 @@ RUN apk add --no-cache ca-certificates tzdata zbar \
 COPY --from=backend-builder /out/server /app/server
 COPY --from=backend-builder /out/cli /app/cli
 COPY --from=backend-builder /app/backend/assets /app/assets
-COPY --from=backend-builder /app/backend/database/migrations /app/database/migrations
 COPY --from=frontend-builder /app/frontend/dist /app/public
 
 ENV STATIC_DIR=/app/public \
@@ -41,5 +40,7 @@ ENV STATIC_DIR=/app/public \
 
 USER appuser
 EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 CMD wget -qO- http://127.0.0.1:8080/health || exit 1
 
 CMD ["/app/server"]

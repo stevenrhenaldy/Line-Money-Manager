@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"gorm.io/gorm"
 )
 
@@ -58,6 +59,10 @@ func (r *TransactionRepository) ListCompletedByMonth(ctx context.Context, userID
 }
 
 func (r *TransactionRepository) ListCompletedByDateRange(ctx context.Context, userID uint64, start, end *time.Time) ([]model.Transaction, error) {
+	return r.ListCompletedByDateRangeLimited(ctx, userID, start, end, 0)
+}
+
+func (r *TransactionRepository) ListCompletedByDateRangeLimited(ctx context.Context, userID uint64, start, end *time.Time, limit int) ([]model.Transaction, error) {
 	q := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND step >= ?", userID, model.StepCompleteGuided)
@@ -67,6 +72,9 @@ func (r *TransactionRepository) ListCompletedByDateRange(ctx context.Context, us
 	}
 	if end != nil {
 		q = q.Where("date <= ?", *end)
+	}
+	if limit > 0 {
+		q = q.Limit(limit)
 	}
 
 	var items []model.Transaction
@@ -113,6 +121,47 @@ func (r *TransactionRepository) ListAllCompleted(ctx context.Context) ([]model.T
 	return items, err
 }
 
+func (r *TransactionRepository) FindInBatchesCompleted(ctx context.Context, batchSize int, fn func(batch []model.Transaction) error) error {
+	if batchSize <= 0 {
+		batchSize = 500
+	}
+	var batch []model.Transaction
+	return r.db.WithContext(ctx).
+		Preload("Category").
+		Where("step >= ?", model.StepCompleteGuided).
+		Order("id ASC").
+		FindInBatches(&batch, batchSize, func(_ *gorm.DB, _ int) error {
+			return fn(batch)
+		}).Error
+}
+
+func (r *TransactionRepository) FindExistingInvoiceNumbers(ctx context.Context, userID uint64, invoiceNumbers []string) (map[string]struct{}, error) {
+	existing := make(map[string]struct{})
+	if len(invoiceNumbers) == 0 {
+		return existing, nil
+	}
+	var found []string
+	if err := r.db.WithContext(ctx).
+		Model(&model.Transaction{}).
+		Where("user_id = ? AND step >= ? AND invoice_number IN ?", userID, model.StepCompleteGuided, invoiceNumbers).
+		Pluck("invoice_number", &found).Error; err != nil {
+		return nil, err
+	}
+	for _, inv := range found {
+		existing[inv] = struct{}{}
+	}
+	return existing, nil
+}
+
+func (r *TransactionRepository) CreateBatch(ctx context.Context, items []model.Transaction) error {
+	if len(items) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tx.CreateInBatches(items, 100).Error
+	})
+}
+
 func (r *TransactionRepository) SearchCompleted(
 	ctx context.Context,
 	userID uint64,
@@ -139,9 +188,9 @@ func (r *TransactionRepository) SearchCompleted(
 		q = q.Where("transactions.category_id = ?", *categoryID)
 	}
 	if trimmed := strings.TrimSpace(query); trimmed != "" {
-		pattern := "%" + trimmed + "%"
+		pattern := "%" + textutil.EscapeLike(trimmed) + "%"
 		q = q.Where(
-			"(transactions.note ILIKE ? OR categories.name ILIKE ? OR categories.aliases::text ILIKE ?)",
+			`(transactions.note ILIKE ? ESCAPE '\' OR categories.name ILIKE ? ESCAPE '\' OR categories.aliases::text ILIKE ? ESCAPE '\')`,
 			pattern, pattern, pattern,
 		)
 	}
@@ -181,4 +230,14 @@ func (r *TransactionRepository) GetCategoryExpenseAggregates(ctx context.Context
 		userID, model.StepCompleteGuided, model.TypeExpense, start, end,
 	).Scan(&rows).Error
 	return rows, err
+}
+
+func (r *TransactionRepository) ListInvoicesByDateRange(ctx context.Context, userID uint64, start, end time.Time) ([]model.Transaction, error) {
+	var items []model.Transaction
+	err := r.db.WithContext(ctx).
+		Preload("Category").
+		Where("user_id = ? AND step >= ? AND invoice_number IS NOT NULL AND invoice_number <> '' AND date >= ? AND date < ?", userID, model.StepCompleteGuided, start, end).
+		Order("date DESC, id DESC").
+		Find(&items).Error
+	return items, err
 }

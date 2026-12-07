@@ -2,7 +2,6 @@ package controller
 
 import (
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -53,30 +52,6 @@ func (ctrl *TransactionController) Analytics(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
-}
-
-func parseYearMonthQuery(c *gin.Context) (int, int, bool) {
-	var year, month int
-
-	if yearStr := strings.TrimSpace(c.Query("year")); yearStr != "" {
-		parsed, err := strconv.Atoi(yearStr)
-		if err != nil || parsed < 2000 || parsed > 2100 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid year, must be between 2000 and 2100"})
-			return 0, 0, false
-		}
-		year = parsed
-	}
-
-	if monthStr := strings.TrimSpace(c.Query("month")); monthStr != "" {
-		parsed, err := strconv.Atoi(monthStr)
-		if err != nil || parsed < 1 || parsed > 12 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid month, must be between 1 and 12"})
-			return 0, 0, false
-		}
-		month = parsed
-	}
-
-	return year, month, true
 }
 
 func (ctrl *TransactionController) Trends(c *gin.Context) {
@@ -154,8 +129,7 @@ func (ctrl *TransactionController) Create(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 
 	var req dto.CreateTransactionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -192,8 +166,7 @@ func (ctrl *TransactionController) Update(c *gin.Context) {
 	}
 
 	var req dto.UpdateTransactionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -231,14 +204,15 @@ func parseIDParam(c *gin.Context) (uint64, bool) {
 
 func handleTransactionError(c *gin.Context, op string, err error) {
 	switch {
-	case errors.Is(err, service.ErrInvalidDate):
+	case errors.Is(err, service.ErrInvalidDate),
+		errors.Is(err, service.ErrInvalidCategoryType):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrForbidden):
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "transaction not found"})
 	default:
-		log.Printf("[transaction] %s error: %v", op, err)
+		logError(c, "transaction", op, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
 }

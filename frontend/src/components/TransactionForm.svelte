@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Modal } from 'bootstrap';
-  import { onDestroy, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import {
     ApiError,
     createTransaction,
@@ -47,8 +46,7 @@
   let sendReceipt = $state(false);
   let errorMessage = $state('');
 
-  let deleteModalEl = $state<HTMLDivElement | null>(null);
-  let deleteModal: Modal | null = null;
+  let deleteModalOpen = $state(false);
 
   const activeCurrencySymbol = $derived(currencySymbol || user.currency_symbol || '$');
 
@@ -137,11 +135,6 @@
 
   $effect(() => {
     void loadCategoriesForType(type);
-  });
-
-  onDestroy(() => {
-    deleteModal?.dispose();
-    deleteModal = null;
   });
 
   function switchType(nextType: TransactionType): void {
@@ -252,17 +245,14 @@
   }
 
   function openDeleteModal(): void {
-    if (!deleteModalEl) {
-      return;
-    }
-    if (!deleteModal) {
-      deleteModal = new Modal(deleteModalEl);
-    }
-    deleteModal.show();
+    deleteModalOpen = true;
   }
 
   function hideDeleteModal(): void {
-    deleteModal?.hide();
+    if (deleting) {
+      return;
+    }
+    deleteModalOpen = false;
   }
 
   async function confirmDelete(): Promise<void> {
@@ -288,6 +278,14 @@
     }
   }
 </script>
+
+<svelte:window
+  onkeydown={(e) => {
+    if (isEdit && deleteModalOpen && e.key === 'Escape') {
+      hideDeleteModal();
+    }
+  }}
+/>
 
 <div class="d-flex align-items-center justify-content-between mb-3">
   <h1 class="h5 fw-semibold mb-0">
@@ -449,14 +447,24 @@
   </div>
 </div>
 
-{#if isEdit}
+{#if isEdit && deleteModalOpen}
   <div
-    bind:this={deleteModalEl}
-    class="modal fade"
+    class="modal fade show d-block"
     id="deleteTransactionModal"
     tabindex="-1"
+    role="dialog"
+    aria-modal="true"
     aria-labelledby="deleteTransactionModalLabel"
-    aria-hidden="true"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) {
+        hideDeleteModal();
+      }
+    }}
+    onkeydown={(e) => {
+      if (e.key === 'Escape') {
+        hideDeleteModal();
+      }
+    }}
   >
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -499,4 +507,5 @@
       </div>
     </div>
   </div>
+  <div class="modal-backdrop fade show"></div>
 {/if}
