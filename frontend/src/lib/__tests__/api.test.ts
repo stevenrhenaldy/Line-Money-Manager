@@ -7,6 +7,7 @@ import {
   exportTransactions,
   getAuthToken,
   getMe,
+  scanReceipt,
   setAuthToken,
 } from '../api';
 
@@ -152,5 +153,43 @@ describe('exportTransactions', () => {
       () => exportTransactions({ email: 'a@b.com', format: 'xlsx' }),
       (err: unknown) => err instanceof ApiError && err.status === 502 && err.message === 'Bad Gateway',
     );
+  });
+});
+
+describe('scanReceipt', () => {
+  it('uploads multipart image with auth header and returns parsed receipt fields', async () => {
+    setAuthToken('scan-token');
+    let capturedUrl = '';
+    let capturedInit: RequestInit | undefined;
+
+    globalThis.fetch = async (input, init) => {
+      capturedUrl = String(input);
+      capturedInit = init;
+      return new Response(
+        JSON.stringify({
+          source: 'taiwan_qr',
+          amount: 185,
+          date: '2026-12-07',
+          note: 'Invoice AB12345678',
+          category_id: 2,
+          category_name: 'other expense',
+          invoice_number: 'AB12345678',
+        }),
+        { status: 200 },
+      );
+    };
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'receipt.jpg', {
+      type: 'image/jpeg',
+    });
+    const res = await scanReceipt(file);
+
+    assert.equal(capturedUrl, '/api/v1/transactions/scan-receipt');
+    assert.equal(capturedInit?.method, 'POST');
+    const headers = new Headers(capturedInit?.headers);
+    assert.equal(headers.get('Authorization'), 'Bearer scan-token');
+    assert.ok(capturedInit?.body instanceof FormData);
+    assert.equal(res.amount, 185);
+    assert.equal(res.invoice_number, 'AB12345678');
   });
 });

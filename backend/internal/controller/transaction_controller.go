@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -191,6 +194,71 @@ func (ctrl *TransactionController) Delete(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
+func (ctrl *TransactionController) ScanReceipt(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing receipt image file"})
+		return
+	}
+	if fileHeader.Size > receipt.MaxReceiptBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "receipt image exceeds 8 MiB limit"})
+		return
+	}
+
+	f, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to open receipt image"})
+		return
+	}
+	defer f.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(f, receipt.MaxReceiptBytes+1))
+	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to read receipt image"})
+		return
+	}
+	if len(raw) > receipt.MaxReceiptBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "receipt image exceeds 8 MiB limit"})
+		return
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "receipt image is empty"})
+		return
+	}
+
+	resp, err := ctrl.txService.ScanReceipt(c.Request.Context(), userID, raw)
+	if err != nil {
+		switch {
+		case errors.Is(err, receipt.ErrScannerUnavailable):
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "receipt scanner is unavailable"})
+		case errors.Is(err, receipt.ErrReceiptTooLarge):
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "receipt image exceeds 8 MiB limit"})
+		case errors.Is(err, receipt.ErrUnsupportedImage):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported receipt image format"})
+		case errors.Is(err, receipt.ErrNoReceiptDetected):
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "could not detect receipt details from image"})
+		default:
+			logError(c, "transaction", "scan receipt", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
 }
 
 func parseIDParam(c *gin.Context) (uint64, bool) {

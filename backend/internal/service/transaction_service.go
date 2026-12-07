@@ -46,10 +46,12 @@ type categoryFinder interface {
 }
 
 type TransactionService struct {
-	txRepo    transactionRepository
-	userRepo  userFinder
-	catFinder categoryFinder
-	searchSvc *SearchService
+	txRepo         transactionRepository
+	userRepo       userFinder
+	catFinder      categoryFinder
+	catLister      userCategoryLister
+	receiptScanner receiptScanner
+	searchSvc      *SearchService
 }
 
 func NewTransactionService(txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *TransactionService {
@@ -71,6 +73,16 @@ func (s *TransactionService) SetSearchService(searchSvc *SearchService) {
 // SetCategoryFinder wires optional category ownership and type validation into TransactionService.
 func (s *TransactionService) SetCategoryFinder(cf categoryFinder) {
 	s.catFinder = cf
+}
+
+// SetCategoryLister wires category listing for receipt auto-categorization.
+func (s *TransactionService) SetCategoryLister(cl userCategoryLister) {
+	s.catLister = cl
+}
+
+// SetReceiptScanner wires the receipt OCR/QR scanner for LIFF receipt uploads.
+func (s *TransactionService) SetReceiptScanner(rs receiptScanner) {
+	s.receiptScanner = rs
 }
 
 func (s *TransactionService) validateCategoryForUser(ctx context.Context, userID, categoryID uint64, txType model.TransactionType) error {
@@ -639,6 +651,9 @@ func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.
 		Date:       &parsedDate,
 		Note:       req.Note,
 		Step:       model.StepCompleteQuick,
+	}
+	if inv := strings.ToUpper(strings.TrimSpace(req.InvoiceNumber)); inv != "" {
+		tx.InvoiceNumber = &inv
 	}
 	if err := s.txRepo.Create(ctx, tx); err != nil {
 		return nil, err

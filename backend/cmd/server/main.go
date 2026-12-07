@@ -117,6 +117,8 @@ func main() {
 	invoiceSyncer := service.NewInvoiceDrawSyncer(invoiceDrawRepo, service.DefaultMOFFeedURL)
 
 	receiptScanner := receipt.NewScanner(cfg.GeminiAPIKey, cfg.GeminiModel)
+	txSvc.SetReceiptScanner(receiptScanner)
+	txSvc.SetCategoryLister(refRepo)
 	botSvc := bot.NewService(cfg, lineAPI, userRepo, txRepo, refRepo)
 	botSvc.SetSearchService(searchSvc)
 	botSvc.SetBlobAPI(blobAPI)

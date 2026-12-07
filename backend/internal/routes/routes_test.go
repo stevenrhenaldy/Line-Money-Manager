@@ -518,4 +518,22 @@ func TestFeatureRoutes(t *testing.T) {
 			t.Fatalf("upload >3MiB expected 413, got %d: %s", tooLargeW.Code, tooLargeW.Body.String())
 		}
 	})
+
+	t.Run("POST /api/v1/transactions/scan-receipt requires auth and rejects missing file", func(t *testing.T) {
+		unauthReq := httptest.NewRequest(http.MethodPost, "/api/v1/transactions/scan-receipt", nil)
+		unauthW := httptest.NewRecorder()
+		r.ServeHTTP(unauthW, unauthReq)
+		if unauthW.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 without token, got %d", unauthW.Code)
+		}
+
+		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/transactions/scan-receipt", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for missing file, got %d: %s", w.Code, w.Body.String())
+		}
+	})
 }

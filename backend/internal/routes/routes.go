@@ -21,8 +21,9 @@ import (
 )
 
 const (
-	maxJSONBodyBytes   int64 = 1 << 20 // 1 MiB
-	maxUploadBodyBytes int64 = 3 << 20 // 3 MiB
+	maxJSONBodyBytes          int64 = 1 << 20 // 1 MiB
+	maxUploadBodyBytes        int64 = 3 << 20 // 3 MiB
+	maxReceiptUploadBodyBytes int64 = 9 << 20 // 9 MiB (allows 8 MiB receipt + multipart overhead)
 )
 
 type Dependencies struct {
@@ -141,6 +142,13 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					)
 				}
 			}
+
+			protected.POST(
+				"/transactions/scan-receipt",
+				middleware.MaxBodyBytes(maxReceiptUploadBodyBytes),
+				middleware.RateLimit(deps.Cache, "transactions_scan_receipt", 10, time.Minute, middleware.KeyByUserOrIP),
+				deps.TxCtrl.ScanReceipt,
+			)
 
 			if deps.InvoiceCtrl != nil {
 				protected.POST(

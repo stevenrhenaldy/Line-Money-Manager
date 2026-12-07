@@ -160,11 +160,23 @@ type UpdateTransactionRequest struct {
 }
 
 type CreateTransactionRequest struct {
-	Type       model.TransactionType `json:"type" binding:"required,oneof=1 2"`
-	Date       string                `json:"date" binding:"required"`
-	CategoryID uint64                `json:"category_id" binding:"required,gt=0"`
-	Amount     float64               `json:"amount" binding:"required,gt=0"`
-	Note       string                `json:"note" binding:"required,min=1,max=500"`
+	Type          model.TransactionType `json:"type" binding:"required,oneof=1 2"`
+	Date          string                `json:"date" binding:"required"`
+	CategoryID    uint64                `json:"category_id" binding:"required,gt=0"`
+	Amount        float64               `json:"amount" binding:"required,gt=0"`
+	Note          string                `json:"note" binding:"required,min=1,max=500"`
+	InvoiceNumber string                `json:"invoice_number,omitempty" binding:"max=32"`
+}
+
+type ReceiptScanResponse struct {
+	Source          string  `json:"source"`
+	Amount          float64 `json:"amount"`
+	Date            string  `json:"date"`
+	Note            string  `json:"note"`
+	CategoryID      *uint64 `json:"category_id"`
+	CategoryName    string  `json:"category_name"`
+	InvoiceNumber   string  `json:"invoice_number,omitempty"`
+	DuplicateOfDate string  `json:"duplicate_of_date,omitempty"`
 }
 
 type ExportRequest struct {

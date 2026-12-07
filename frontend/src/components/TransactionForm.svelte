@@ -16,8 +16,10 @@
     TRANSACTION_TYPE_INCOME,
     type AuthUser,
     type Category,
+    type ReceiptScanResult,
     type TransactionType,
   } from '../lib/types';
+  import ReceiptScannerCard from './transactions/ReceiptScannerCard.svelte';
 
   interface Props {
     user: AuthUser;
@@ -36,6 +38,7 @@
   let categoryId = $state<number | ''>('');
   let amount = $state('');
   let note = $state('');
+  let invoiceNumber = $state('');
   let currencySymbol = $state('');
 
   let categories = $state<Category[]>([]);
@@ -127,6 +130,7 @@
       categoryId = '';
       amount = '';
       note = '';
+      invoiceNumber = '';
       currencySymbol = user.currency_symbol || '$';
       sendReceipt = false;
       errorMessage = '';
@@ -141,6 +145,18 @@
     if (type !== nextType) {
       type = nextType;
       categoryId = '';
+    }
+  }
+
+  function handleReceiptScanned(res: ReceiptScanResult): void {
+    errorMessage = '';
+    type = TRANSACTION_TYPE_EXPENSE;
+    date = res.date || todayISO(user.timezone);
+    amount = decimals === 0 ? String(Math.round(res.amount)) : String(res.amount);
+    note = res.note;
+    invoiceNumber = res.invoice_number || '';
+    if (res.category_id !== null && res.category_id > 0) {
+      categoryId = res.category_id;
     }
   }
 
@@ -201,6 +217,7 @@
       category_id: Number(categoryId),
       amount: parsedAmount,
       note: note.trim(),
+      ...(!isEdit && invoiceNumber ? { invoice_number: invoiceNumber } : {}),
     };
 
     saving = true;
@@ -310,6 +327,9 @@
         <span>{t(lang, 'tx.loadingTx')}</span>
       </div>
     {:else}
+      {#if !isEdit}
+        <ReceiptScannerCard {lang} {onUnauthorized} onScanned={handleReceiptScanned} />
+      {/if}
       <form onsubmit={handleSubmit} novalidate>
         <div class="mb-3">
           <label class="form-label fw-medium" for="tx-type-group">{t(lang, 'tx.type')}</label>

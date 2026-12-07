@@ -17,6 +17,7 @@ import type {
   LiffAuthResponse,
   MonthlyTransactionsResponse,
   MonthlyTrendsResponse,
+  ReceiptScanResult,
   RecurringTransactionItem,
   SearchTransactionsResponse,
   SettingsOptions,
@@ -420,12 +421,12 @@ export function checkInvoiceLottery(
   });
 }
 
-export async function importInvoicesCSV(file: File): Promise<ImportInvoicesResponse> {
+async function uploadMultipart<T>(path: string, file: File): Promise<T> {
   const formData = new FormData();
   formData.append('file', file);
 
   const token = getAuthToken();
-  const response = await fetch('/api/v1/invoices/import-csv', {
+  const response = await fetch(path, {
     method: 'POST',
     headers: token ? { Authorization: 'Bearer ' + token } : {},
     body: formData,
@@ -440,5 +441,13 @@ export async function importInvoicesCSV(file: File): Promise<ImportInvoicesRespo
     throw new ApiError(response.status, message);
   }
 
-  return (await response.json()) as ImportInvoicesResponse;
+  return (await response.json()) as T;
+}
+
+export function importInvoicesCSV(file: File): Promise<ImportInvoicesResponse> {
+  return uploadMultipart<ImportInvoicesResponse>('/api/v1/invoices/import-csv', file);
+}
+
+export function scanReceipt(file: File): Promise<ReceiptScanResult> {
+  return uploadMultipart<ReceiptScanResult>('/api/v1/transactions/scan-receipt', file);
 }

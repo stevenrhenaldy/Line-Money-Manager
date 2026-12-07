@@ -131,6 +131,18 @@ export interface CreateTransactionPayload {
   category_id: number;
   amount: number;
   note: string;
+  invoice_number?: string;
+}
+
+export interface ReceiptScanResult {
+  source: string;
+  amount: number;
+  date: string;
+  note: string;
+  category_id: number | null;
+  category_name: string;
+  invoice_number?: string;
+  duplicate_of_date?: string;
 }
 
 export interface UpdateTransactionPayload {
