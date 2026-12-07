@@ -302,26 +302,26 @@ func (s *Service) handleFollow(ctx context.Context, e webhook.FollowEvent) error
 	welcome := &messaging_api.TextMessage{
 		Text: i18n.T(user.LanguageCode(), "welcome", displayName),
 	}
+	if user.OnboardingStep == model.OnboardingCompleted {
+		if s.api != nil && s.cfg.LineRichMenuID != "" {
+			_, _ = s.api.LinkRichMenuIdToUser(lineUserID, s.cfg.LineRichMenuID)
+		}
+		return s.reply(
+			e.ReplyToken,
+			welcome,
+			&messaging_api.TextMessage{Text: i18n.T(user.LanguageCode(), "help_message")},
+		)
+	}
 	return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, welcome)
 }
 
-func (s *Service) handleUnfollow(ctx context.Context, e webhook.UnfollowEvent) error {
+func (s *Service) handleUnfollow(_ context.Context, e webhook.UnfollowEvent) error {
 	lineUserID := extractUserID(e.Source)
 	if lineUserID == "" {
 		return nil
 	}
-	var userID uint64
-	if s.searchSvc != nil {
-		if user, err := s.userRepo.FindByLineID(ctx, lineUserID); err == nil && user != nil {
-			userID = user.ID
-		}
-	}
-	if err := s.userRepo.DeleteByLineID(ctx, lineUserID); err != nil {
-		return err
-	}
-	if s.searchSvc != nil && userID > 0 {
-		s.searchSvc.DeleteUserTransactionsAsync(userID)
-	}
+	// Preserve user account and transactions on unfollow/block; deletion is explicit via LIFF Settings.
+	slog.Info("line user unfollowed; preserving account data", "line_user_id", lineUserID)
 	return nil
 }
 
@@ -449,6 +449,7 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 			e.ReplyToken,
 			&messaging_api.TextMessage{Text: i18n.T(langCode, "timezone_set", tzStr)},
 			&messaging_api.TextMessage{Text: i18n.T(langCode, "account_setup_done")},
+			&messaging_api.TextMessage{Text: i18n.T(langCode, "help_message")},
 		)
 	}
 

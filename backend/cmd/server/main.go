@@ -105,6 +105,14 @@ func main() {
 		}
 		indexCancel()
 	}
+	authSvc.SetSearchService(searchSvc)
+	authSvc.SetCategoryCacheInvalidator(refRepo)
+	if lineAPI != nil {
+		authSvc.SetRichMenuUnlinker(func(lineUserID string) error {
+			_, err := lineAPI.UnlinkRichMenuIdFromUser(lineUserID)
+			return err
+		})
+	}
 	txSvc.SetSearchService(searchSvc)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)

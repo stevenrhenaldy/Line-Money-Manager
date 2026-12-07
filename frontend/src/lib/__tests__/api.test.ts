@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   ApiError,
   clearAuthToken,
+  deleteMyAccount,
   exportTransactions,
   getAuthToken,
   getMe,
@@ -191,5 +192,24 @@ describe('scanReceipt', () => {
     assert.ok(capturedInit?.body instanceof FormData);
     assert.equal(res.amount, 185);
     assert.equal(res.invoice_number, 'AB12345678');
+  });
+});
+
+describe('deleteMyAccount', () => {
+  it('calls DELETE /api/v1/auth/me and clears stored auth token', async () => {
+    setAuthToken('del-token');
+    let capturedUrl = '';
+    let capturedMethod = '';
+
+    globalThis.fetch = async (input, init) => {
+      capturedUrl = String(input);
+      capturedMethod = init?.method || '';
+      return new Response(JSON.stringify({ status: 'deleted' }), { status: 200 });
+    };
+
+    await deleteMyAccount();
+    assert.equal(capturedUrl, '/api/v1/auth/me');
+    assert.equal(capturedMethod, 'DELETE');
+    assert.equal(getAuthToken(), null);
   });
 });

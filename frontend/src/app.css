@@ -80,3 +80,13 @@ body {
   height: 28px;
   object-fit: cover;
 }
+
+select.form-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+}
+
+select.form-select::picker-icon {
+  display: none;
+}

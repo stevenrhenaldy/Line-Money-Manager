@@ -159,6 +159,13 @@ export function updatePreferences(payload: UpdatePreferencesPayload): Promise<Au
   });
 }
 
+export async function deleteMyAccount(): Promise<void> {
+  await request<{ status: string }>('/api/v1/auth/me', {
+    method: 'DELETE',
+  });
+  clearAuthToken();
+}
+
 export function getMonthlyTransactions(
   year: number,
   month: number,

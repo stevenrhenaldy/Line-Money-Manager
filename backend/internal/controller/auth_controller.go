@@ -197,6 +197,20 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 	c.JSON(http.StatusOK, toAuthUserResponse(updated))
 }
 
+func (ctrl *AuthController) DeleteAccount(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	if err := ctrl.authService.DeleteAccount(c.Request.Context(), userID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		logError(c, "auth", "delete account", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete account"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
 func toAuthUserResponse(user *model.User) dto.AuthUserResponse {
 	return dto.AuthUserResponse{
 		ID:               user.ID,

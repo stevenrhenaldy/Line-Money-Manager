@@ -21,16 +21,20 @@
   import PreferencesCard from './settings/PreferencesCard.svelte';
   import RecurringCard from './settings/RecurringCard.svelte';
 
+  type SettingsSection = 'general' | 'categories' | 'budgets' | 'recurring' | 'account';
+
   interface Props {
     user: AuthUser;
     onUserUpdated: (user: AuthUser) => void;
+    onAccountDeleted: () => void;
     onUnauthorized: () => void;
   }
 
-  let { user, onUserUpdated, onUnauthorized }: Props = $props();
+  let { user, onUserUpdated, onAccountDeleted, onUnauthorized }: Props = $props();
 
   const lang = $derived(user.language_code);
 
+  let activeSection = $state<SettingsSection>('general');
   let loading = $state(true);
   let loadError = $state('');
   let options = $state<SettingsOptions | null>(null);
@@ -40,6 +44,16 @@
 
   const currencySymbol = $derived(budgets?.currency_symbol || user.currency_symbol || '$');
   const currencyDecimals = $derived(budgets?.currency_decimals ?? user.currency_decimals ?? 0);
+
+  const sections = $derived<Array<{ id: SettingsSection; label: string; desc: string }>>([
+    { id: 'general', label: t(lang, 'settings.navGeneral'), desc: t(lang, 'settings.navGeneralDesc') },
+    { id: 'categories', label: t(lang, 'settings.navCategories'), desc: t(lang, 'settings.navCategoriesDesc') },
+    { id: 'budgets', label: t(lang, 'settings.navBudgets'), desc: t(lang, 'settings.navBudgetsDesc') },
+    { id: 'recurring', label: t(lang, 'settings.navRecurring'), desc: t(lang, 'settings.navRecurringDesc') },
+    { id: 'account', label: t(lang, 'settings.navAccount'), desc: t(lang, 'settings.navAccountDesc') },
+  ]);
+
+  const currentSection = $derived(sections.find((s) => s.id === activeSection) ?? sections[0]);
 
   async function loadSettingsData(): Promise<void> {
     loading = true;
@@ -106,41 +120,140 @@
     </div>
   </div>
 {:else if options}
-  <div class="d-flex flex-column gap-3">
-    <PreferencesCard
-      {user}
-      {options}
-      {onUserUpdated}
-      {onUnauthorized}
-    />
+  <!-- Mobile horizontal pill navigation (prevents long vertical stacking) -->
+  <nav class="d-md-none mb-3 settings-mobile-tabs" aria-label={t(lang, 'settings.title')}>
+    <div class="d-flex gap-2 overflow-x-auto pb-1">
+      {#each sections as sec (sec.id)}
+        <button
+          type="button"
+          class="btn btn-sm text-nowrap rounded-pill px-3"
+          class:btn-primary={activeSection === sec.id}
+          class:btn-outline-secondary={activeSection !== sec.id}
+          aria-current={activeSection === sec.id ? 'page' : undefined}
+          onclick={() => (activeSection = sec.id)}
+        >
+          {sec.label}
+        </button>
+      {/each}
+    </div>
+  </nav>
 
-    <CustomCategoriesCard
-      {lang}
-      {categories}
-      onCategoriesChange={(next) => (categories = next)}
-      {onUnauthorized}
-    />
+  <!-- Antigravity-inspired 2-pane Settings shell -->
+  <div class="settings-shell row g-3 align-items-start">
+    <aside class="col-md-4 col-lg-3 d-none d-md-block">
+      <div class="card card-compact border-0 shadow-sm settings-sidebar">
+        <div class="card-body p-2 d-flex flex-column gap-1">
+          {#each sections as sec (sec.id)}
+            <button
+              type="button"
+              class="settings-nav-btn text-start border-0 rounded-2 px-3 py-2 w-100"
+              class:active={activeSection === sec.id}
+              aria-current={activeSection === sec.id ? 'page' : undefined}
+              onclick={() => (activeSection = sec.id)}
+            >
+              {sec.label}
+            </button>
+          {/each}
 
-    <BudgetsCard
-      {lang}
-      {categories}
-      {budgets}
-      {currencySymbol}
-      {currencyDecimals}
-      onBudgetsChange={(next) => (budgets = next)}
-      {onUnauthorized}
-    />
+          <hr class="my-2 opacity-25" />
 
-    <RecurringCard
-      {lang}
-      {categories}
-      {recurringList}
-      {currencySymbol}
-      {currencyDecimals}
-      onRecurringChange={(next) => (recurringList = next)}
-      {onUnauthorized}
-    />
+          <div class="d-flex align-items-center gap-2 px-2 py-1">
+            {#if user.picture_url}
+              <img
+                src={user.picture_url}
+                alt={user.display_name}
+                width="28"
+                height="28"
+                class="rounded-circle object-fit-cover flex-shrink-0"
+              />
+            {/if}
+            <div class="min-w-0">
+              <div class="small fw-medium text-truncate">{user.display_name}</div>
+              <div class="text-muted text-truncate" style="font-size: 0.72rem;">
+                {user.currency_code} · {user.timezone}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
 
-    <AccountInfoCard {lang} />
+    <section class="col-12 col-md-8 col-lg-9">
+      <div class="mb-3">
+        <h2 class="h5 fw-semibold mb-1">{currentSection.label}</h2>
+        <p class="text-muted small mb-0">{currentSection.desc}</p>
+      </div>
+
+      {#if activeSection === 'general'}
+        <PreferencesCard
+          {user}
+          {options}
+          {onUserUpdated}
+          {onUnauthorized}
+        />
+      {:else if activeSection === 'categories'}
+        <CustomCategoriesCard
+          {lang}
+          {categories}
+          onCategoriesChange={(next) => (categories = next)}
+          {onUnauthorized}
+        />
+      {:else if activeSection === 'budgets'}
+        <BudgetsCard
+          {lang}
+          {categories}
+          {budgets}
+          {currencySymbol}
+          {currencyDecimals}
+          onBudgetsChange={(next) => (budgets = next)}
+          {onUnauthorized}
+        />
+      {:else if activeSection === 'recurring'}
+        <RecurringCard
+          {lang}
+          {categories}
+          {recurringList}
+          {currencySymbol}
+          {currencyDecimals}
+          onRecurringChange={(next) => (recurringList = next)}
+          {onUnauthorized}
+        />
+      {:else if activeSection === 'account'}
+        <AccountInfoCard
+          {lang}
+          {user}
+          {onAccountDeleted}
+          {onUnauthorized}
+        />
+      {/if}
+    </section>
   </div>
 {/if}
+
+<style>
+  .settings-nav-btn {
+    background: transparent;
+    color: var(--bs-body-color);
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .settings-nav-btn:hover {
+    background: var(--bs-tertiary-bg);
+  }
+
+  .settings-nav-btn.active {
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 600;
+  }
+
+  .settings-mobile-tabs > div {
+    scrollbar-width: none;
+  }
+
+  .settings-mobile-tabs > div::-webkit-scrollbar {
+    display: none;
+  }
+</style>

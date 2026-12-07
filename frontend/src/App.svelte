@@ -70,7 +70,7 @@
   const fallbackLang = detectBrowserLang();
 
   let route = $state<ParsedRoute>(parseHashRoute(window.location.hash));
-  let authStatus = $state<'loading' | 'authenticated' | 'logged_out' | 'error'>('loading');
+  let authStatus = $state<'loading' | 'authenticated' | 'logged_out' | 'account_deleted' | 'error'>('loading');
   let user = $state<AuthUser | null>(null);
   let authError = $state('');
 
@@ -194,6 +194,10 @@
         <SettingsView
           {user}
           onUserUpdated={(u) => (user = u)}
+          onAccountDeleted={() => {
+            user = null;
+            authStatus = 'account_deleted';
+          }}
           onUnauthorized={handleUnauthorized}
         />
       {/await}
@@ -227,6 +231,15 @@
           <div class="spinner-border text-primary" role="status">
             <span class="visually-hidden">{t(uiLang, 'app.signingIn')}</span>
           </div>
+        {:else if authStatus === 'account_deleted'}
+          <h2 class="h6 fw-semibold mb-2">{t(uiLang, 'settings.deletedTitle')}</h2>
+          <p class="text-muted small mb-2">{t(uiLang, 'settings.deletedBody')}</p>
+          <div class="alert alert-info text-start small mb-3" role="status">
+            {t(uiLang, 'settings.deletedRejoinHint')}
+          </div>
+          <button type="button" class="btn btn-outline-secondary w-100" onclick={() => closeLiffWindow()}>
+            {t(uiLang, 'liff.closeWindow')}
+          </button>
         {:else if authStatus === 'logged_out'}
           <p class="text-muted small mb-3">{t(uiLang, 'app.signedOut')}</p>
           <button type="button" class="btn btn-primary w-100" onclick={() => authenticate()}>

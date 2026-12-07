@@ -794,9 +794,10 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		}
 	}
 
-	// 14. Immediate JWT revocation (401) when user is deleted via DeleteByLineID
-	if err := userRepo.DeleteByLineID(ctx, u2.LineUserID); err != nil {
-		t.Fatalf("DeleteByLineID u2: %v", err)
+	// 14. DELETE /api/v1/auth/me deletes user data and immediately revokes JWT (401)
+	rec = doJSONRequest(t, router, http.MethodDelete, "/api/v1/auth/me", jwt2, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("DELETE /api/v1/auth/me status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/auth/me", jwt2, nil)
 	if rec.Code != http.StatusUnauthorized {

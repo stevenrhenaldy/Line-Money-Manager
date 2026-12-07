@@ -35,6 +35,16 @@
   ] as const;
 
   const isTwdUser = $derived(user.currency_code === 'TWD');
+  const desktopNavItems = $derived(
+    isTwdUser
+      ? [
+          { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
+          { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
+          { route: 'invoices', href: '#/invoices', labelKey: 'nav.invoices' },
+          { route: 'export', href: '#/export', labelKey: 'nav.export' },
+        ]
+      : [...primaryNavItems],
+  );
   const mobileNavItems = $derived(
     isTwdUser
       ? [...primaryNavItems, ...secondaryNavItems]
@@ -126,7 +136,7 @@
     </a>
 
     <ul class="navbar-nav d-none d-md-flex flex-row align-items-center gap-1 me-auto">
-      {#each primaryNavItems as item (item.route)}
+      {#each desktopNavItems as item (item.route)}
         <li class="nav-item">
           <a
             class="nav-link nav-pill-link"
@@ -216,17 +226,6 @@
               {displayName}
             </div>
             <hr class="dropdown-divider my-1" />
-            {#if isTwdUser}
-              <a
-                class="dropdown-item"
-                class:active={currentRoute === 'invoices'}
-                href="#/invoices"
-                role="menuitem"
-                onclick={closeMenus}
-              >
-                {t(lang, 'nav.invoices')}
-              </a>
-            {/if}
             <a
               class="dropdown-item"
               class:active={currentRoute === 'settings'}

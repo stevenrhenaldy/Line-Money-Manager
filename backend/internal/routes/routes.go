@@ -87,6 +87,11 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			{
 				jsonProtected.GET("/auth/me", deps.AuthCtrl.Me)
 				jsonProtected.PUT("/auth/me", deps.AuthCtrl.UpdatePreferences)
+				jsonProtected.DELETE(
+					"/auth/me",
+					middleware.RateLimit(deps.Cache, "auth_delete_me", 5, 15*time.Minute, middleware.KeyByUserOrIP),
+					deps.AuthCtrl.DeleteAccount,
+				)
 				jsonProtected.GET("/settings/options", deps.AuthCtrl.SettingsOptions)
 
 				jsonProtected.GET("/transactions", deps.TxCtrl.List)

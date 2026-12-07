@@ -166,6 +166,13 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 				t.Fatalf("%s expected 401, got %d", p, w.Code)
 			}
 		}
+
+		delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/auth/me", nil)
+		delW := httptest.NewRecorder()
+		r.ServeHTTP(delW, delReq)
+		if delW.Code != http.StatusUnauthorized {
+			t.Fatalf("DELETE /api/v1/auth/me expected 401, got %d", delW.Code)
+		}
 	})
 
 	t.Run("Analytics route is matched before :id route", func(t *testing.T) {

@@ -31,10 +31,17 @@ type lineVerifyResponse struct {
 	Error   string `json:"error"`
 }
 
+type CategoryCacheInvalidator interface {
+	InvalidateUserCategories(ctx context.Context, userID uint64)
+}
+
 type AuthService struct {
-	cfg        *config.Config
-	userRepo   *repository.UserRepository
-	httpClient *http.Client
+	cfg            *config.Config
+	userRepo       *repository.UserRepository
+	searchSvc      *SearchService
+	catInvalidator CategoryCacheInvalidator
+	unlinkRichMenu func(lineUserID string) error
+	httpClient     *http.Client
 }
 
 func NewAuthService(cfg *config.Config, userRepo *repository.UserRepository) *AuthService {
@@ -43,6 +50,38 @@ func NewAuthService(cfg *config.Config, userRepo *repository.UserRepository) *Au
 		userRepo:   userRepo,
 		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}
+}
+
+func (s *AuthService) SetSearchService(searchSvc *SearchService) {
+	s.searchSvc = searchSvc
+}
+
+func (s *AuthService) SetCategoryCacheInvalidator(inv CategoryCacheInvalidator) {
+	s.catInvalidator = inv
+}
+
+func (s *AuthService) SetRichMenuUnlinker(fn func(lineUserID string) error) {
+	s.unlinkRichMenu = fn
+}
+
+func (s *AuthService) DeleteAccount(ctx context.Context, userID uint64) error {
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if err := s.userRepo.DeleteByLineID(ctx, user.LineUserID); err != nil {
+		return err
+	}
+	if s.catInvalidator != nil {
+		s.catInvalidator.InvalidateUserCategories(ctx, userID)
+	}
+	if s.searchSvc != nil {
+		s.searchSvc.DeleteUserTransactionsAsync(userID)
+	}
+	if s.unlinkRichMenu != nil {
+		_ = s.unlinkRichMenu(user.LineUserID)
+	}
+	return nil
 }
 
 func (s *AuthService) AuthenticateLiff(ctx context.Context, idToken string) (*dto.LiffAuthResponse, error) {

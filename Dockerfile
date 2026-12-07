@@ -1,5 +1,5 @@
 # Stage 1: Build Svelte + Bootstrap 5 LIFF SPA
-FROM node:22-alpine AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
 
 COPY frontend/package*.json ./
@@ -9,7 +9,9 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: Build Go server & CLI binaries
-FROM golang:1.26-alpine AS backend-builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS backend-builder
+ARG TARGETOS=linux
+ARG TARGETARCH
 WORKDIR /app/backend
 
 RUN apk add --no-cache git ca-certificates tzdata
@@ -18,8 +20,8 @@ COPY backend/go.mod backend/go.sum* ./
 RUN go mod download && go mod verify
 
 COPY backend/ ./
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/server ./cmd/server
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/cli ./cmd/cli
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/server ./cmd/server
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/cli ./cmd/cli
 
 # Stage 3: Minimal production runtime
 FROM alpine:3.20

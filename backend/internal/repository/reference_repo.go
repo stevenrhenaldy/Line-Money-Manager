@@ -202,6 +202,11 @@ func (r *ReferenceRepository) DeleteUserCategory(ctx context.Context, userID, ca
 	return res.RowsAffected, nil
 }
 
+// InvalidateUserCategories clears cached category lists for a user.
+func (r *ReferenceRepository) InvalidateUserCategories(ctx context.Context, userID uint64) {
+	r.invalidateUserCategoryCache(ctx, userID)
+}
+
 func (r *ReferenceRepository) invalidateUserCategoryCache(ctx context.Context, userID uint64) {
 	_ = r.cache.Delete(
 		ctx,

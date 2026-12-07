@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [V2, master, main]
+    tags: ['v2.*']
   pull_request:
     branches: [V2, master, main]
 
@@ -124,3 +125,43 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t line-money-manager:ci .
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [backend-unit, backend-integration, frontend]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v2.'))
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare GHCR tags
+        id: meta
+        run: |
+          IMAGE="ghcr.io/$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
+          DATE_TAG="$(date -u +%Y-%m-%d)"
+          TAGS="${IMAGE}:latest,${IMAGE}:v2-latest,${IMAGE}:${DATE_TAG}"
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAGS="${TAGS},${IMAGE}:${GITHUB_REF_NAME}"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
