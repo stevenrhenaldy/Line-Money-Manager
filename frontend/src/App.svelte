@@ -144,7 +144,11 @@
 
   <main class="container app-container py-3 py-sm-4">
     {#if route.name === 'dashboard'}
-      <Dashboard {user} onUnauthorized={handleUnauthorized} />
+      <Dashboard
+        {user}
+        onUserUpdated={(u) => (user = u)}
+        onUnauthorized={handleUnauthorized}
+      />
     {:else if route.name === 'analytics'}
       {#await import('./components/AnalyticsView.svelte')}
         <div class="py-5 text-center text-muted">
@@ -181,7 +185,11 @@
           </div>
         </div>
       {:then { default: InvoicesView }}
-        <InvoicesView {user} onUnauthorized={handleUnauthorized} />
+        <InvoicesView
+          {user}
+          onUserUpdated={(u) => (user = u)}
+          onUnauthorized={handleUnauthorized}
+        />
       {/await}
     {:else if route.name === 'settings'}
       {#await import('./components/SettingsView.svelte')}

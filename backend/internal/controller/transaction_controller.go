@@ -196,6 +196,38 @@ func (ctrl *TransactionController) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
+func (ctrl *TransactionController) BulkRecategorize(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	var req dto.BulkRecategorizeRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+
+	affected, err := ctrl.txService.BulkRecategorize(c.Request.Context(), userID, req)
+	if err != nil {
+		handleTransactionError(c, "bulk recategorize transactions", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.BulkActionResponse{Affected: affected})
+}
+
+func (ctrl *TransactionController) BulkDelete(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	var req dto.BulkDeleteRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+
+	affected, err := ctrl.txService.BulkDelete(c.Request.Context(), userID, req)
+	if err != nil {
+		handleTransactionError(c, "bulk delete transactions", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.BulkActionResponse{Affected: affected})
+}
+
 func (ctrl *TransactionController) ScanReceipt(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 

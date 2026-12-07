@@ -50,7 +50,7 @@ func (s *ExportService) Wait() {
 	s.wg.Wait()
 }
 
-func (s *ExportService) loadExportData(ctx context.Context, userID uint64, startDateStr, endDateStr string) (*model.User, []model.Transaction, error) {
+func (s *ExportService) loadExportData(ctx context.Context, userID uint64, startDateStr, endDateStr, tag string) (*model.User, []model.Transaction, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, nil, err
@@ -72,15 +72,19 @@ func (s *ExportService) loadExportData(ctx context.Context, userID uint64, start
 		endDate = &t
 	}
 
-	transactions, err := s.txRepo.ListCompletedByDateRangeLimited(ctx, userID, startDate, endDate, MaxExportRows)
+	transactions, err := s.txRepo.ListCompletedByDateRangeAndTag(ctx, userID, startDate, endDate, tag, MaxExportRows)
 	if err != nil {
 		return nil, nil, err
 	}
 	return user, transactions, nil
 }
 
-func (s *ExportService) BuildExcel(ctx context.Context, userID uint64, startDateStr, endDateStr string) (*bytes.Buffer, string, error) {
-	user, transactions, err := s.loadExportData(ctx, userID, startDateStr, endDateStr)
+func (s *ExportService) BuildExcel(ctx context.Context, userID uint64, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
+	var tagFilter string
+	if len(tag) > 0 {
+		tagFilter = tag[0]
+	}
+	user, transactions, err := s.loadExportData(ctx, userID, startDateStr, endDateStr, tagFilter)
 	if err != nil {
 		return nil, "", err
 	}
@@ -120,8 +124,12 @@ func isCSVFormulaPrefix(b byte) bool {
 }
 
 // BuildCSV builds a formula-safe CSV statement for the user's completed transactions.
-func (s *ExportService) BuildCSV(ctx context.Context, userID uint64, startDateStr, endDateStr string) (*bytes.Buffer, string, error) {
-	user, transactions, err := s.loadExportData(ctx, userID, startDateStr, endDateStr)
+func (s *ExportService) BuildCSV(ctx context.Context, userID uint64, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
+	var tagFilter string
+	if len(tag) > 0 {
+		tagFilter = tag[0]
+	}
+	user, transactions, err := s.loadExportData(ctx, userID, startDateStr, endDateStr, tagFilter)
 	if err != nil {
 		return nil, "", err
 	}
@@ -136,13 +144,17 @@ func (s *ExportService) BuildCSV(ctx context.Context, userID uint64, startDateSt
 }
 
 // BuildPDF builds a paginated PDF 1.4 statement for the user's completed transactions.
-func (s *ExportService) BuildPDF(ctx context.Context, userID uint64, startDateStr, endDateStr string) (*bytes.Buffer, string, error) {
-	user, transactions, err := s.loadExportData(ctx, userID, startDateStr, endDateStr)
+func (s *ExportService) BuildPDF(ctx context.Context, userID uint64, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
+	var tagFilter string
+	if len(tag) > 0 {
+		tagFilter = tag[0]
+	}
+	user, transactions, err := s.loadExportData(ctx, userID, startDateStr, endDateStr, tagFilter)
 	if err != nil {
 		return nil, "", err
 	}
 
-	buf, err := buildPDFBuffer(user, transactions, startDateStr, endDateStr)
+	buf, err := buildPDFBuffer(user, transactions, startDateStr, endDateStr, tagFilter)
 	if err != nil {
 		return nil, "", fmt.Errorf("build pdf: %w", err)
 	}
@@ -165,13 +177,13 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uint64, req d
 	)
 	switch format {
 	case "xlsx":
-		buf, filename, err = s.BuildExcel(ctx, userID, req.StartDate, req.EndDate)
+		buf, filename, err = s.BuildExcel(ctx, userID, req.StartDate, req.EndDate, req.Tag)
 		mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	case "csv":
-		buf, filename, err = s.BuildCSV(ctx, userID, req.StartDate, req.EndDate)
+		buf, filename, err = s.BuildCSV(ctx, userID, req.StartDate, req.EndDate, req.Tag)
 		mimeType = "text/csv; charset=utf-8"
 	case "pdf":
-		buf, filename, err = s.BuildPDF(ctx, userID, req.StartDate, req.EndDate)
+		buf, filename, err = s.BuildPDF(ctx, userID, req.StartDate, req.EndDate, req.Tag)
 		mimeType = "application/pdf"
 	default:
 		return ErrInvalidExportFormat
@@ -213,7 +225,7 @@ func buildExcelBuffer(user *model.User, transactions []model.Transaction) (*byte
 	const sheet = "Transactions"
 	_ = f.SetSheetName("Sheet1", sheet)
 
-	headers := []string{"No.", "Date", "Category", "Note", "Income/Expense", "Currency", "Income", "Expense", "Account"}
+	headers := []string{"No.", "Date", "Category", "Note", "Income/Expense", "Currency", "Income", "Expense", "Account", "Tags"}
 	for idx, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(idx+1, 1)
 		_ = f.SetCellStr(sheet, cell, h)
@@ -251,6 +263,7 @@ func buildExcelBuffer(user *model.User, transactions []model.Transaction) (*byte
 			incomeVal,
 			expenseVal,
 			runningBalance.Float64(),
+			SanitizeCSVCell(formatExportTags(tx.TagList())),
 		}
 		for col, v := range values {
 			cell, _ := excelize.CoordinatesToCellName(col+1, row)
@@ -288,11 +301,22 @@ func txDateAndCategory(tx model.Transaction) (string, string) {
 	return dateStr, catName
 }
 
+func formatExportTags(tags []string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	prefixed := make([]string, 0, len(tags))
+	for _, t := range tags {
+		prefixed = append(prefixed, "#"+t)
+	}
+	return strings.Join(prefixed, ", ")
+}
+
 func buildCSVBuffer(user *model.User, transactions []model.Transaction) (*bytes.Buffer, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 
-	headers := []string{"No.", "Date", "Category", "Note", "Income/Expense", "Currency", "Income", "Expense", "Account"}
+	headers := []string{"No.", "Date", "Category", "Note", "Income/Expense", "Currency", "Income", "Expense", "Account", "Tags"}
 	if err := w.Write(headers); err != nil {
 		return nil, err
 	}
@@ -323,6 +347,7 @@ func buildCSVBuffer(user *model.User, transactions []model.Transaction) (*bytes.
 			incomeStr,
 			expenseStr,
 			formatExportAmount(runningBalance.Float64(), decimals),
+			SanitizeCSVCell(formatExportTags(tx.TagList())),
 		}
 		if err := w.Write(record); err != nil {
 			return nil, err
@@ -336,7 +361,7 @@ func buildCSVBuffer(user *model.User, transactions []model.Transaction) (*bytes.
 	return &buf, nil
 }
 
-func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDateStr, endDateStr string) (*bytes.Buffer, error) {
+func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, error) {
 	currencyCode := user.CurrencyCode()
 	decimals := user.CurrencyDecimals()
 
@@ -357,6 +382,11 @@ func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDat
 
 	title := "Money Manager Statement"
 	subtitle := fmt.Sprintf("Account: %s | Period: %s | Currency: %s", accountName, period, currencyCode)
+	if len(tag) > 0 {
+		if normTag := textutil.NormalizeTag(tag[0]); normTag != "" {
+			subtitle += " | Tag: #" + normTag
+		}
+	}
 	headers := []string{"No.", "Date", "Category", "Note", "Type", "Income", "Expense", "Balance"}
 
 	var totalIncome, totalExpense, runningBalance money.Cents
@@ -385,6 +415,7 @@ func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDat
 			incomeStr,
 			expenseStr,
 			formatExportAmount(runningBalance.Float64(), decimals),
+			SanitizeCSVCell(formatExportTags(tx.TagList())),
 		})
 	}
 

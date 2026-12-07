@@ -139,6 +139,7 @@ func (s *AuthService) AuthenticateLiff(ctx context.Context, idToken string) (*dt
 			CurrencyDecimals: user.CurrencyDecimals(),
 			LanguageCode:     user.LanguageCode(),
 			Timezone:         user.Timezone,
+			CarrierCode:      user.CarrierCode,
 		},
 	}, nil
 }

@@ -87,6 +87,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			{
 				jsonProtected.GET("/auth/me", deps.AuthCtrl.Me)
 				jsonProtected.PUT("/auth/me", deps.AuthCtrl.UpdatePreferences)
+				jsonProtected.PUT("/auth/me/carrier-code", deps.AuthCtrl.UpdateCarrierCode)
 				jsonProtected.DELETE(
 					"/auth/me",
 					middleware.RateLimit(deps.Cache, "auth_delete_me", 5, 15*time.Minute, middleware.KeyByUserOrIP),
@@ -107,6 +108,16 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					deps.TxCtrl.Search,
 				)
 				jsonProtected.POST("/transactions", deps.TxCtrl.Create)
+				jsonProtected.POST(
+					"/transactions/bulk-recategorize",
+					middleware.RateLimit(deps.Cache, "transactions_bulk_recategorize", 20, time.Minute, middleware.KeyByUserOrIP),
+					deps.TxCtrl.BulkRecategorize,
+				)
+				jsonProtected.POST(
+					"/transactions/bulk-delete",
+					middleware.RateLimit(deps.Cache, "transactions_bulk_delete", 20, time.Minute, middleware.KeyByUserOrIP),
+					deps.TxCtrl.BulkDelete,
+				)
 				jsonProtected.GET("/transactions/:id", deps.TxCtrl.Show)
 				jsonProtected.PUT("/transactions/:id", deps.TxCtrl.Update)
 				jsonProtected.DELETE("/transactions/:id", deps.TxCtrl.Delete)

@@ -26,8 +26,10 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
+	"gorm.io/datatypes"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
@@ -708,6 +710,7 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 		Amount:     entry.Amount,
 		Date:       &localDate,
 		Note:       entry.Note,
+		Tags:       datatypes.JSON(textutil.EncodeTagsJSON(textutil.ExtractHashtags(entry.Note))),
 		Step:       model.StepCompleteQuick,
 	}
 	if err := s.txRepo.Create(ctx, tx); err != nil {
@@ -1279,6 +1282,7 @@ func (s *Service) handleGuidedMessage(ctx context.Context, replyToken string, us
 		}
 		if err := s.txRepo.UpdateFields(ctx, running.ID, map[string]any{
 			"note": text,
+			"tags": datatypes.JSON(textutil.EncodeTagsJSON(textutil.ExtractHashtags(text))),
 			"step": model.StepCompleteGuided,
 		}); err != nil {
 			return err

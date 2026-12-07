@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   ApiError,
+  bulkDeleteTransactions,
+  bulkRecategorizeTransactions,
   clearAuthToken,
   deleteMyAccount,
   exportTransactions,
@@ -10,6 +12,7 @@ import {
   getMe,
   scanReceipt,
   setAuthToken,
+  updateCarrierCode,
 } from '../api';
 
 class MemoryStorage implements Storage {
@@ -211,5 +214,52 @@ describe('deleteMyAccount', () => {
     assert.equal(capturedUrl, '/api/v1/auth/me');
     assert.equal(capturedMethod, 'DELETE');
     assert.equal(getAuthToken(), null);
+  });
+});
+
+describe('bulk transaction actions', () => {
+  it('calls bulk-recategorize and bulk-delete with expected payloads', async () => {
+    setAuthToken('bulk-tok');
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    globalThis.fetch = async (input, init) => {
+      calls.push({
+        url: String(input),
+        method: init?.method || '',
+        body: JSON.parse(String(init?.body || '{}')),
+      });
+      return new Response(JSON.stringify({ affected: 2 }), { status: 200 });
+    };
+
+    const recat = await bulkRecategorizeTransactions([1, 2], 5);
+    assert.equal(recat.affected, 2);
+    const del = await bulkDeleteTransactions([1, 2]);
+    assert.equal(del.affected, 2);
+
+    assert.equal(calls[0].url, '/api/v1/transactions/bulk-recategorize');
+    assert.deepEqual(calls[0].body, { ids: [1, 2], category_id: 5 });
+    assert.equal(calls[1].url, '/api/v1/transactions/bulk-delete');
+    assert.deepEqual(calls[1].body, { ids: [1, 2] });
+  });
+});
+
+describe('updateCarrierCode', () => {
+  it('calls PUT /api/v1/auth/me/carrier-code with carrier_code payload', async () => {
+    setAuthToken('carrier-tok');
+    let capturedUrl = '';
+    let capturedMethod = '';
+    let capturedBody = '';
+
+    globalThis.fetch = async (input, init) => {
+      capturedUrl = String(input);
+      capturedMethod = init?.method || '';
+      capturedBody = String(init?.body || '');
+      return new Response(JSON.stringify({ id: 1, carrier_code: '/AB12+-.' }), { status: 200 });
+    };
+
+    const user = await updateCarrierCode('/ab12+-.');
+    assert.equal(capturedUrl, '/api/v1/auth/me/carrier-code');
+    assert.equal(capturedMethod, 'PUT');
+    assert.deepEqual(JSON.parse(capturedBody), { carrier_code: '/ab12+-.' });
+    assert.equal(user.carrier_code, '/AB12+-.');
   });
 });

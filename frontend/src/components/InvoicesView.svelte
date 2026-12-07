@@ -9,6 +9,7 @@
   } from '../lib/api';
   import { formatDayHeader, formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import CarrierBarcodeCard from './CarrierBarcodeCard.svelte';
   import type {
     AuthUser,
     CheckLotteryResponse,
@@ -19,10 +20,11 @@
 
   interface Props {
     user: AuthUser;
+    onUserUpdated: (user: AuthUser) => void;
     onUnauthorized: () => void;
   }
 
-  let { user, onUnauthorized }: Props = $props();
+  let { user, onUserUpdated, onUnauthorized }: Props = $props();
 
   const [initYear, initMonth] = untrack(() => todayISO(user.timezone))
     .split('-')
@@ -389,6 +391,8 @@
       </button>
     </div>
   </div>
+
+  <CarrierBarcodeCard {user} {onUserUpdated} {onUnauthorized} />
 
   <div id="invoice-csv-import-card" class="card card-compact border-0 shadow-sm mb-3">
     <div class="card-body p-3 p-sm-4">

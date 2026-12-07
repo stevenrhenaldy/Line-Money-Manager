@@ -13,6 +13,7 @@
   let email = $state('');
   let startDate = $state('');
   let endDate = $state('');
+  let tagFilter = $state('');
   let format = $state<ExportFormat>('xlsx');
   let submitting = $state(false);
   let downloading = $state(false);
@@ -37,7 +38,8 @@
 
     downloading = true;
     try {
-      await downloadExport(startDate || undefined, endDate || undefined, format);
+      const cleanTag = tagFilter.trim().replace(/^#+/, '');
+      await downloadExport(startDate || undefined, endDate || undefined, format, cleanTag || undefined);
       successMessage = t(langCode, 'export.downloadSuccess');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -75,6 +77,10 @@
     }
     if (endDate) {
       payload.end_date = endDate;
+    }
+    const cleanTag = tagFilter.trim().replace(/^#+/, '');
+    if (cleanTag) {
+      payload.tag = cleanTag;
     }
 
     submitting = true;
@@ -169,6 +175,24 @@
             type="date"
             class="form-control"
             bind:value={endDate}
+          />
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label for="export-tag" class="form-label fw-medium">
+          {t(langCode, 'export.tagLabel')}
+          <span class="text-muted fw-normal">{t(langCode, 'export.optional')}</span>
+        </label>
+        <div class="input-group">
+          <span class="input-group-text">#</span>
+          <input
+            id="export-tag"
+            type="text"
+            class="form-control"
+            maxlength="32"
+            placeholder={t(langCode, 'export.tagPlaceholder')}
+            bind:value={tagFilter}
           />
         </div>
       </div>

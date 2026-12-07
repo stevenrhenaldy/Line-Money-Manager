@@ -10,10 +10,6 @@ Ideas and enhancements queued for future iterations:
   3. **Built-in fuzzy matcher / `other expense` fallback**.
 - Include an **Auto-Category Rules** management card in Settings so users can inspect, add, or delete rules anytime.
 
-## 2. Taiwan Carrier Barcode (手機條碼) Widget *(Low effort)*
-- Allow TWD users to save their `/XXXXXXX` carrier barcode and render a scannable **Code 39 SVG** directly on the Dashboard / Invoices view.
+## 2. Taiwan MOF e-Invoice Automatic 載具 Sync
+- *(Carrier Barcode Widget `/XXXXXXX` Code 39 SVG is implemented.)*
 - Once MOF API credentials (`appID`) are approved, add automatic 載具 invoice syncing alongside the existing CSV import.
-
-## 3. Tags & Bulk Edit in LIFF *(Medium effort)*
-- Support free-form `#tags` (e.g., `#tokyo-trip`, `#reimbursable`) for cross-category filtering and exports.
-- Add multi-select bulk recategorize and bulk delete on the Dashboard.

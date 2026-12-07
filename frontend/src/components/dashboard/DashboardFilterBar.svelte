@@ -11,11 +11,14 @@
     searchQuery: string;
     filterType: 'all' | 'expense' | 'income';
     filterCategory: string;
+    filterTag: string;
     distinctCategories: CategoryOption[];
+    distinctTags: string[];
     hasActiveFilters: boolean;
     onSearchChange: (value: string) => void;
     onFilterTypeChange: (value: 'all' | 'expense' | 'income') => void;
     onFilterCategoryChange: (value: string) => void;
+    onFilterTagChange: (value: string) => void;
     onClearFilters: () => void;
   }
 
@@ -24,11 +27,14 @@
     searchQuery,
     filterType,
     filterCategory,
+    filterTag,
     distinctCategories,
+    distinctTags,
     hasActiveFilters,
     onSearchChange,
     onFilterTypeChange,
     onFilterCategoryChange,
+    onFilterTagChange,
     onClearFilters,
   }: Props = $props();
 </script>
@@ -85,5 +91,32 @@
         </div>
       {/if}
     </div>
+
+    {#if distinctTags.length > 0}
+      <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2 border-top">
+        <button
+          type="button"
+          class="btn btn-sm py-0 px-2 rounded-pill"
+          style="font-size: 0.75rem;"
+          class:btn-primary={filterTag === ''}
+          class:btn-outline-secondary={filterTag !== ''}
+          onclick={() => onFilterTagChange('')}
+        >
+          {t(lang, 'dashboard.allTags')}
+        </button>
+        {#each distinctTags as tag (tag)}
+          <button
+            type="button"
+            class="btn btn-sm py-0 px-2 rounded-pill"
+            style="font-size: 0.75rem;"
+            class:btn-primary={filterTag === tag}
+            class:btn-outline-secondary={filterTag !== tag}
+            onclick={() => onFilterTagChange(filterTag === tag ? '' : tag)}
+          >
+            #{tag}
+          </button>
+        {/each}
+      </div>
+    {/if}
   </div>
 </div>

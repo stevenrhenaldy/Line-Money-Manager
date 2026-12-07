@@ -17,6 +17,7 @@ export interface AuthUser {
   currency_decimals: number;
   language_code: string;
   timezone: string;
+  carrier_code?: string;
 }
 
 export interface LiffAuthResponse {
@@ -34,6 +35,7 @@ export interface TransactionItem {
   note: string;
   currency_symbol: string;
   currency_decimals: number;
+  tags?: string[];
 }
 
 export interface DailyTransactionGroup {
@@ -53,6 +55,7 @@ export interface MonthlySummary {
   balance: number;
   currency_symbol: string;
   currency_decimals: number;
+  tags?: string[];
 }
 
 export interface MonthlyTransactionsResponse {
@@ -132,6 +135,11 @@ export interface CreateTransactionPayload {
   amount: number;
   note: string;
   invoice_number?: string;
+  tags?: string[];
+}
+
+export interface BulkActionResponse {
+  affected: number;
 }
 
 export interface ReceiptScanResult {
@@ -151,6 +159,7 @@ export interface UpdateTransactionPayload {
   category_id: number;
   amount: number;
   note: string;
+  tags?: string[];
 }
 
 export interface ExportPayload {
@@ -158,6 +167,7 @@ export interface ExportPayload {
   start_date?: string;
   end_date?: string;
   format?: ExportFormat;
+  tag?: string;
 }
 
 export interface AnalyticsSummary {

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"time"
 
 	"gorm.io/datatypes"
@@ -79,6 +80,7 @@ type User struct {
 	CurrencyID     *uint64   `json:"currency_id"`
 	Currency       *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
 	Timezone       string    `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
+	CarrierCode    string    `gorm:"size:16;not null;default:''" json:"carrier_code"`
 	OnboardingStep int16     `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
@@ -135,10 +137,22 @@ type Transaction struct {
 	Amount        float64         `gorm:"type:numeric(14,2);not null;default:0" json:"amount"`
 	Date          *time.Time      `gorm:"type:date" json:"date"`
 	Note          string          `gorm:"type:text;not null;default:''" json:"note"`
+	Tags          datatypes.JSON  `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
 	InvoiceNumber *string         `gorm:"size:16" json:"invoice_number,omitempty"`
 	Step          int16           `gorm:"type:smallint;not null;default:0" json:"step"`
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
+}
+
+func (t *Transaction) TagList() []string {
+	if t == nil || len(t.Tags) == 0 {
+		return []string{}
+	}
+	var out []string
+	if err := json.Unmarshal(t.Tags, &out); err != nil || out == nil {
+		return []string{}
+	}
+	return out
 }
 
 type Budget struct {

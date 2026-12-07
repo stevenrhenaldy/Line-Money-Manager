@@ -172,6 +172,8 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"004_transaction_invoice_number.sql",
 		"005_budgets_recurring_invoices.sql",
 		"006_invoice_draws.sql",
+		"007_transaction_tags.sql",
+		"008_user_carrier_code.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -792,6 +794,73 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		if !strings.Contains(pdfBody, token) {
 			t.Fatalf("expected CJK PDF to contain %q", token)
 		}
+	}
+
+	// 13b. Tags on create/export + bulk recategorize & bulk delete
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt1, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		Date:       today,
+		CategoryID: catID,
+		Amount:     220,
+		Note:       "Ramen #tokyo-trip",
+		Tags:       []string{"Reimbursable"},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST tagged tx status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var taggedTx struct {
+		ID   uint64   `json:"id"`
+		Tags []string `json:"tags"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &taggedTx); err != nil {
+		t.Fatalf("unmarshal tagged tx: %v", err)
+	}
+	if len(taggedTx.Tags) != 2 {
+		t.Fatalf("expected 2 merged tags, got %v", taggedTx.Tags)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/export/download?format=csv&tag=tokyo-trip", jwt1, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "#tokyo-trip") {
+		t.Fatalf("tag-filtered CSV export failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions/bulk-recategorize", jwt1, dto.BulkRecategorizeRequest{
+		IDs:        []uint64{taggedTx.ID},
+		CategoryID: catID,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("bulk-recategorize status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions/bulk-delete", jwt1, dto.BulkDeleteRequest{
+		IDs: []uint64{taggedTx.ID},
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"affected":1`) {
+		t.Fatalf("bulk-delete status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// 13c. Taiwan carrier barcode update, validation, and clear
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me/carrier-code", jwt1, dto.UpdateCarrierCodeRequest{
+		CarrierCode: " /ab12+-. ",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"carrier_code":"/AB12+-."`) {
+		t.Fatalf("PUT carrier-code valid status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/auth/me", jwt1, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"carrier_code":"/AB12+-."`) {
+		t.Fatalf("GET /auth/me after carrier-code update = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me/carrier-code", jwt1, dto.UpdateCarrierCodeRequest{
+		CarrierCode: "INVALID",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT carrier-code invalid expected 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me/carrier-code", jwt1, dto.UpdateCarrierCodeRequest{
+		CarrierCode: "",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"carrier_code":""`) {
+		t.Fatalf("PUT carrier-code clear status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
 	// 14. DELETE /api/v1/auth/me deletes user data and immediately revokes JWT (401)

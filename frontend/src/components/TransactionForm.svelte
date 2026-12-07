@@ -38,6 +38,8 @@
   let categoryId = $state<number | ''>('');
   let amount = $state('');
   let note = $state('');
+  let tags = $state<string[]>([]);
+  let tagInput = $state('');
   let invoiceNumber = $state('');
   let currencySymbol = $state('');
 
@@ -71,6 +73,8 @@
       categoryId = tx.category_id ?? '';
       amount = String(tx.amount);
       note = tx.note;
+      tags = tx.tags ? [...tx.tags] : [];
+      tagInput = '';
       currencySymbol = tx.currency_symbol;
     } catch (err) {
       if (seq !== txLoadSeq) {
@@ -130,6 +134,8 @@
       categoryId = '';
       amount = '';
       note = '';
+      tags = [];
+      tagInput = '';
       invoiceNumber = '';
       currencySymbol = user.currency_symbol || '$';
       sendReceipt = false;
@@ -146,6 +152,31 @@
       type = nextType;
       categoryId = '';
     }
+  }
+
+  function addTagFromInput(): void {
+    const cleaned = tagInput
+      .trim()
+      .replace(/^#+/, '')
+      .toLowerCase()
+      .replace(/\s+/g, '-');
+    if (!cleaned || tags.includes(cleaned) || tags.length >= 10) {
+      tagInput = '';
+      return;
+    }
+    tags = [...tags, cleaned];
+    tagInput = '';
+  }
+
+  function handleTagKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' || event.key === ',') {
+      event.preventDefault();
+      addTagFromInput();
+    }
+  }
+
+  function removeTag(tag: string): void {
+    tags = tags.filter((item) => item !== tag);
   }
 
   function handleReceiptScanned(res: ReceiptScanResult): void {
@@ -217,6 +248,7 @@
       category_id: Number(categoryId),
       amount: parsedAmount,
       note: note.trim(),
+      tags,
       ...(!isEdit && invoiceNumber ? { invoice_number: invoiceNumber } : {}),
     };
 
@@ -405,7 +437,7 @@
           </div>
         </div>
 
-        <div class={!isEdit && isInLiffClient() ? 'mb-3' : 'mb-4'}>
+        <div class="mb-3">
           <label for="tx-note" class="form-label fw-medium">{t(lang, 'tx.note')}</label>
           <textarea
             id="tx-note"
@@ -417,6 +449,50 @@
             required
           ></textarea>
           <div class="form-text text-end">{note.trim().length}/500</div>
+        </div>
+
+        <div class={!isEdit && isInLiffClient() ? 'mb-3' : 'mb-4'}>
+          <label for="tx-tags-input" class="form-label fw-medium">
+            {t(lang, 'tx.tagsLabel')}
+            <span class="text-muted fw-normal">{t(lang, 'export.optional')}</span>
+          </label>
+          <div class="input-group input-group-sm">
+            <span class="input-group-text">#</span>
+            <input
+              id="tx-tags-input"
+              type="text"
+              class="form-control"
+              maxlength="32"
+              placeholder={t(lang, 'tx.tagsPlaceholder')}
+              bind:value={tagInput}
+              onkeydown={handleTagKeydown}
+            />
+            <button
+              type="button"
+              class="btn btn-outline-secondary"
+              onclick={addTagFromInput}
+              disabled={!tagInput.trim() || tags.length >= 10}
+            >
+              {t(lang, 'tx.tagsAdd')}
+            </button>
+          </div>
+          {#if tags.length > 0}
+            <div class="d-flex flex-wrap gap-1 mt-2">
+              {#each tags as tag (tag)}
+                <span class="badge rounded-pill text-bg-primary d-inline-flex align-items-center gap-1">
+                  #{tag}
+                  <button
+                    type="button"
+                    class="btn-close btn-close-white"
+                    style="font-size: 0.55rem;"
+                    aria-label={`Remove ${tag}`}
+                    onclick={() => removeTag(tag)}
+                  ></button>
+                </span>
+              {/each}
+            </div>
+          {/if}
+          <div class="form-text">{t(lang, 'tx.tagsHint')}</div>
         </div>
 
         {#if !isEdit && isInLiffClient()}

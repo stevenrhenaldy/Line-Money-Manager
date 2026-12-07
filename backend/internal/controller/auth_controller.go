@@ -11,6 +11,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -197,6 +198,54 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 	c.JSON(http.StatusOK, toAuthUserResponse(updated))
 }
 
+func (ctrl *AuthController) UpdateCarrierCode(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	if userID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	var req dto.UpdateCarrierCodeRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+
+	normalized, err := textutil.NormalizeCarrierCode(req.CarrierCode)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx := c.Request.Context()
+	user, err := ctrl.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		logError(c, "auth", "load user", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load user profile"})
+		return
+	}
+
+	if err := ctrl.userRepo.UpdateFields(ctx, user.LineUserID, map[string]any{
+		"carrier_code": normalized,
+	}); err != nil {
+		logError(c, "auth", "update carrier code", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update carrier code"})
+		return
+	}
+
+	updated, err := ctrl.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		logError(c, "auth", "reload user", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load updated user profile"})
+		return
+	}
+
+	c.JSON(http.StatusOK, toAuthUserResponse(updated))
+}
+
 func (ctrl *AuthController) DeleteAccount(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 	if err := ctrl.authService.DeleteAccount(c.Request.Context(), userID); err != nil {
@@ -222,5 +271,6 @@ func toAuthUserResponse(user *model.User) dto.AuthUserResponse {
 		CurrencyDecimals: user.CurrencyDecimals(),
 		LanguageCode:     user.LanguageCode(),
 		Timezone:         user.Timezone,
+		CarrierCode:      user.CarrierCode,
 	}
 }

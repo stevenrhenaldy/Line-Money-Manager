@@ -167,6 +167,16 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 			}
 		}
 
+		for _, p := range []string{"/api/v1/transactions/bulk-recategorize", "/api/v1/transactions/bulk-delete"} {
+			req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("%s expected 401, got %d", p, w.Code)
+			}
+		}
+
 		delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/auth/me", nil)
 		delW := httptest.NewRecorder()
 		r.ServeHTTP(delW, delReq)

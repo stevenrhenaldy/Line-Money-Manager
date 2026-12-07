@@ -2,7 +2,10 @@
   import { untrack } from 'svelte';
   import {
     ApiError,
+    bulkDeleteTransactions,
+    bulkRecategorizeTransactions,
     getBudgets,
+    getCategories,
     getMonthlyTransactions,
     searchTransactions,
   } from '../lib/api';
@@ -18,6 +21,7 @@
     TRANSACTION_TYPE_INCOME,
     type AuthUser,
     type BudgetStatusResponse,
+    type Category,
     type DailyTransactionGroup,
     type MonthlyTransactionsResponse,
     type SearchTransactionsResponse,
@@ -25,6 +29,8 @@
     type TransactionType,
   } from '../lib/types';
   import BudgetStatusCard from './BudgetStatusCard.svelte';
+  import CarrierBarcodeCard from './CarrierBarcodeCard.svelte';
+  import BulkActionBar from './dashboard/BulkActionBar.svelte';
   import DashboardFilterBar from './dashboard/DashboardFilterBar.svelte';
   import TransactionDayList from './dashboard/TransactionDayList.svelte';
   import SpendingBreakdown from './SpendingBreakdown.svelte';
@@ -52,10 +58,11 @@
 
   interface Props {
     user: AuthUser;
+    onUserUpdated: (user: AuthUser) => void;
     onUnauthorized: () => void;
   }
 
-  let { user, onUnauthorized }: Props = $props();
+  let { user, onUserUpdated, onUnauthorized }: Props = $props();
 
   const [initYear, initMonth] = untrack(() => todayISO(user.timezone))
     .split('-')
@@ -71,12 +78,18 @@
   let searchQuery = $state('');
   let filterType = $state<'all' | 'expense' | 'income'>('all');
   let filterCategory = $state('');
+  let filterTag = $state('');
   let searchLoading = $state(false);
   let searchError = $state('');
   let searchResult = $state<SearchTransactionsResponse | null>(null);
+  let selectMode = $state(false);
+  let selectedIds = $state<number[]>([]);
+  let bulkBusy = $state(false);
+  let allCategories = $state<Category[]>([]);
   let liffActionBusy = $state(false);
   let liffFeedback = $state<{ type: 'success' | 'danger'; message: string } | null>(null);
   let hideAmounts = $state<boolean>(readInitialHideAmounts());
+  let showCarrierWidget = $state(false);
 
   function toggleHideAmounts(): void {
     hideAmounts = !hideAmounts;
@@ -170,8 +183,23 @@
   });
 
   const hasActiveFilters = $derived(
-    isSearchActive || filterType !== 'all' || filterCategory !== '',
+    isSearchActive || filterType !== 'all' || filterCategory !== '' || filterTag !== '',
   );
+
+  const distinctTags = $derived.by(() => {
+    const seen = new Set<string>();
+    const sourceDays = isSearchActive ? searchGroupedDays : (data?.days ?? []);
+    for (const day of sourceDays) {
+      for (const item of day.items) {
+        if (item.tags) {
+          for (const tag of item.tags) {
+            seen.add(tag);
+          }
+        }
+      }
+    }
+    return Array.from(seen).sort((a, b) => a.localeCompare(b));
+  });
 
   function groupItemsByDate(items: TransactionItem[]): DailyTransactionGroup[] {
     const groups = new Map<string, DailyTransactionGroup>();
@@ -206,27 +234,27 @@
   });
 
   const filteredDays = $derived.by(() => {
-    if (isSearchActive) {
-      return searchGroupedDays;
-    }
-    if (!data) {
-      return [];
-    }
-    if (filterType === 'all' && filterCategory === '') {
-      return data.days;
+    const baseDays = isSearchActive ? searchGroupedDays : (data?.days ?? []);
+    if (filterType === 'all' && filterCategory === '' && filterTag === '') {
+      return baseDays;
     }
 
-    return data.days
+    return baseDays
       .map((group) => {
         const items = group.items.filter((item) => {
-          if (filterType === 'income' && item.type !== TRANSACTION_TYPE_INCOME) {
-            return false;
+          if (!isSearchActive) {
+            if (filterType === 'income' && item.type !== TRANSACTION_TYPE_INCOME) {
+              return false;
+            }
+            if (filterType === 'expense' && item.type !== TRANSACTION_TYPE_EXPENSE) {
+              return false;
+            }
+            const catKey = item.category_name || UNCATEGORIZED_FILTER_KEY;
+            if (filterCategory && catKey !== filterCategory) {
+              return false;
+            }
           }
-          if (filterType === 'expense' && item.type !== TRANSACTION_TYPE_EXPENSE) {
-            return false;
-          }
-          const catKey = item.category_name || UNCATEGORIZED_FILTER_KEY;
-          if (filterCategory && catKey !== filterCategory) {
+          if (filterTag && !(item.tags ?? []).includes(filterTag)) {
             return false;
           }
           return true;
@@ -253,6 +281,89 @@
     searchQuery = '';
     filterType = 'all';
     filterCategory = '';
+    filterTag = '';
+  }
+
+  async function toggleSelectMode(): Promise<void> {
+    selectMode = !selectMode;
+    selectedIds = [];
+    if (selectMode && allCategories.length === 0) {
+      try {
+        allCategories = await getCategories();
+      } catch {
+        // Non-fatal: dropdown will simply be empty if categories fail to load
+      }
+    }
+  }
+
+  function toggleSelectId(id: number): void {
+    if (selectedIds.includes(id)) {
+      selectedIds = selectedIds.filter((item) => item !== id);
+    } else {
+      selectedIds = [...selectedIds, id];
+    }
+  }
+
+  function selectAllVisible(): void {
+    const ids: number[] = [];
+    for (const day of filteredDays) {
+      for (const item of day.items) {
+        ids.push(item.id);
+      }
+    }
+    selectedIds = ids;
+  }
+
+  async function handleBulkRecategorize(categoryId: number): Promise<void> {
+    if (selectedIds.length === 0 || bulkBusy) {
+      return;
+    }
+    bulkBusy = true;
+    liffFeedback = null;
+    try {
+      const res = await bulkRecategorizeTransactions(selectedIds, categoryId);
+      liffFeedback = { type: 'success', message: t(lang, 'bulk.recategorized', { count: res.affected }) };
+      selectMode = false;
+      selectedIds = [];
+      await loadTransactions(year, month);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      liffFeedback = {
+        type: 'danger',
+        message: err instanceof Error ? err.message : t(lang, 'bulk.actionError'),
+      };
+    } finally {
+      bulkBusy = false;
+    }
+  }
+
+  async function handleBulkDelete(): Promise<void> {
+    if (selectedIds.length === 0 || bulkBusy) {
+      return;
+    }
+    bulkBusy = true;
+    liffFeedback = null;
+    try {
+      const res = await bulkDeleteTransactions(selectedIds);
+      liffFeedback = { type: 'success', message: t(lang, 'bulk.deleted', { count: res.affected }) };
+      selectMode = false;
+      selectedIds = [];
+      await loadTransactions(year, month);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      liffFeedback = {
+        type: 'danger',
+        message: err instanceof Error ? err.message : t(lang, 'bulk.actionError'),
+      };
+    } finally {
+      bulkBusy = false;
+    }
   }
 
   let requestSeq = 0;
@@ -527,11 +638,50 @@
       </span>
     </button>
 
+    {#if user.currency_code === 'TWD'}
+      <button
+        id="toggle-carrier-btn"
+        type="button"
+        class="btn btn-sm d-inline-flex align-items-center gap-1"
+        class:btn-primary={showCarrierWidget}
+        class:btn-outline-secondary={!showCarrierWidget}
+        aria-pressed={showCarrierWidget}
+        onclick={() => (showCarrierWidget = !showCarrierWidget)}
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="15"
+          height="15"
+          fill="currentColor"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+        >
+          <path d="M1.5 1a.5.5 0 0 0-.5.5v3a.5.5 0 0 1-1 0v-3A1.5 1.5 0 0 1 1.5 0h3a.5.5 0 0 1 0 1zM11 .5a.5.5 0 0 1 .5-.5h3A1.5 1.5 0 0 1 16 1.5v3a.5.5 0 0 1-1 0v-3a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 1-.5-.5M.5 11a.5.5 0 0 1 .5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 1 0 1h-3A1.5 1.5 0 0 1 0 14.5v-3a.5.5 0 0 1 .5-.5m15 0a.5.5 0 0 1 .5.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a.5.5 0 0 1 0-1h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 1 .5-.5M3 4.5a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5zm3 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0z" />
+        </svg>
+        <span class="d-none d-sm-inline">{t(lang, 'carrier.dashboardBtn')}</span>
+      </button>
+    {/if}
+
+    <button
+      id="toggle-select-btn"
+      type="button"
+      class="btn btn-sm"
+      class:btn-primary={selectMode}
+      class:btn-outline-secondary={!selectMode}
+      onclick={toggleSelectMode}
+    >
+      {t(lang, selectMode ? 'dashboard.selectDone' : 'dashboard.selectMode')}
+    </button>
+
     <a href="#/transactions/new" class="btn btn-primary btn-sm fw-semibold px-3">
       {t(lang, 'dashboard.add')}
     </a>
   </div>
 </div>
+
+{#if showCarrierWidget && user.currency_code === 'TWD'}
+  <CarrierBarcodeCard {user} compact {onUserUpdated} {onUnauthorized} />
+{/if}
 
 <div class="row g-2 mb-3">
   <div class="col-4">
@@ -660,13 +810,29 @@
     {searchQuery}
     {filterType}
     {filterCategory}
+    {filterTag}
     {distinctCategories}
+    {distinctTags}
     {hasActiveFilters}
     onSearchChange={(v) => (searchQuery = v)}
     onFilterTypeChange={(v) => (filterType = v)}
     onFilterCategoryChange={(v) => (filterCategory = v)}
+    onFilterTagChange={(v) => (filterTag = v)}
     onClearFilters={clearFilters}
   />
+
+  {#if selectMode}
+    <BulkActionBar
+      {lang}
+      selectedCount={selectedIds.length}
+      categories={allCategories}
+      busy={bulkBusy}
+      onSelectAll={selectAllVisible}
+      onClearSelection={() => (selectedIds = [])}
+      onRecategorize={handleBulkRecategorize}
+      onDeleteSelected={handleBulkDelete}
+    />
+  {/if}
 
   {#if isSearchActive && searchLoading}
     <div class="card card-compact border-0 shadow-sm">
@@ -725,6 +891,10 @@
         {currencySymbol}
         {decimals}
         {hideAmounts}
+        {selectMode}
+        {selectedIds}
+        onToggleSelect={toggleSelectId}
+        onSelectTag={(tag) => (filterTag = filterTag === tag ? '' : tag)}
         onOpenTransaction={openTransaction}
       />
     {/if}

@@ -20,6 +20,7 @@ type AuthUserResponse struct {
 	CurrencyDecimals int    `json:"currency_decimals"`
 	LanguageCode     string `json:"language_code"`
 	Timezone         string `json:"timezone"`
+	CarrierCode      string `json:"carrier_code"`
 }
 
 type LiffAuthResponse struct {
@@ -37,6 +38,7 @@ type TransactionItem struct {
 	Note             string                `json:"note"`
 	CurrencySymbol   string                `json:"currency_symbol"`
 	CurrencyDecimals int                   `json:"currency_decimals"`
+	Tags             []string              `json:"tags"`
 }
 
 type DailyTransactionGroup struct {
@@ -157,6 +159,7 @@ type UpdateTransactionRequest struct {
 	CategoryID uint64                `json:"category_id" binding:"required,gt=0"`
 	Amount     float64               `json:"amount" binding:"required,gt=0"`
 	Note       string                `json:"note" binding:"required,min=1,max=500"`
+	Tags       []string              `json:"tags,omitempty"`
 }
 
 type CreateTransactionRequest struct {
@@ -166,6 +169,20 @@ type CreateTransactionRequest struct {
 	Amount        float64               `json:"amount" binding:"required,gt=0"`
 	Note          string                `json:"note" binding:"required,min=1,max=500"`
 	InvoiceNumber string                `json:"invoice_number,omitempty" binding:"max=32"`
+	Tags          []string              `json:"tags,omitempty"`
+}
+
+type BulkRecategorizeRequest struct {
+	IDs        []uint64 `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
+	CategoryID uint64   `json:"category_id" binding:"required,gt=0"`
+}
+
+type BulkDeleteRequest struct {
+	IDs []uint64 `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
+}
+
+type BulkActionResponse struct {
+	Affected int64 `json:"affected"`
 }
 
 type ReceiptScanResponse struct {
@@ -184,12 +201,17 @@ type ExportRequest struct {
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
 	Format    string `json:"format"`
+	Tag       string `json:"tag,omitempty"`
 }
 
 type UpdatePreferencesRequest struct {
 	LanguageID uint64 `json:"language_id" binding:"required,gt=0"`
 	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
 	Timezone   string `json:"timezone" binding:"required,min=1,max=64"`
+}
+
+type UpdateCarrierCodeRequest struct {
+	CarrierCode string `json:"carrier_code" binding:"max=16"`
 }
 
 type SettingsOptionsResponse struct {

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -63,6 +64,10 @@ func (r *TransactionRepository) ListCompletedByDateRange(ctx context.Context, us
 }
 
 func (r *TransactionRepository) ListCompletedByDateRangeLimited(ctx context.Context, userID uint64, start, end *time.Time, limit int) ([]model.Transaction, error) {
+	return r.ListCompletedByDateRangeAndTag(ctx, userID, start, end, "", limit)
+}
+
+func (r *TransactionRepository) ListCompletedByDateRangeAndTag(ctx context.Context, userID uint64, start, end *time.Time, tag string, limit int) ([]model.Transaction, error) {
 	q := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND step >= ?", userID, model.StepCompleteGuided)
@@ -73,6 +78,10 @@ func (r *TransactionRepository) ListCompletedByDateRangeLimited(ctx context.Cont
 	if end != nil {
 		q = q.Where("date <= ?", *end)
 	}
+	if normTag := textutil.NormalizeTag(tag); normTag != "" {
+		raw, _ := json.Marshal([]string{normTag})
+		q = q.Where("tags @> ?::jsonb", string(raw))
+	}
 	if limit > 0 {
 		q = q.Limit(limit)
 	}
@@ -80,6 +89,43 @@ func (r *TransactionRepository) ListCompletedByDateRangeLimited(ctx context.Cont
 	var items []model.Transaction
 	err := q.Order("date ASC, id ASC").Find(&items).Error
 	return items, err
+}
+
+func (r *TransactionRepository) BulkUpdateCategory(ctx context.Context, userID uint64, ids []uint64, categoryID uint64, txType model.TransactionType) (int64, []model.Transaction, error) {
+	var affected int64
+	var updated []model.Transaction
+	err := r.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+		res := dbTx.Model(&model.Transaction{}).
+			Where("user_id = ? AND id IN ? AND type = ? AND step >= ?", userID, ids, txType, model.StepCompleteGuided).
+			Update("category_id", categoryID)
+		if res.Error != nil {
+			return res.Error
+		}
+		affected = res.RowsAffected
+		if affected > 0 {
+			if err := dbTx.Preload("Category").
+				Where("user_id = ? AND id IN ? AND type = ? AND step >= ?", userID, ids, txType, model.StepCompleteGuided).
+				Find(&updated).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return affected, updated, err
+}
+
+func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, userID uint64, ids []uint64) (int64, error) {
+	var affected int64
+	err := r.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+		res := dbTx.Where("user_id = ? AND id IN ? AND step >= ?", userID, ids, model.StepCompleteGuided).
+			Delete(&model.Transaction{})
+		if res.Error != nil {
+			return res.Error
+		}
+		affected = res.RowsAffected
+		return nil
+	})
+	return affected, err
 }
 
 func (r *TransactionRepository) FindRunning(ctx context.Context, userID uint64) (*model.Transaction, error) {
@@ -190,8 +236,8 @@ func (r *TransactionRepository) SearchCompleted(
 	if trimmed := strings.TrimSpace(query); trimmed != "" {
 		pattern := "%" + textutil.EscapeLike(trimmed) + "%"
 		q = q.Where(
-			`(transactions.note ILIKE ? ESCAPE '\' OR categories.name ILIKE ? ESCAPE '\' OR categories.aliases::text ILIKE ? ESCAPE '\')`,
-			pattern, pattern, pattern,
+			`(transactions.note ILIKE ? ESCAPE '\' OR transactions.tags::text ILIKE ? ESCAPE '\' OR categories.name ILIKE ? ESCAPE '\' OR categories.aliases::text ILIKE ? ESCAPE '\')`,
+			pattern, pattern, pattern, pattern,
 		)
 	}
 

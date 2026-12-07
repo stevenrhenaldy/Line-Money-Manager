@@ -3,6 +3,7 @@ import type {
   AppConfig,
   AuthUser,
   BudgetStatusResponse,
+  BulkActionResponse,
   Category,
   CheckLotteryPayload,
   CheckLotteryResponse,
@@ -159,6 +160,13 @@ export function updatePreferences(payload: UpdatePreferencesPayload): Promise<Au
   });
 }
 
+export function updateCarrierCode(carrierCode: string): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/me/carrier-code', {
+    method: 'PUT',
+    body: JSON.stringify({ carrier_code: carrierCode }),
+  });
+}
+
 export async function deleteMyAccount(): Promise<void> {
   await request<{ status: string }>('/api/v1/auth/me', {
     method: 'DELETE',
@@ -239,6 +247,23 @@ export function deleteTransaction(id: number): Promise<void> {
   });
 }
 
+export function bulkRecategorizeTransactions(
+  ids: number[],
+  categoryId: number,
+): Promise<BulkActionResponse> {
+  return request<BulkActionResponse>('/api/v1/transactions/bulk-recategorize', {
+    method: 'POST',
+    body: JSON.stringify({ ids, category_id: categoryId }),
+  });
+}
+
+export function bulkDeleteTransactions(ids: number[]): Promise<BulkActionResponse> {
+  return request<BulkActionResponse>('/api/v1/transactions/bulk-delete', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
 export async function getCategories(type?: TransactionType): Promise<Category[]> {
   const query = type !== undefined ? `?type=${type}` : '';
   const data = await request<Category[] | { categories: Category[] }>(`/api/v1/categories${query}`);
@@ -291,6 +316,7 @@ export async function downloadExport(
   startDate?: string,
   endDate?: string,
   format: ExportFormat = 'xlsx',
+  tag?: string,
 ): Promise<void> {
   const params = new URLSearchParams();
   params.set('format', format);
@@ -299,6 +325,9 @@ export async function downloadExport(
   }
   if (endDate) {
     params.set('end_date', endDate);
+  }
+  if (tag) {
+    params.set('tag', tag);
   }
   const query = params.toString();
   const url = `/api/v1/export/download?${query}`;

@@ -11,6 +11,8 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"gorm.io/datatypes"
 )
 
 func round2(v float64) float64 {
@@ -614,6 +616,7 @@ func toTransactionItem(tx model.Transaction, symbol string, decimals int) dto.Tr
 		Note:             tx.Note,
 		CurrencySymbol:   symbol,
 		CurrencyDecimals: decimals,
+		Tags:             tx.TagList(),
 	}
 }
 
@@ -650,6 +653,7 @@ func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.
 		Amount:     round2(req.Amount),
 		Date:       &parsedDate,
 		Note:       req.Note,
+		Tags:       datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),
 		Step:       model.StepCompleteQuick,
 	}
 	if inv := strings.ToUpper(strings.TrimSpace(req.InvoiceNumber)); inv != "" {
@@ -690,6 +694,7 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 		"category_id": req.CategoryID,
 		"amount":      round2(req.Amount),
 		"note":        req.Note,
+		"tags":        datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),
 	}); err != nil {
 		return err
 	}
@@ -716,6 +721,54 @@ func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uint6
 		s.searchSvc.DeleteTransactionAsync(txID)
 	}
 	return nil
+}
+
+type bulkTxRepository interface {
+	BulkUpdateCategory(ctx context.Context, userID uint64, ids []uint64, categoryID uint64, txType model.TransactionType) (int64, []model.Transaction, error)
+	BulkDeleteByUserAndIDs(ctx context.Context, userID uint64, ids []uint64) (int64, error)
+}
+
+func (s *TransactionService) BulkRecategorize(ctx context.Context, userID uint64, req dto.BulkRecategorizeRequest) (int64, error) {
+	if s.catFinder == nil {
+		return 0, errors.New("category lookup unavailable")
+	}
+	cat, err := s.catFinder.FindCategoryByID(ctx, req.CategoryID)
+	if err != nil {
+		return 0, err
+	}
+	if cat.UserID != nil && *cat.UserID != userID {
+		return 0, ErrForbidden
+	}
+
+	bulkRepo, ok := s.txRepo.(bulkTxRepository)
+	if !ok {
+		return 0, errors.New("bulk update unsupported")
+	}
+	affected, updated, err := bulkRepo.BulkUpdateCategory(ctx, userID, req.IDs, req.CategoryID, cat.Type)
+	if err != nil {
+		return 0, err
+	}
+	if s.searchSvc != nil && len(updated) > 0 {
+		s.searchSvc.IndexBatchAsync(updated)
+	}
+	return affected, nil
+}
+
+func (s *TransactionService) BulkDelete(ctx context.Context, userID uint64, req dto.BulkDeleteRequest) (int64, error) {
+	bulkRepo, ok := s.txRepo.(bulkTxRepository)
+	if !ok {
+		return 0, errors.New("bulk delete unsupported")
+	}
+	affected, err := bulkRepo.BulkDeleteByUserAndIDs(ctx, userID, req.IDs)
+	if err != nil {
+		return 0, err
+	}
+	if s.searchSvc != nil && affected > 0 {
+		for _, id := range req.IDs {
+			s.searchSvc.DeleteTransactionAsync(id)
+		}
+	}
+	return affected, nil
 }
 
 // Search searches a user's completed transactions via Meilisearch when configured or PostgreSQL otherwise.

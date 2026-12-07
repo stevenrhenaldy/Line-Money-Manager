@@ -51,6 +51,7 @@ func (ctrl *ExportController) Download(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 	startDate := c.Query("start_date")
 	endDate := c.Query("end_date")
+	tag := c.Query("tag")
 	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "xlsx")))
 
 	var (
@@ -62,13 +63,13 @@ func (ctrl *ExportController) Download(c *gin.Context) {
 
 	switch format {
 	case "xlsx":
-		buf, filename, err = ctrl.exportService.BuildExcel(c.Request.Context(), userID, startDate, endDate)
+		buf, filename, err = ctrl.exportService.BuildExcel(c.Request.Context(), userID, startDate, endDate, tag)
 		contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	case "csv":
-		buf, filename, err = ctrl.exportService.BuildCSV(c.Request.Context(), userID, startDate, endDate)
+		buf, filename, err = ctrl.exportService.BuildCSV(c.Request.Context(), userID, startDate, endDate, tag)
 		contentType = "text/csv; charset=utf-8"
 	case "pdf":
-		buf, filename, err = ctrl.exportService.BuildPDF(c.Request.Context(), userID, startDate, endDate)
+		buf, filename, err = ctrl.exportService.BuildPDF(c.Request.Context(), userID, startDate, endDate, tag)
 		contentType = "application/pdf"
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid format, must be xlsx, csv, or pdf"})
