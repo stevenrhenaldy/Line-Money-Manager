@@ -1,11 +1,52 @@
-# Line Money Manager (V2)
+<div align="center">
 
-Personal income & expense tracker for **LINE Official Account (OA)** with a **LINE LIFF** web dashboard.
+<img src="frontend/public/icon/money_manager_trans_v1.png" alt="Line Money Manager Logo" width="110" />
 
-- **Backend:** Go (Gin + GORM + `line-bot-sdk-go/v8`)
-- **Database, Cache & Search:** PostgreSQL 16 + Redis 7 + Meilisearch 1.12
-- **Frontend:** Svelte 5 + Vite + TypeScript + Bootstrap 5
-- **Deployment:** Single multi-stage Docker container (`:8080`) designed to sit behind **Nginx Proxy Manager (NPM)**
+# Line Money Manager
+
+**Personal income & expense tracker for LINE Official Account (OA) with a modern LINE LIFF web dashboard.**
+
+<p align="center">
+  <a href="backend/go.mod"><img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go" height="20" /></a>
+  <a href="frontend/package.json"><img src="https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white" alt="Svelte" height="20" /></a>
+  <a href="docker-compose.yml"><img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" height="20" /></a>
+  <a href="docker-compose.yml"><img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis" height="20" /></a>
+  <a href="docker-compose.yml"><img src="https://img.shields.io/badge/Meilisearch-1.12-FF5CAA?logo=meilisearch&logoColor=white" alt="Meilisearch" height="20" /></a>
+  <a href="https://ghcr.io/stevenrhenaldy/line-money-manager"><img src="https://img.shields.io/badge/GHCR-line--money--manager-2496ED?logo=docker&logoColor=white" alt="Docker" height="20" /></a>
+</p>
+
+> **Live Demo:** Add **`@206rdgif`** on LINE
+
+</div>
+
+---
+
+## Highlights
+
+- **LINE Bot Quick Entry & Onboarding:** Natural-language chat logging (`lunch 150 beef noodles`, `+salary 45000`, `150 午餐`), guided entry, monthly report command, inline **Undo** button, and first-time **Language → Currency → Timezone** setup wizard.
+- **Two-Tier Receipt Scanner (Chat + LIFF):** Send a receipt photo in LINE chat or upload directly inside the LIFF **Add Transaction** form. Uses **Taiwan e-Invoice Dual QR (`zbar`)** first and falls back to **Gemini Vision OCR**, with automatic category matching and duplicate invoice warnings.
+- **Analytics & Shareable Summary Card:** 3M/6M/12M trend charts, category breakdown, cumulative cashflow, daily activity heatmap, day-of-week averages, top expenses, and one-click PNG/text summary card export.
+- **Monthly Budgets & Silent Recurring Rules:** Overall and per-category monthly budgets with inline reply alerts (zero push messages) and timezone-aware recurring transactions.
+- **Taiwan e-Invoice Lottery & 載具 CSV Import:** Automatic MOF draw number syncing, countdown to the next draw when unpublished, and carrier CSV import (supports official `M|`/`D|` format and standard itemized CSVs) with duplicate skipping.
+- **Multi-Format Exports:** Generate and download or email **Excel (`.xlsx`)**, **CSV**, and **PDF statements** featuring the Money Manager logo, color-coded summary cards, proportional Latin + Traditional Chinese (`CJK`) fonts, and wrapped multi-line notes.
+- **Multi-Language, Dark Mode & Privacy:** Full **English**, **繁體中文 (`zh-TW`)**, and **Bahasa Indonesia (`id`)** support, dark mode toggle, and a Dashboard **Hide Amounts** privacy toggle.
+
+---
+
+## Screenshots
+
+### Dashboard & Monthly Budgets
+![Dashboard & Monthly Budgets](docs/screenshots/dashboard.png)
+
+### Analytics (Light & Dark Mode)
+| Light Mode | Dark Mode |
+| :---: | :---: |
+| ![Analytics Light](docs/screenshots/analytics-light.png) | ![Analytics Dark](docs/screenshots/analytics-dark.png) |
+
+### Shareable Summary Card & Taiwan e-Invoice Lottery
+| Shareable Analytics Card | Taiwan e-Invoice Lottery & 載具 CSV Import |
+| :---: | :---: |
+| ![Share Card Modal](docs/screenshots/share-card.png) | ![Taiwan e-Invoice Lottery](docs/screenshots/invoices.png) |
 
 ---
 
@@ -19,15 +60,15 @@ Nginx Proxy Manager (1 Proxy Host -> :8080)
         │
         ▼
 App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
-   ├── PostgreSQL 16 (users, transactions, categories, currencies, languages)
-   ├── Redis 7       (reference/user caching & rate limiting)
-   ├── Meilisearch   (full-text transaction search index)
-   └── SMTP          (in-memory Excel export via excelize + go-mail)
+   ├── PostgreSQL 16 (users, transactions, categories, budgets, recurring, invoice_draws)
+   ├── Redis 7       (reference/user caching, receipt drafts & rate limiting)
+   ├── Meilisearch   (full-text transaction search index with Postgres fallback)
+   └── SMTP          (in-memory Excel/CSV/PDF exports via excelize, gopdf & go-mail)
 ```
 
 ---
 
-## Quick Start (Docker + Nginx Proxy Manager)
+## Quick Start (GHCR Docker + Nginx Proxy Manager)
 
 1. **Configure environment:**
    ```bash
@@ -45,41 +86,32 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
 
    Optional receipt OCR fallback can be enabled by setting `GEMINI_API_KEY` and `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
 
-2. **Start the stack:**
+2. **Start the stack (pulls `ghcr.io/stevenrhenaldy/line-money-manager:latest`):**
    ```bash
-   docker compose up -d --build
+   docker compose pull
+   docker compose up -d
    ```
-   By default, `AUTO_MIGRATE=true` runs embedded SQL migrations automatically on server startup. Set `AUTO_MIGRATE=false` if you prefer to run migrations manually.
+   By default, `AUTO_MIGRATE=true` runs embedded SQL migrations and idempotent reference seeding (`SeedAll`) automatically on server startup.
 
-3. **Run database migrations (optional if `AUTO_MIGRATE=true`):**
-   ```bash
-   docker compose exec app /app/cli migrate up
-   docker compose exec app /app/cli migrate status
-   ```
-
-4. **Seed default languages, currencies, and categories:**
-   ```bash
-   docker compose exec app /app/cli seed
-   ```
-
-5. **Create & upload the LINE Rich Menu:**
+3. **Create & upload the LINE Rich Menu:**
    ```bash
    docker compose exec app /app/cli richmenu:sync
    ```
-   Copy the printed `richMenuId` into `LINE_RICH_MENU_ID` in `.env`, then restart:
+   Copy the printed `richMenuId` into `LINE_RICH_MENU_ID` in `.env`, then restart `app`:
    ```bash
    docker compose up -d app
    ```
 
-6. **(Optional) Backfill existing transactions into Meilisearch & sync Taiwan e-invoice winning numbers:**
+4. **(Optional) Backfill Meilisearch & sync Taiwan e-invoice winning numbers:**
    ```bash
    docker compose exec app /app/cli search:reindex
    docker compose exec app /app/cli invoices:sync
    ```
 
-7. **Configure Nginx Proxy Manager:**
-   - Add a **Proxy Host** pointing to your Docker host / `lmm-app` on port `8080`.
-   - Enable **SSL** (Let's Encrypt) + Force SSL.
+5. **Configure Nginx Proxy Manager (NPM):**
+   - Add a **Proxy Host** pointing to `lmm-app` (or your Docker host IP) on port `8080`.
+   - Enable **SSL** (Let's Encrypt) + **Force SSL**.
+   - In **Advanced → Custom Nginx Configuration**, add `client_max_body_size 10m;` to allow LIFF receipt photo uploads (up to 8 MiB).
    - Set your LINE Webhook URL to `https://your-domain.com/webhook`.
    - Set your LINE LIFF Endpoint URL to `https://your-domain.com/`.
 
@@ -91,20 +123,15 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    ```bash
    make up
    ```
-   `make up` merges `docker-compose.yml` with `docker-compose.dev.yml`, binding PostgreSQL (`5432`), Redis (`6379`), and Meilisearch (`7700`) strictly to `127.0.0.1` for local development. In production (`docker compose up -d`), those backing services stay on the internal Docker network without host port bindings.
+   `make up` merges `docker-compose.yml` with `docker-compose.dev.yml`, binding PostgreSQL (`5432`), Redis (`6379`), and Meilisearch (`7700`) strictly to `127.0.0.1` for local development.
 
-2. **Run migrations, seed data, reindex search (if needed), and start the Go backend (`:8080`):**
+2. **Run migrations, seed data, reindex search, and start the Go backend (`:8080`):**
    ```bash
    make backend-migrate
    make backend-seed
    make backend-reindex
    make backend-run
    ```
-   To inspect applied/pending SQL migrations:
-   ```bash
-   cd backend && go run ./cmd/cli migrate status
-   ```
-   (`make backend-reindex` runs `cd backend && go run ./cmd/cli search:reindex`.)
 
 3. **Run the Svelte frontend (`:5173`, proxies `/api` to `:8080`):**
    ```bash
@@ -125,7 +152,7 @@ mrt 45
 salary 45000
 ```
 
-Available chat commands (when no guided entry is active, except `!cancel`):
+Available chat commands:
 
 - `report` / `summary` (`!report`, `/report`, `!summary`, `/summary`, `報表`, `laporan`) — show the monthly income/expense summary
 - `help` (`!help`, `/help`, `幫助`, `說明`, `bantuan`) — show the Quick Entry & Commands cheat sheet
@@ -143,12 +170,15 @@ Available chat commands (when no guided entry is active, except `!cancel`):
 | `POST` | `/webhook` | LINE HMAC | LINE Messaging API webhook |
 | `GET` | `/api/v1/config` | Public | Returns `{ liff_id }` |
 | `POST` | `/api/v1/auth/liff` | Public | Verifies LIFF ID token & returns JWT |
-| `GET` | `/api/v1/auth/me` | Bearer JWT | Authenticated user profile & currency |
+| `GET` | `/api/v1/auth/me` | Bearer JWT | Authenticated user profile & preferences |
+| `PUT` | `/api/v1/auth/me` | Bearer JWT | Update language, currency, or timezone |
+| `GET` | `/api/v1/settings/options` | Bearer JWT | Available languages, currencies & timezones |
 | `GET` | `/api/v1/transactions` | Bearer JWT | Monthly summary + daily grouped transactions (`?year=&month=`) |
 | `GET` | `/api/v1/transactions/analytics` | Bearer JWT | Category breakdown & daily/monthly spending analytics |
 | `GET` | `/api/v1/transactions/trends` | Bearer JWT | Monthly income & expense trend series |
 | `GET` | `/api/v1/transactions/search` | Bearer JWT | Search completed transactions (`?q=&type=&category_id=&limit=`) |
 | `POST` | `/api/v1/transactions` | Bearer JWT | Create transaction |
+| `POST` | `/api/v1/transactions/scan-receipt` | Bearer JWT | Scan uploaded receipt image (`zbar` QR / Gemini OCR) |
 | `GET` | `/api/v1/transactions/:id` | Bearer JWT | Get owned transaction |
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |
 | `DELETE` | `/api/v1/transactions/:id` | Bearer JWT | Delete owned transaction |
@@ -173,56 +203,31 @@ Available chat commands (when no guided entry is active, except `!cancel`):
 
 ## Security & Hardening
 
-- **Production secret & network validation (`APP_ENV=production`):** Startup fails fast unless:
-  - `JWT_SECRET` is a non-default secret of at least 32 characters
-  - `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, and `LINE_CHANNEL_ID` are non-default values
-  - `REDIS_PASSWORD` is non-empty
-  - `MEILI_MASTER_KEY` is at least 16 characters when `MEILI_HOST` is set
-  - `METRICS_TOKEN` is at least 16 characters
-  - `CORS_ALLOWED_ORIGINS` is non-empty and contains no `localhost` or `127.0.0.1` origins
-  - `TRUSTED_PROXIES` entries are all valid IPs or CIDR ranges
-- **Network isolation:** `docker-compose.yml` keeps PostgreSQL, Redis, and Meilisearch on the internal Docker network with no published host ports. Use `docker-compose.dev.yml` (via `make up`) to bind them strictly to `127.0.0.1` for local development.
-- **Structured logging:** Uses Go `log/slog` with structured JSON logs to stdout when `APP_ENV=production` (info level) and human-readable text logs in development (debug level).
-- **Trusted proxies (`TRUSTED_PROXIES`):** Comma-separated IPs/CIDRs trusted for reverse-proxy headers (`X-Forwarded-For`), used by Gin for accurate client IP extraction behind Nginx Proxy Manager (default in `.env.example`: `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`).
-- **Redis rate limits:**
-  - `POST /api/v1/auth/liff`: `20/min` per client IP
-  - `POST /api/v1/export`: `5/10min` per authenticated user (falls back to client IP if unauthenticated)
+- **Production secret & network validation (`APP_ENV=production`):** Startup fails fast unless `JWT_SECRET`, `LINE_CHANNEL_*`, `REDIS_PASSWORD`, `MEILI_MASTER_KEY`, `METRICS_TOKEN`, `CORS_ALLOWED_ORIGINS`, and `TRUSTED_PROXIES` pass strict validation.
+- **Network isolation:** `docker-compose.yml` keeps PostgreSQL, Redis, and Meilisearch on the internal Docker network with no published host ports.
+- **Structured logging:** Uses Go `log/slog` with JSON logs in production and quiet probe filtering for healthy `/health` and `/metrics` checks.
+- **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), and exports (`3/15min`).
 
 ---
 
 ## Observability & Backups
 
-- **Prometheus metrics (`GET /metrics`):** Exports HTTP request counts and duration histogram, LINE Bot event counters, Redis cache hit/miss/error counts & hit ratio, user gauges, and Go runtime metrics in Prometheus text exposition format. Set `METRICS_TOKEN` in `.env` to protect `/metrics` with `Authorization: Bearer <METRICS_TOKEN>`.
+- **Prometheus metrics (`GET /metrics`):** Exports HTTP request counts/latency histograms, LINE Bot event counters, Redis cache hit/miss/error metrics, user gauges, and Go runtime metrics (protected by `METRICS_TOKEN`).
 - **On-demand PostgreSQL backups:**
   ```bash
   make backup
-  ```
-  Writes gzipped dumps to `./backups/money_manager_<timestamp>.sql.gz` and prunes backups older than `BACKUP_RETENTION_DAYS` (default `14`). Restore with:
-  ```bash
   make backup-restore FILE=backups/money_manager_YYYYMMDD_HHMMSS.sql.gz
   ```
 - **Automated daily Docker backups:**
   ```bash
   docker compose --profile backup up -d
   ```
-  Runs a daily `pg_dump | gzip` loop into `./backups` with automatic retention pruning.
 
 ---
 
 ## Testing & CI
 
-- **Backend unit tests (`go vet` + unit tests):**
-  ```bash
-  make test-unit
-  ```
-- **Backend integration tests (requires PostgreSQL & Redis, e.g. via `make up`):**
-  ```bash
-  make test-integration
-  ```
-- **Frontend type-check, unit tests & build:**
-  ```bash
-  make frontend-check
-  make frontend-test
-  make frontend-build
-  ```
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit` (including `govulncheck`), `backend-integration` (with PostgreSQL 16 and Redis 7 service containers), `frontend` (`npm run check`, `npm test`, `npm audit --omit=dev --audit-level=high`, `npm run build`), and `docker` build verification on pushes and pull requests to `V2`, `master`, and `main`.
+- **Backend unit & race tests:** `make test-unit`
+- **Backend integration tests (requires PostgreSQL & Redis):** `make test-integration`
+- **Frontend typecheck, unit tests & build:** `make frontend-check && make frontend-test && make frontend-build`
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit` (including `govulncheck`), `backend-integration`, `frontend`, and `docker` build checks on pushes and pull requests to `V2`, `master`, and `main`.

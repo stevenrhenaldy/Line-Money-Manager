@@ -787,8 +787,11 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/export/download?format=pdf status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "/UniCNS-UTF16-H") {
-		t.Fatalf("expected PDF to contain /UniCNS-UTF16-H for CJK font")
+	pdfBody := rec.Body.String()
+	for _, token := range []string{"%PDF-1.", "/Subtype /Type0", "/Subtype /CIDFontType2", "/Subtype /Image", "%%EOF"} {
+		if !strings.Contains(pdfBody, token) {
+			t.Fatalf("expected CJK PDF to contain %q", token)
+		}
 	}
 
 	// 14. Immediate JWT revocation (401) when user is deleted via DeleteByLineID
