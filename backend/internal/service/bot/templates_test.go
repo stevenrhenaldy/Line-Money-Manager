@@ -1,8 +1,11 @@
 package bot
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
@@ -94,4 +97,36 @@ func TestBuildCategoryQuickReply(t *testing.T) {
 			t.Fatalf("len(Items) = %d, want 13", len(txt.QuickReply.Items))
 		}
 	})
+}
+
+func TestBuildTimezonePrompt(t *testing.T) {
+	msg := buildTimezonePrompt("en")
+	txt, ok := msg.(*messaging_api.TextMessage)
+	if !ok || txt.QuickReply == nil {
+		t.Fatalf("expected *messaging_api.TextMessage with QuickReply, got %T", msg)
+	}
+	if n := len(txt.QuickReply.Items); n < 1 || n > 13 {
+		t.Fatalf("len(Items) = %d, want 1..13", n)
+	}
+	for i, item := range txt.QuickReply.Items {
+		act, ok := item.Action.(*messaging_api.PostbackAction)
+		if !ok {
+			t.Fatalf("item[%d] Action = %T, want *messaging_api.PostbackAction", i, item.Action)
+		}
+		if utf8.RuneCountInString(act.Label) > 20 {
+			t.Fatalf("item[%d] Label %q exceeds 20-rune LINE QuickReply limit", i, act.Label)
+		}
+		var payload struct {
+			Timezone string `json:"timezone"`
+		}
+		if err := json.Unmarshal([]byte(act.Data), &payload); err != nil {
+			t.Fatalf("item[%d] Data unmarshal failed: %v", i, err)
+		}
+		if payload.Timezone == "" {
+			t.Fatalf("item[%d] empty timezone", i)
+		}
+		if _, err := time.LoadLocation(payload.Timezone); err != nil {
+			t.Fatalf("item[%d] invalid IANA timezone %q: %v", i, payload.Timezone, err)
+		}
+	}
 }

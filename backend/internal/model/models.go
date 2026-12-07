@@ -24,6 +24,7 @@ const (
 	OnboardingLanguage  int16 = 0
 	OnboardingCurrency  int16 = 1
 	OnboardingCompleted int16 = 2
+	OnboardingTimezone  int16 = 3
 )
 
 const (

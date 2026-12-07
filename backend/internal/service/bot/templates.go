@@ -71,6 +71,48 @@ func buildCurrencyPrompt(langCode string, currencies []model.Currency) messaging
 	}
 }
 
+type timezoneOption struct {
+	ID    string
+	Label string
+}
+
+// 13 curated IANA zones (LINE QuickReply maximum) with <= 20-char labels.
+var onboardingTimezones = []timezoneOption{
+	{ID: "Asia/Taipei", Label: "Taipei (UTC+8)"},
+	{ID: "Asia/Jakarta", Label: "Jakarta (UTC+7)"},
+	{ID: "Asia/Tokyo", Label: "Tokyo (UTC+9)"},
+	{ID: "Asia/Singapore", Label: "Singapore (UTC+8)"},
+	{ID: "Asia/Kuala_Lumpur", Label: "Kuala Lumpur (+8)"},
+	{ID: "Asia/Bangkok", Label: "Bangkok (UTC+7)"},
+	{ID: "Asia/Seoul", Label: "Seoul (UTC+9)"},
+	{ID: "Asia/Hong_Kong", Label: "Hong Kong (UTC+8)"},
+	{ID: "Asia/Shanghai", Label: "Shanghai (UTC+8)"},
+	{ID: "Australia/Sydney", Label: "Sydney (AEST)"},
+	{ID: "Europe/London", Label: "London (GMT/BST)"},
+	{ID: "America/New_York", Label: "New York (EST)"},
+	{ID: "UTC", Label: "UTC"},
+}
+
+func buildTimezonePrompt(langCode string) messaging_api.MessageInterface {
+	items := make([]messaging_api.QuickReplyItem, 0, len(onboardingTimezones))
+	for _, tz := range onboardingTimezones {
+		data, _ := json.Marshal(map[string]any{"timezone": tz.ID})
+		items = append(items, messaging_api.QuickReplyItem{
+			Type: "action",
+			Action: &messaging_api.PostbackAction{
+				Label: tz.Label,
+				Data:  string(data),
+			},
+		})
+	}
+	return &messaging_api.TextMessage{
+		Text: i18n.T(langCode, "prompt_timezone_text"),
+		QuickReply: &messaging_api.QuickReply{
+			Items: items,
+		},
+	}
+}
+
 func buildDatePrompt(langCode string, now time.Time) messaging_api.MessageInterface {
 	todayStr := now.Format("2006-01-02")
 	todayData, _ := json.Marshal(map[string]any{"action": "date-select", "date": todayStr})

@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/cli ./cmd/cli
 FROM alpine:3.20
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates tzdata zbar \
+RUN apk add --no-cache ca-certificates tzdata zbar font-droid font-droid-nonlatin \
     && addgroup -S appgroup \
     && adduser -S appuser -G appgroup
 

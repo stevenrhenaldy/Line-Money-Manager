@@ -393,7 +393,14 @@
   <div id="invoice-csv-import-card" class="card card-compact border-0 shadow-sm mb-3">
     <div class="card-body p-3 p-sm-4">
       <h2 class="h6 fw-semibold mb-1">{t(lang, 'invoices.importTitle')}</h2>
-      <p class="text-body-secondary small mb-3">{t(lang, 'invoices.importHint')}</p>
+      <p class="text-body-secondary small mb-3">
+        {t(lang, 'invoices.importHint')}<a
+          href="https://www.einvoice.nat.gov.tw/portal/btc/mobile/btc502w/search"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="link-primary"
+        >{t(lang, 'invoices.importPortalLink')}</a>.
+      </p>
 
       {#if importError}
         <div class="alert alert-danger alert-dismissible fade show small py-2 mb-3" role="alert">

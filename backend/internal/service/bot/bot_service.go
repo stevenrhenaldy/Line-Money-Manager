@@ -345,6 +345,8 @@ func (s *Service) sendOnboardingPrompt(ctx context.Context, replyToken string, u
 			return err
 		}
 		msgs = append(msgs, buildCurrencyPrompt(langCode, curs))
+	case model.OnboardingTimezone:
+		msgs = append(msgs, buildTimezonePrompt(langCode))
 	default:
 		return nil
 	}
@@ -410,6 +412,31 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		}
 		if err := s.userRepo.UpdateFields(ctx, lineUserID, map[string]any{
 			"currency_id":     curID,
+			"onboarding_step": model.OnboardingTimezone,
+		}); err != nil {
+			return err
+		}
+		user.OnboardingStep = model.OnboardingTimezone
+		return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, &messaging_api.TextMessage{
+			Text: i18n.T(user.LanguageCode(), "currency_set", cur.Name, cur.Symbol),
+		})
+	}
+
+	// Onboarding: Timezone
+	if tzRaw, ok := data["timezone"]; ok {
+		if user.OnboardingStep != model.OnboardingTimezone {
+			return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, nil)
+		}
+		tzStr, ok := tzRaw.(string)
+		tzStr = strings.TrimSpace(tzStr)
+		if !ok || tzStr == "" || len(tzStr) > 64 {
+			return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, nil)
+		}
+		if _, err := time.LoadLocation(tzStr); err != nil {
+			return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, nil)
+		}
+		if err := s.userRepo.UpdateFields(ctx, lineUserID, map[string]any{
+			"timezone":        tzStr,
 			"onboarding_step": model.OnboardingCompleted,
 		}); err != nil {
 			return err
@@ -420,7 +447,7 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		langCode := user.LanguageCode()
 		return s.reply(
 			e.ReplyToken,
-			&messaging_api.TextMessage{Text: i18n.T(langCode, "currency_set", cur.Name, cur.Symbol)},
+			&messaging_api.TextMessage{Text: i18n.T(langCode, "timezone_set", tzStr)},
 			&messaging_api.TextMessage{Text: i18n.T(langCode, "account_setup_done")},
 		)
 	}

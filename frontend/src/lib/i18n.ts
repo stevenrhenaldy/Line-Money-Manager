@@ -328,8 +328,8 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'invoices.viewPeriod': 'View {period}',
     'invoices.manualOverride': 'Manual Check',
     'invoices.importTitle': 'Import 載具 CSV',
-    'invoices.importHint':
-      'Upload a CSV exported from Taiwan MOF e-Invoice Portal (supports official M|/D| format and standard CSV).',
+    'invoices.importHint': 'Upload a CSV exported from ',
+    'invoices.importPortalLink': 'Taiwan MOF e-Invoice Portal',
     'invoices.importBtn': 'Import CSV',
     'invoices.importing': 'Importing...',
     'invoices.importResult': 'Imported {imported} invoice(s) ({duplicates} duplicate(s) skipped).',
@@ -659,8 +659,8 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'invoices.viewPeriod': '查看 {period}',
     'invoices.manualOverride': '手動對獎',
     'invoices.importTitle': '匯入載具發票 CSV',
-    'invoices.importHint':
-      '上傳財政部電子發票平台匯出的 CSV（支援官方 M|/D| 格式與一般發票 CSV），將自動略過重複發票。',
+    'invoices.importHint': '上傳載具匯出的 CSV：',
+    'invoices.importPortalLink': '財政部電子發票整合服務平台',
     'invoices.importBtn': '匯入 CSV',
     'invoices.importing': '匯入中...',
     'invoices.importResult': '已匯入 {imported} 張發票（略過 {duplicates} 張重複發票）。',
@@ -991,8 +991,8 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'invoices.viewPeriod': 'Lihat {period}',
     'invoices.manualOverride': 'Cek Manual',
     'invoices.importTitle': 'Impor CSV Faktur',
-    'invoices.importHint':
-      'Unggah CSV yang diekspor dari Portal e-Faktur Taiwan (otomatis melewati duplikat).',
+    'invoices.importHint': 'Unggah CSV yang diekspor dari ',
+    'invoices.importPortalLink': 'Portal e-Invoice MOF Taiwan',
     'invoices.importBtn': 'Impor CSV',
     'invoices.importing': 'Mengimpor...',
     'invoices.importResult': 'Berhasil mengimpor {imported} faktur ({duplicates} duplikat dilewati).',

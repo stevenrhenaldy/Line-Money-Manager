@@ -115,30 +115,20 @@ func TestGenerateStatementPDFSingleAndMultiPage(t *testing.T) {
 	}
 
 	pdf := buf.String()
-	if !strings.HasPrefix(pdf, "%PDF-1.4\n") {
-		t.Fatalf("expected %%PDF-1.4 header, got %q", pdf[:min(len(pdf), 20)])
+	if !strings.HasPrefix(pdf, "%PDF-1.") {
+		t.Fatalf("expected %%PDF-1.x header, got %q", pdf[:min(len(pdf), 20)])
 	}
-	if !strings.HasSuffix(pdf, "%%EOF\n") {
+	if !strings.Contains(pdf, "%%EOF") {
 		t.Fatalf("expected %%%%EOF trailer, got tail %q", pdf[max(0, len(pdf)-20):])
 	}
-	for _, token := range []string{"xref\n", "trailer\n", "startxref\n", "/BaseFont /Helvetica", "/BaseFont /Helvetica-Bold"} {
+	for _, token := range []string{"xref", "trailer", "startxref", "/Subtype /Type0", "/Subtype /Image"} {
 		if !strings.Contains(pdf, token) {
 			t.Fatalf("expected PDF to contain %q", token)
 		}
 	}
-	// 80 rows at 36 rows/page => 3 pages
+	// 80 rows span 3 pages with dynamic height-based pagination
 	if !strings.Contains(pdf, "/Count 3") {
 		t.Fatalf("expected 3 pages (/Count 3) for 80 rows, got:\n%s", pdf[:min(len(pdf), 600)])
-	}
-	if !strings.Contains(pdf, "Page 3 of 3") {
-		t.Fatalf("expected Page 3 of 3 footer")
-	}
-	// Escaped parentheses for ASCII and /F3 UTF-16BE hex for non-ASCII 'é' in Café
-	if !strings.Contains(pdf, `Food \(Dining\)`) {
-		t.Fatalf("expected escaped parentheses in PDF stream")
-	}
-	if !strings.Contains(pdf, `/F3 8.0 Tf`) || !strings.Contains(pdf, `00430061006600E9`) {
-		t.Fatalf("expected /F3 UTF-16BE hex for Café in PDF stream")
 	}
 
 	// Empty rows should still produce a valid 1-page PDF
@@ -147,7 +137,7 @@ func TestGenerateStatementPDFSingleAndMultiPage(t *testing.T) {
 		t.Fatalf("GenerateStatementPDF empty failed: %v", err)
 	}
 	emptyPDF := emptyBuf.String()
-	if !strings.HasPrefix(emptyPDF, "%PDF-1.4\n") || !strings.Contains(emptyPDF, "/Count 1") || !strings.HasSuffix(emptyPDF, "%%EOF\n") {
+	if !strings.HasPrefix(emptyPDF, "%PDF-1.") || !strings.Contains(emptyPDF, "/Count 1") || !strings.Contains(emptyPDF, "%%EOF") {
 		t.Fatalf("expected valid 1-page PDF for empty rows")
 	}
 }
@@ -155,16 +145,21 @@ func TestGenerateStatementPDFSingleAndMultiPage(t *testing.T) {
 func TestGenerateStatementPDFCJKUnicode(t *testing.T) {
 	headers := []string{"No.", "Date", "Category", "Note", "Type", "Income", "Expense", "Balance"}
 	rows := [][]string{
-		{"1", "2026-03-15", "Food", "牛肉麵", "Expense", "", "180.00", "-180.00"},
+		{"1", "2026-03-15", "Food", "統一超商股份有限公司新竹市第八十九分公司 - POLYWELL USB 3.1 Gen1 集線器與咖啡", "Expense", "", "87.00", "3890.00"},
 	}
 
-	buf, err := GenerateStatementPDF("Money Manager Statement", "Account: Alice", headers, rows, nil)
+	buf, err := GenerateStatementPDF("Money Manager Statement", "Account: Steven Rhenaldy 蘇年餘 | Period: All dates | Currency: TWD", headers, rows, []string{
+		"Transactions: 1",
+		"Total Income: TWD 0.00",
+		"Total Expense: TWD 87.00",
+		"Net Balance: TWD -87.00",
+	})
 	if err != nil {
 		t.Fatalf("GenerateStatementPDF failed: %v", err)
 	}
 
 	pdf := buf.String()
-	for _, token := range []string{"/Encoding /UniCNS-UTF16-H", "/BaseFont /MHei-Medium", "/F3 5 0 R", "<725B80899EB5>"} {
+	for _, token := range []string{"/Subtype /Type0", "/Subtype /CIDFontType2", "/Subtype /Image", "%%EOF"} {
 		if !strings.Contains(pdf, token) {
 			t.Fatalf("expected CJK PDF to contain %q", token)
 		}
