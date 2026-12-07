@@ -29,6 +29,11 @@ type invoiceDuplicateFinder interface {
 	FindByUserAndInvoiceNumber(ctx context.Context, userID uint64, invoiceNumber string) (*model.Transaction, error)
 }
 
+type merchantRuleStore interface {
+	ListLookups(ctx context.Context, userID uint64) ([]match.MerchantRuleLookup, error)
+	LearnBestEffort(ctx context.Context, userID uint64, rawPattern string, categoryID uint64)
+}
+
 // ScanReceipt extracts expense details from an uploaded receipt image, matches an expense category,
 // and checks for an existing transaction with the same Taiwan e-Invoice number without saving.
 func (s *TransactionService) ScanReceipt(ctx context.Context, userID uint64, imageBytes []byte) (*dto.ReceiptScanResponse, error) {
@@ -64,7 +69,22 @@ func (s *TransactionService) ScanReceipt(ctx context.Context, userID uint64, ima
 	}
 
 	note := buildScannedReceiptNote(res.Merchant, res.Note)
-	matchedCat := matchReceiptCategory(expenseCats, res.SuggestedCategory, res.Merchant, res.Note)
+	var rules []match.MerchantRuleLookup
+	if s.merchantRules != nil {
+		if loadedRules, ruleErr := s.merchantRules.ListLookups(ctx, userID); ruleErr == nil {
+			rules = loadedRules
+		}
+	}
+	items := res.Items
+	if len(items) == 0 && strings.TrimSpace(res.Note) != "" {
+		items = splitNoteItems(res.Note)
+	}
+	matchedCat := match.MatchExpenseCategoryWithRules(match.ExpenseCategorizeInput{
+		SellerTaxID:       res.SellerTaxID,
+		Merchant:          res.Merchant,
+		Items:             items,
+		SuggestedCategory: res.SuggestedCategory,
+	}, expenseCats, rules)
 
 	var catID *uint64
 	catName := ""
@@ -105,7 +125,20 @@ func (s *TransactionService) ScanReceipt(ctx context.Context, userID uint64, ima
 		CategoryName:    catName,
 		InvoiceNumber:   invNum,
 		DuplicateOfDate: dupDate,
+		Merchant:        strings.TrimSpace(res.Merchant),
+		SellerTaxID:     strings.TrimSpace(res.SellerTaxID),
 	}, nil
+}
+
+func splitNoteItems(note string) []string {
+	parts := strings.Split(note, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if clean := strings.TrimSpace(p); clean != "" {
+			out = append(out, clean)
+		}
+	}
+	return out
 }
 
 func buildScannedReceiptNote(merchant, note string) string {

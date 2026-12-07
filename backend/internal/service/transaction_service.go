@@ -53,6 +53,7 @@ type TransactionService struct {
 	catFinder      categoryFinder
 	catLister      userCategoryLister
 	receiptScanner receiptScanner
+	merchantRules  merchantRuleStore
 	searchSvc      *SearchService
 }
 
@@ -85,6 +86,11 @@ func (s *TransactionService) SetCategoryLister(cl userCategoryLister) {
 // SetReceiptScanner wires the receipt OCR/QR scanner for LIFF receipt uploads.
 func (s *TransactionService) SetReceiptScanner(rs receiptScanner) {
 	s.receiptScanner = rs
+}
+
+// SetMerchantRuleService wires learned merchant-to-category rules into TransactionService.
+func (s *TransactionService) SetMerchantRuleService(mr merchantRuleStore) {
+	s.merchantRules = mr
 }
 
 func (s *TransactionService) validateCategoryForUser(ctx context.Context, userID, categoryID uint64, txType model.TransactionType) error {
@@ -662,6 +668,14 @@ func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.
 	if err := s.txRepo.Create(ctx, tx); err != nil {
 		return nil, err
 	}
+	if req.Type == model.TypeExpense && s.merchantRules != nil {
+		if tax := strings.TrimSpace(req.SellerTaxID); tax != "" {
+			s.merchantRules.LearnBestEffort(ctx, userID, "tax:"+tax, req.CategoryID)
+		}
+		if merchant := strings.TrimSpace(req.LearnMerchant); merchant != "" {
+			s.merchantRules.LearnBestEffort(ctx, userID, merchant, req.CategoryID)
+		}
+	}
 	if s.searchSvc != nil {
 		if loaded, err := s.txRepo.FindByID(ctx, tx.ID); err == nil {
 			s.searchSvc.IndexTransactionAsync(loaded)
@@ -688,6 +702,7 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 		return err
 	}
 
+	catChanged := tx.CategoryID == nil || *tx.CategoryID != req.CategoryID
 	if err := s.txRepo.UpdateFields(ctx, txID, map[string]any{
 		"type":        req.Type,
 		"date":        parsedDate,
@@ -697,6 +712,15 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 		"tags":        datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),
 	}); err != nil {
 		return err
+	}
+	if req.Type == model.TypeExpense && catChanged && s.merchantRules != nil {
+		merchant := textutil.ExtractMerchantFromNote(req.Note)
+		if merchant == "" {
+			merchant = textutil.ExtractMerchantFromNote(tx.Note)
+		}
+		if merchant != "" {
+			s.merchantRules.LearnBestEffort(ctx, userID, merchant, req.CategoryID)
+		}
 	}
 	if s.searchSvc != nil {
 		if loaded, err := s.txRepo.FindByID(ctx, txID); err == nil {
@@ -747,6 +771,24 @@ func (s *TransactionService) BulkRecategorize(ctx context.Context, userID uint64
 	affected, updated, err := bulkRepo.BulkUpdateCategory(ctx, userID, req.IDs, req.CategoryID, cat.Type)
 	if err != nil {
 		return 0, err
+	}
+	if cat.Type == model.TypeExpense && s.merchantRules != nil && len(updated) > 0 {
+		seenMerchants := make(map[string]struct{})
+		for _, tx := range updated {
+			merchant := textutil.ExtractMerchantFromNote(tx.Note)
+			if merchant == "" {
+				continue
+			}
+			key, _ := textutil.NormalizeMerchantKey(merchant)
+			if key == "" {
+				continue
+			}
+			if _, dup := seenMerchants[key]; dup {
+				continue
+			}
+			seenMerchants[key] = struct{}{}
+			s.merchantRules.LearnBestEffort(ctx, userID, merchant, req.CategoryID)
+		}
 	}
 	if s.searchSvc != nil && len(updated) > 0 {
 		s.searchSvc.IndexBatchAsync(updated)

@@ -136,6 +136,8 @@ export interface CreateTransactionPayload {
   note: string;
   invoice_number?: string;
   tags?: string[];
+  seller_tax_id?: string;
+  learn_merchant?: string;
 }
 
 export interface BulkActionResponse {
@@ -151,6 +153,8 @@ export interface ReceiptScanResult {
   category_name: string;
   invoice_number?: string;
   duplicate_of_date?: string;
+  merchant?: string;
+  seller_tax_id?: string;
 }
 
 export interface UpdateTransactionPayload {
@@ -357,4 +361,19 @@ export interface ImportInvoicesResponse {
   skipped_duplicates: number;
   skipped_invalid: number;
   total_rows: number;
+}
+
+export interface MerchantRuleItem {
+  id: number;
+  merchant_key: string;
+  display_pattern: string;
+  category_id: number;
+  category_name: string;
+  hit_count: number;
+  updated_at: string;
+}
+
+export interface UpsertMerchantRulePayload {
+  pattern: string;
+  category_id: number;
 }

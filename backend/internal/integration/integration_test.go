@@ -89,7 +89,7 @@ func setupIntegrationEnv(t *testing.T) (*config.Config, *gorm.DB, *database.Cach
 	}
 
 	if err := db.WithContext(ctx).Exec(
-		"TRUNCATE TABLE budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
+		"TRUNCATE TABLE merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
 	).Error; err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.WithContext(ctx).Exec(
-		"DROP TABLE IF EXISTS schema_migrations, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
+		"DROP TABLE IF EXISTS schema_migrations, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("drop tables: %v", err)
 	}
@@ -174,6 +174,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"006_invoice_draws.sql",
 		"007_transaction_tags.sql",
 		"008_user_carrier_code.sql",
+		"009_merchant_category_rules.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -464,10 +465,13 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	budgetRepo := repository.NewBudgetRepository(db)
 	recurringRepo := repository.NewRecurringRepository(db)
 	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
+	merchantRuleRepo := repository.NewMerchantRuleRepository(db)
 
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
 	txSvc.SetCategoryFinder(refRepo)
+	merchantRuleSvc := service.NewMerchantRuleService(merchantRuleRepo, refRepo)
+	txSvc.SetMerchantRuleService(merchantRuleSvc)
 	catSvc := service.NewCategoryService(refRepo)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
@@ -475,7 +479,9 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
 	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
 	invoiceSvc.SetCategoryLister(refRepo)
+	invoiceSvc.SetMerchantRuleService(merchantRuleSvc)
 	botSvc := bot.NewService(cfg, nil, userRepo, txRepo, refRepo)
+	botSvc.SetMerchantRuleService(merchantRuleSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
@@ -485,20 +491,22 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	budgetCtrl := controller.NewBudgetController(budgetSvc)
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
 	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
+	merchantRuleCtrl := controller.NewMerchantRuleController(merchantRuleSvc)
 
 	router := routes.NewRouter(routes.Dependencies{
-		Config:        cfg,
-		DB:            db,
-		Cache:         cache,
-		UserChecker:   userRepo,
-		AuthCtrl:      authCtrl,
-		TxCtrl:        txCtrl,
-		CatCtrl:       catCtrl,
-		ExportCtrl:    exportCtrl,
-		WebhookCtrl:   webhookCtrl,
-		BudgetCtrl:    budgetCtrl,
-		RecurringCtrl: recurringCtrl,
-		InvoiceCtrl:   invoiceCtrl,
+		Config:           cfg,
+		DB:               db,
+		Cache:            cache,
+		UserChecker:      userRepo,
+		AuthCtrl:         authCtrl,
+		TxCtrl:           txCtrl,
+		CatCtrl:          catCtrl,
+		ExportCtrl:       exportCtrl,
+		WebhookCtrl:      webhookCtrl,
+		BudgetCtrl:       budgetCtrl,
+		RecurringCtrl:    recurringCtrl,
+		InvoiceCtrl:      invoiceCtrl,
+		MerchantRuleCtrl: merchantRuleCtrl,
 	})
 
 	u1, err := userRepo.CreateOrGetByLineID(ctx, "U_http_1", "User One", "")
@@ -861,6 +869,44 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"carrier_code":""`) {
 		t.Fatalf("PUT carrier-code clear status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// 13d. Smart Merchant-to-Category rules CRUD, IDOR isolation, and auto-learn on recategorize
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/merchant-rules", jwt1, dto.UpsertMerchantRuleRequest{
+		Pattern:    "統一超商",
+		CategoryID: catID,
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"merchant_key":"統一超商"`) {
+		t.Fatalf("PUT /api/v1/merchant-rules store status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var createdRule dto.MerchantRuleItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &createdRule); err != nil {
+		t.Fatalf("unmarshal createdRule: %v", err)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/merchant-rules", jwt1, dto.UpsertMerchantRuleRequest{
+		Pattern:    "tax:22555003",
+		CategoryID: catID,
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"merchant_key":"tax:22555003"`) {
+		t.Fatalf("PUT /api/v1/merchant-rules tax status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/merchant-rules", jwt1, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "tax:22555003") {
+		t.Fatalf("GET /api/v1/merchant-rules status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// IDOR check: user 2 cannot delete user 1's rule
+	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/merchant-rules/%d", createdRule.ID), jwt2, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("IDOR DELETE merchant rule expected 404, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Delete own rule
+	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/merchant-rules/%d", createdRule.ID), jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("DELETE merchant rule status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
 	// 14. DELETE /api/v1/auth/me deletes user data and immediately revokes JWT (401)

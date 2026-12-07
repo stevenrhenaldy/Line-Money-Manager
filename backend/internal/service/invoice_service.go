@@ -54,13 +54,18 @@ type InvoiceCategoryLister interface {
 	ListCategoriesForUser(ctx context.Context, userID uint64, txType *model.TransactionType) ([]model.Category, error)
 }
 
+type InvoiceMerchantRuleLookup interface {
+	ListLookups(ctx context.Context, userID uint64) ([]match.MerchantRuleLookup, error)
+}
+
 type InvoiceService struct {
-	txRepo     invoiceTxRepository
-	userRepo   userFinder
-	drawFinder InvoiceDrawFinder
-	txWriter   InvoiceTransactionWriter
-	catLister  InvoiceCategoryLister
-	searchSvc  *SearchService
+	txRepo        invoiceTxRepository
+	userRepo      userFinder
+	drawFinder    InvoiceDrawFinder
+	txWriter      InvoiceTransactionWriter
+	catLister     InvoiceCategoryLister
+	merchantRules InvoiceMerchantRuleLookup
+	searchSvc     *SearchService
 }
 
 func NewInvoiceService(txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *InvoiceService {
@@ -85,6 +90,10 @@ func (s *InvoiceService) SetTransactionWriter(w InvoiceTransactionWriter) {
 
 func (s *InvoiceService) SetCategoryLister(l InvoiceCategoryLister) {
 	s.catLister = l
+}
+
+func (s *InvoiceService) SetMerchantRuleService(mr InvoiceMerchantRuleLookup) {
+	s.merchantRules = mr
 }
 
 func (s *InvoiceService) SetSearchService(searchSvc *SearchService) {
@@ -332,6 +341,13 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 		expenseCats = cats
 	}
 
+	var rules []match.MerchantRuleLookup
+	if s.merchantRules != nil {
+		if loadedRules, ruleErr := s.merchantRules.ListLookups(ctx, userID); ruleErr == nil {
+			rules = loadedRules
+		}
+	}
+
 	resp := &dto.ImportInvoicesResponse{
 		SkippedInvalid: skippedInvalid,
 		TotalRows:      len(parsed) + skippedInvalid,
@@ -363,7 +379,7 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 				resp.SkippedDuplicates++
 				continue
 			}
-			toCreate = append(toCreate, buildCarrierInvoiceTransaction(userID, inv, expenseCats))
+			toCreate = append(toCreate, buildCarrierInvoiceTransaction(userID, inv, expenseCats, rules))
 		}
 		if len(toCreate) > 0 {
 			if err := batchWriter.CreateBatch(ctx, toCreate); err != nil {
@@ -387,7 +403,7 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 			return nil, err
 		}
 
-		tx := buildCarrierInvoiceTransaction(userID, inv, expenseCats)
+		tx := buildCarrierInvoiceTransaction(userID, inv, expenseCats, rules)
 		if err := writer.Create(ctx, &tx); err != nil {
 			return nil, err
 		}
@@ -400,8 +416,11 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 	return resp, nil
 }
 
-func buildCarrierInvoiceTransaction(userID uint64, inv ParsedCarrierInvoice, expenseCats []model.Category) model.Transaction {
-	matchedCat := matchInvoiceExpenseCategory(inv.StoreName, inv.Items, expenseCats)
+func buildCarrierInvoiceTransaction(userID uint64, inv ParsedCarrierInvoice, expenseCats []model.Category, rules []match.MerchantRuleLookup) model.Transaction {
+	matchedCat := match.MatchExpenseCategoryWithRules(match.ExpenseCategorizeInput{
+		Merchant: inv.StoreName,
+		Items:    inv.Items,
+	}, expenseCats, rules)
 	var catID *uint64
 	if matchedCat != nil {
 		id := matchedCat.ID

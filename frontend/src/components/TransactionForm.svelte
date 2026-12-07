@@ -41,6 +41,9 @@
   let tags = $state<string[]>([]);
   let tagInput = $state('');
   let invoiceNumber = $state('');
+  let scannedMerchant = $state('');
+  let scannedSellerTaxID = $state('');
+  let scannedInitialCategoryId = $state<number | null>(null);
   let currencySymbol = $state('');
 
   let categories = $state<Category[]>([]);
@@ -137,6 +140,9 @@
       tags = [];
       tagInput = '';
       invoiceNumber = '';
+      scannedMerchant = '';
+      scannedSellerTaxID = '';
+      scannedInitialCategoryId = null;
       currencySymbol = user.currency_symbol || '$';
       sendReceipt = false;
       errorMessage = '';
@@ -186,6 +192,9 @@
     amount = decimals === 0 ? String(Math.round(res.amount)) : String(res.amount);
     note = res.note;
     invoiceNumber = res.invoice_number || '';
+    scannedMerchant = res.merchant || '';
+    scannedSellerTaxID = res.seller_tax_id || '';
+    scannedInitialCategoryId = res.category_id;
     if (res.category_id !== null && res.category_id > 0) {
       categoryId = res.category_id;
     }
@@ -242,6 +251,12 @@
       return;
     }
 
+    const shouldLearnReceipt =
+      !isEdit &&
+      type === TRANSACTION_TYPE_EXPENSE &&
+      scannedInitialCategoryId !== null &&
+      Number(categoryId) !== scannedInitialCategoryId;
+
     const payload = {
       type,
       date,
@@ -250,6 +265,8 @@
       note: note.trim(),
       tags,
       ...(!isEdit && invoiceNumber ? { invoice_number: invoiceNumber } : {}),
+      ...(shouldLearnReceipt && scannedSellerTaxID ? { seller_tax_id: scannedSellerTaxID } : {}),
+      ...(shouldLearnReceipt && scannedMerchant ? { learn_merchant: scannedMerchant } : {}),
     };
 
     saving = true;

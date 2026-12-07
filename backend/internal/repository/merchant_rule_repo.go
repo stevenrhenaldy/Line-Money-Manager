@@ -1,0 +1,73 @@
+package repository
+
+import (
+	"context"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type MerchantRuleRepository struct {
+	db *gorm.DB
+}
+
+func NewMerchantRuleRepository(db *gorm.DB) *MerchantRuleRepository {
+	return &MerchantRuleRepository{db: db}
+}
+
+func (r *MerchantRuleRepository) ListByUser(ctx context.Context, userID uint64) ([]model.MerchantCategoryRule, error) {
+	var rules []model.MerchantCategoryRule
+	err := r.db.WithContext(ctx).
+		Preload("Category").
+		Where("user_id = ?", userID).
+		Order("hit_count DESC, updated_at DESC").
+		Find(&rules).Error
+	return rules, err
+}
+
+func (r *MerchantRuleRepository) Upsert(
+	ctx context.Context,
+	userID uint64,
+	merchantKey, displayPattern string,
+	categoryID uint64,
+) (*model.MerchantCategoryRule, error) {
+	rule := &model.MerchantCategoryRule{
+		UserID:         userID,
+		MerchantKey:    merchantKey,
+		DisplayPattern: displayPattern,
+		CategoryID:     categoryID,
+		HitCount:       1,
+	}
+
+	err := r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "user_id"}, {Name: "merchant_key"}},
+			DoUpdates: clause.Assignments(map[string]any{
+				"category_id":     categoryID,
+				"display_pattern": displayPattern,
+				"hit_count":       gorm.Expr("merchant_category_rules.hit_count + 1"),
+				"updated_at":      gorm.Expr("NOW()"),
+			}),
+		}).
+		Create(rule).Error
+	if err != nil {
+		return nil, err
+	}
+
+	var loaded model.MerchantCategoryRule
+	if err := r.db.WithContext(ctx).
+		Preload("Category").
+		Where("user_id = ? AND merchant_key = ?", userID, merchantKey).
+		First(&loaded).Error; err != nil {
+		return nil, err
+	}
+	return &loaded, nil
+}
+
+func (r *MerchantRuleRepository) DeleteByIDAndUser(ctx context.Context, id, userID uint64) (int64, error) {
+	res := r.db.WithContext(ctx).
+		Where("id = ? AND user_id = ?", id, userID).
+		Delete(&model.MerchantCategoryRule{})
+	return res.RowsAffected, res.Error
+}

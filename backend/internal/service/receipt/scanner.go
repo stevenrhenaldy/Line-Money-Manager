@@ -35,6 +35,7 @@ type ScanResult struct {
 	SuggestedCategory string
 	InvoiceNumber     string
 	SellerTaxID       string
+	Items             []string
 }
 
 // Scanner coordinates two-tier receipt scanning: Taiwan e-Invoice QR decoding
@@ -96,6 +97,12 @@ func (s *Scanner) ScanWithOptions(ctx context.Context, imageBytes []byte, catego
 		payloads, qrErr := s.qr.Decode(ctx, imageBytes)
 		if qrErr == nil && len(payloads) > 0 {
 			if inv, ok := ParseTaiwanEInvoiceQRs(payloads); ok {
+				items := make([]string, 0, len(inv.Items))
+				for _, item := range inv.Items {
+					if trimmed := strings.TrimSpace(item.Name); trimmed != "" {
+						items = append(items, trimmed)
+					}
+				}
 				return &ScanResult{
 					Source:        SourceTaiwanQR,
 					Amount:        inv.TotalAmount,
@@ -103,6 +110,7 @@ func (s *Scanner) ScanWithOptions(ctx context.Context, imageBytes []byte, catego
 					Note:          buildTaiwanInvoiceNote(inv),
 					InvoiceNumber: inv.InvoiceNumber,
 					SellerTaxID:   inv.SellerTaxID,
+					Items:         items,
 				}, nil
 			}
 		} else if qrErr != nil && ctx.Err() != nil {

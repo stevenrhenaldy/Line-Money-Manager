@@ -37,9 +37,10 @@ type Dependencies struct {
 	CatCtrl       *controller.CategoryController
 	ExportCtrl    *controller.ExportController
 	WebhookCtrl   *controller.WebhookController
-	BudgetCtrl    *controller.BudgetController
-	RecurringCtrl *controller.RecurringController
-	InvoiceCtrl   *controller.InvoiceController
+	BudgetCtrl       *controller.BudgetController
+	RecurringCtrl    *controller.RecurringController
+	InvoiceCtrl      *controller.InvoiceController
+	MerchantRuleCtrl *controller.MerchantRuleController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -125,6 +126,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				jsonProtected.GET("/categories", deps.CatCtrl.List)
 				jsonProtected.POST("/categories", deps.CatCtrl.Create)
 				jsonProtected.DELETE("/categories/:id", deps.CatCtrl.Delete)
+
+				if deps.MerchantRuleCtrl != nil {
+					jsonProtected.GET("/merchant-rules", deps.MerchantRuleCtrl.List)
+					jsonProtected.PUT("/merchant-rules", deps.MerchantRuleCtrl.Upsert)
+					jsonProtected.DELETE("/merchant-rules/:id", deps.MerchantRuleCtrl.Delete)
+				}
 
 				jsonProtected.POST(
 					"/export",

@@ -20,6 +20,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
+	"github.com/atRestaurant/line-money-manager/backend/internal/match"
 	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/money"
@@ -76,7 +77,16 @@ type ReceiptDraft struct {
 	Source          string    `json:"source"`
 	InvoiceNumber   string    `json:"invoice_number,omitempty"`
 	DuplicateOfDate string    `json:"duplicate_of_date,omitempty"`
+	Merchant        string    `json:"merchant,omitempty"`
+	SellerTaxID     string    `json:"seller_tax_id,omitempty"`
+	CategoryChanged bool      `json:"category_changed,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+// MerchantRuleStore provides learned merchant-to-category rules for receipt matching and auto-learning.
+type MerchantRuleStore interface {
+	ListLookups(ctx context.Context, userID uint64) ([]match.MerchantRuleLookup, error)
+	LearnBestEffort(ctx context.Context, userID uint64, rawPattern string, categoryID uint64)
 }
 
 // BudgetChecker evaluates whether a newly created expense approaches or exceeds a budget.
@@ -95,6 +105,7 @@ type Service struct {
 	cache          *database.Cache
 	receiptScanner *receipt.Scanner
 	budgetChecker  BudgetChecker
+	merchantRules  MerchantRuleStore
 	draftMu        sync.Mutex
 	receiptDrafts  map[string]ReceiptDraft
 	sem            chan struct{}
@@ -145,6 +156,11 @@ func (s *Service) SetReceiptScanner(scanner *receipt.Scanner) {
 // SetBudgetChecker wires the optional budget checker for zero-push expense warnings.
 func (s *Service) SetBudgetChecker(c BudgetChecker) {
 	s.budgetChecker = c
+}
+
+// SetMerchantRuleService wires learned merchant-to-category rules into the bot service.
+func (s *Service) SetMerchantRuleService(mr MerchantRuleStore) {
+	s.merchantRules = mr
 }
 
 func (s *Service) expenseBudgetWarning(ctx context.Context, user *model.User, tx *model.Transaction, langCode string) string {
@@ -814,13 +830,35 @@ func (s *Service) handleImageMessage(
 	note := buildReceiptNote(res.Merchant, res.Note)
 
 	expType := model.TypeExpense
-	matchedCat := MatchBestCategory(&QuickEntry{
-		ExplicitType:      &expType,
-		HasCurrencySymbol: true,
-		CandidateKeywords: buildReceiptMatchCandidates(res.SuggestedCategory, res.Note, res.Merchant),
-		Amount:            amount,
-		Note:              note,
-	}, expenseCats)
+	var matchedCat *model.Category
+	if s.merchantRules != nil {
+		var rules []match.MerchantRuleLookup
+		if loadedRules, ruleErr := s.merchantRules.ListLookups(ctx, user.ID); ruleErr == nil {
+			rules = loadedRules
+		}
+		items := res.Items
+		if len(items) == 0 && strings.TrimSpace(res.Note) != "" {
+			for _, part := range strings.Split(res.Note, ",") {
+				if clean := strings.TrimSpace(part); clean != "" {
+					items = append(items, clean)
+				}
+			}
+		}
+		matchedCat = match.MatchExpenseCategoryWithRules(match.ExpenseCategorizeInput{
+			SellerTaxID:       res.SellerTaxID,
+			Merchant:          res.Merchant,
+			Items:             items,
+			SuggestedCategory: res.SuggestedCategory,
+		}, expenseCats, rules)
+	} else {
+		matchedCat = MatchBestCategory(&QuickEntry{
+			ExplicitType:      &expType,
+			HasCurrencySymbol: true,
+			CandidateKeywords: buildReceiptMatchCandidates(res.SuggestedCategory, res.Note, res.Merchant),
+			Amount:            amount,
+			Note:              note,
+		}, expenseCats)
+	}
 
 	var catID uint64
 	catName := "other expense"
@@ -873,6 +911,8 @@ func (s *Service) handleImageMessage(
 		Source:          res.Source,
 		InvoiceNumber:   invNum,
 		DuplicateOfDate: dupDate,
+		Merchant:        strings.TrimSpace(res.Merchant),
+		SellerTaxID:     strings.TrimSpace(res.SellerTaxID),
 		CreatedAt:       time.Now().UTC(),
 	}
 	if err := s.saveReceiptDraft(ctx, draft); err != nil {
@@ -952,6 +992,19 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 		return err
 	}
 
+	if draft.CategoryChanged && s.merchantRules != nil && catIDPtr != nil {
+		if tax := strings.TrimSpace(draft.SellerTaxID); tax != "" {
+			s.merchantRules.LearnBestEffort(ctx, user.ID, "tax:"+tax, *catIDPtr)
+		}
+		merchant := strings.TrimSpace(draft.Merchant)
+		if merchant == "" {
+			merchant = textutil.ExtractMerchantFromNote(draft.Note)
+		}
+		if merchant != "" {
+			s.merchantRules.LearnBestEffort(ctx, user.ID, merchant, *catIDPtr)
+		}
+	}
+
 	if s.searchSvc != nil {
 		s.searchSvc.IndexTransactionAsync(tx)
 	}
@@ -1012,6 +1065,7 @@ func (s *Service) handleReceiptSetCategory(ctx context.Context, replyToken strin
 
 	draft.CategoryID = cat.ID
 	draft.CategoryName = cat.Name
+	draft.CategoryChanged = true
 	if err := s.saveReceiptDraft(ctx, *draft); err != nil {
 		return err
 	}

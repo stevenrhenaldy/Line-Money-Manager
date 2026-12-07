@@ -16,6 +16,7 @@ import type {
   InvoiceDrawResponse,
   InvoiceListResponse,
   LiffAuthResponse,
+  MerchantRuleItem,
   MonthlyTransactionsResponse,
   MonthlyTrendsResponse,
   ReceiptScanResult,
@@ -27,6 +28,7 @@ import type {
   UpdatePreferencesPayload,
   UpdateTransactionPayload,
   UpsertBudgetPayload,
+  UpsertMerchantRulePayload,
 } from './types';
 
 const TOKEN_STORAGE_KEY = 'lmm_access_token';
@@ -486,4 +488,23 @@ export function importInvoicesCSV(file: File): Promise<ImportInvoicesResponse> {
 
 export function scanReceipt(file: File): Promise<ReceiptScanResult> {
   return uploadMultipart<ReceiptScanResult>('/api/v1/transactions/scan-receipt', file);
+}
+
+export function getMerchantRules(): Promise<MerchantRuleItem[]> {
+  return request<MerchantRuleItem[]>('/api/v1/merchant-rules');
+}
+
+export function upsertMerchantRule(
+  payload: UpsertMerchantRulePayload,
+): Promise<MerchantRuleItem> {
+  return request<MerchantRuleItem>('/api/v1/merchant-rules', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteMerchantRule(id: number): Promise<void> {
+  return request<void>(`/api/v1/merchant-rules/${id}`, {
+    method: 'DELETE',
+  });
 }

@@ -170,6 +170,8 @@ type CreateTransactionRequest struct {
 	Note          string                `json:"note" binding:"required,min=1,max=500"`
 	InvoiceNumber string                `json:"invoice_number,omitempty" binding:"max=32"`
 	Tags          []string              `json:"tags,omitempty"`
+	SellerTaxID   string                `json:"seller_tax_id,omitempty" binding:"max=16"`
+	LearnMerchant string                `json:"learn_merchant,omitempty" binding:"max=128"`
 }
 
 type BulkRecategorizeRequest struct {
@@ -194,6 +196,8 @@ type ReceiptScanResponse struct {
 	CategoryName    string  `json:"category_name"`
 	InvoiceNumber   string  `json:"invoice_number,omitempty"`
 	DuplicateOfDate string  `json:"duplicate_of_date,omitempty"`
+	Merchant        string  `json:"merchant,omitempty"`
+	SellerTaxID     string  `json:"seller_tax_id,omitempty"`
 }
 
 type ExportRequest struct {
@@ -344,4 +348,19 @@ type ImportInvoicesResponse struct {
 	SkippedDuplicates int `json:"skipped_duplicates"`
 	SkippedInvalid    int `json:"skipped_invalid"`
 	TotalRows         int `json:"total_rows"`
+}
+
+type MerchantRuleItem struct {
+	ID             uint64 `json:"id"`
+	MerchantKey    string `json:"merchant_key"`
+	DisplayPattern string `json:"display_pattern"`
+	CategoryID     uint64 `json:"category_id"`
+	CategoryName   string `json:"category_name"`
+	HitCount       int    `json:"hit_count"`
+	UpdatedAt      string `json:"updated_at"`
+}
+
+type UpsertMerchantRuleRequest struct {
+	Pattern    string `json:"pattern" binding:"required,min=2,max=128"`
+	CategoryID uint64 `json:"category_id" binding:"required,gt=0"`
 }

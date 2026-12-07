@@ -93,9 +93,13 @@ func main() {
 	recurringRepo := repository.NewRecurringRepository(db)
 	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
 
+	merchantRuleRepo := repository.NewMerchantRuleRepository(db)
+	merchantRuleSvc := service.NewMerchantRuleService(merchantRuleRepo, refRepo)
+
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
 	txSvc.SetCategoryFinder(refRepo)
+	txSvc.SetMerchantRuleService(merchantRuleSvc)
 	catSvc := service.NewCategoryService(refRepo)
 	searchSvc := service.NewSearchService(cfg, txRepo)
 	if searchSvc.Enabled() {
@@ -121,6 +125,7 @@ func main() {
 	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
 	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
 	invoiceSvc.SetCategoryLister(refRepo)
+	invoiceSvc.SetMerchantRuleService(merchantRuleSvc)
 	invoiceSvc.SetSearchService(searchSvc)
 	invoiceSyncer := service.NewInvoiceDrawSyncer(invoiceDrawRepo, service.DefaultMOFFeedURL)
 
@@ -133,6 +138,7 @@ func main() {
 	botSvc.SetCache(cache)
 	botSvc.SetReceiptScanner(receiptScanner)
 	botSvc.SetBudgetChecker(budgetSvc)
+	botSvc.SetMerchantRuleService(merchantRuleSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
@@ -142,21 +148,23 @@ func main() {
 	budgetCtrl := controller.NewBudgetController(budgetSvc)
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
 	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
+	merchantRuleCtrl := controller.NewMerchantRuleController(merchantRuleSvc)
 
 	router := routes.NewRouter(routes.Dependencies{
-		Config:        cfg,
-		DB:            db,
-		Cache:         cache,
-		UserChecker:   userRepo,
-		SearchService: searchSvc,
-		AuthCtrl:      authCtrl,
-		TxCtrl:        txCtrl,
-		CatCtrl:       catCtrl,
-		ExportCtrl:    exportCtrl,
-		WebhookCtrl:   webhookCtrl,
-		BudgetCtrl:    budgetCtrl,
-		RecurringCtrl: recurringCtrl,
-		InvoiceCtrl:   invoiceCtrl,
+		Config:           cfg,
+		DB:               db,
+		Cache:            cache,
+		UserChecker:      userRepo,
+		SearchService:    searchSvc,
+		AuthCtrl:         authCtrl,
+		TxCtrl:           txCtrl,
+		CatCtrl:          catCtrl,
+		ExportCtrl:       exportCtrl,
+		WebhookCtrl:      webhookCtrl,
+		BudgetCtrl:       budgetCtrl,
+		RecurringCtrl:    recurringCtrl,
+		InvoiceCtrl:      invoiceCtrl,
+		MerchantRuleCtrl: merchantRuleCtrl,
 	})
 
 	srv := &http.Server{

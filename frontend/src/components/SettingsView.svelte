@@ -4,6 +4,7 @@
     ApiError,
     getBudgets,
     getCategories,
+    getMerchantRules,
     getRecurringTransactions,
     getSettingsOptions,
   } from '../lib/api';
@@ -12,16 +13,18 @@
     AuthUser,
     BudgetStatusResponse,
     Category,
+    MerchantRuleItem,
     RecurringTransactionItem,
     SettingsOptions,
   } from '../lib/types';
   import AccountInfoCard from './settings/AccountInfoCard.svelte';
   import BudgetsCard from './settings/BudgetsCard.svelte';
   import CustomCategoriesCard from './settings/CustomCategoriesCard.svelte';
+  import MerchantRulesCard from './settings/MerchantRulesCard.svelte';
   import PreferencesCard from './settings/PreferencesCard.svelte';
   import RecurringCard from './settings/RecurringCard.svelte';
 
-  type SettingsSection = 'general' | 'categories' | 'budgets' | 'recurring' | 'account';
+  type SettingsSection = 'general' | 'categories' | 'rules' | 'budgets' | 'recurring' | 'account';
 
   interface Props {
     user: AuthUser;
@@ -39,6 +42,7 @@
   let loadError = $state('');
   let options = $state<SettingsOptions | null>(null);
   let categories = $state<Category[]>([]);
+  let merchantRules = $state<MerchantRuleItem[]>([]);
   let budgets = $state<BudgetStatusResponse | null>(null);
   let recurringList = $state<RecurringTransactionItem[]>([]);
 
@@ -48,6 +52,7 @@
   const sections = $derived<Array<{ id: SettingsSection; label: string; desc: string }>>([
     { id: 'general', label: t(lang, 'settings.navGeneral'), desc: t(lang, 'settings.navGeneralDesc') },
     { id: 'categories', label: t(lang, 'settings.navCategories'), desc: t(lang, 'settings.navCategoriesDesc') },
+    { id: 'rules', label: t(lang, 'settings.navRules'), desc: t(lang, 'settings.navRulesDesc') },
     { id: 'budgets', label: t(lang, 'settings.navBudgets'), desc: t(lang, 'settings.navBudgetsDesc') },
     { id: 'recurring', label: t(lang, 'settings.navRecurring'), desc: t(lang, 'settings.navRecurringDesc') },
     { id: 'account', label: t(lang, 'settings.navAccount'), desc: t(lang, 'settings.navAccountDesc') },
@@ -60,9 +65,15 @@
     loadError = '';
 
     try {
-      const [opts, cats, budgetRes, recurringRes] = await Promise.all([
+      const [opts, cats, rulesRes, budgetRes, recurringRes] = await Promise.all([
         getSettingsOptions(),
         getCategories(),
+        getMerchantRules().catch((err) => {
+          if (err instanceof ApiError && err.status === 401) {
+            throw err;
+          }
+          return [] as MerchantRuleItem[];
+        }),
         getBudgets().catch((err) => {
           if (err instanceof ApiError && err.status === 401) {
             throw err;
@@ -78,6 +89,7 @@
       ]);
       options = opts;
       categories = cats;
+      merchantRules = Array.isArray(rulesRes) ? rulesRes : [];
       budgets = budgetRes;
       recurringList = Array.isArray(recurringRes) ? recurringRes : [];
     } catch (err) {
@@ -196,6 +208,14 @@
           {lang}
           {categories}
           onCategoriesChange={(next) => (categories = next)}
+          {onUnauthorized}
+        />
+      {:else if activeSection === 'rules'}
+        <MerchantRulesCard
+          {lang}
+          {categories}
+          rules={merchantRules}
+          onRulesChange={(next) => (merchantRules = next)}
           {onUnauthorized}
         />
       {:else if activeSection === 'budgets'}

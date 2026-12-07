@@ -6,13 +6,16 @@ import {
   bulkDeleteTransactions,
   bulkRecategorizeTransactions,
   clearAuthToken,
+  deleteMerchantRule,
   deleteMyAccount,
   exportTransactions,
   getAuthToken,
   getMe,
+  getMerchantRules,
   scanReceipt,
   setAuthToken,
   updateCarrierCode,
+  upsertMerchantRule,
 } from '../api';
 
 class MemoryStorage implements Storage {
@@ -261,5 +264,38 @@ describe('updateCarrierCode', () => {
     assert.equal(capturedMethod, 'PUT');
     assert.deepEqual(JSON.parse(capturedBody), { carrier_code: '/ab12+-.' });
     assert.equal(user.carrier_code, '/AB12+-.');
+  });
+});
+
+describe('merchant rules API', () => {
+  it('supports list, upsert, and delete endpoints', async () => {
+    setAuthToken('rules-tok');
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    globalThis.fetch = async (input, init) => {
+      calls.push({
+        url: String(input),
+        method: init?.method || 'GET',
+        body: init?.body ? String(init.body) : undefined,
+      });
+      if (init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ status: 'deleted' }), { status: 200 });
+      }
+      if (init?.method === 'PUT') {
+        return new Response(JSON.stringify({ id: 7, merchant_key: '統一超商', category_id: 1 }), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    };
+
+    await getMerchantRules();
+    const saved = await upsertMerchantRule({ pattern: '統一超商', category_id: 1 });
+    await deleteMerchantRule(saved.id);
+
+    assert.equal(calls[0].url, '/api/v1/merchant-rules');
+    assert.equal(calls[0].method, 'GET');
+    assert.equal(calls[1].url, '/api/v1/merchant-rules');
+    assert.equal(calls[1].method, 'PUT');
+    assert.deepEqual(JSON.parse(calls[1].body || '{}'), { pattern: '統一超商', category_id: 1 });
+    assert.equal(calls[2].url, '/api/v1/merchant-rules/7');
+    assert.equal(calls[2].method, 'DELETE');
   });
 });

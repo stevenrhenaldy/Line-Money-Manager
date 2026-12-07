@@ -194,3 +194,15 @@ type InvoiceDraw struct {
 	CreatedAt    time.Time      `json:"created_at"`
 	UpdatedAt    time.Time      `json:"updated_at"`
 }
+
+type MerchantCategoryRule struct {
+	ID             uint64    `gorm:"primaryKey" json:"id"`
+	UserID         uint64    `gorm:"not null;index" json:"user_id"`
+	MerchantKey    string    `gorm:"size:128;not null" json:"merchant_key"`
+	DisplayPattern string    `gorm:"size:128;not null" json:"display_pattern"`
+	CategoryID     uint64    `gorm:"not null" json:"category_id"`
+	Category       *Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	HitCount       int       `gorm:"not null;default:1" json:"hit_count"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
