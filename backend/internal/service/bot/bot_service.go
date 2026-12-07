@@ -700,6 +700,10 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 		return s.sendMonthlyReport(ctx, replyToken, user)
 	}
 
+	if isLiffSharedMessage(text) {
+		return nil
+	}
+
 	// Quick-entry free-text parsing
 	entry, ok := ParseQuickEntry(text)
 	if !ok {
@@ -1374,6 +1378,22 @@ func isReportCommand(text string) bool {
 	default:
 		return false
 	}
+}
+
+func isLiffSharedMessage(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	for _, prefix := range []string{
+		"Money Manager —",
+		"記帳管家 —",
+		"Recorded ",
+		"已記錄",
+		"Tercatat: ",
+	} {
+		if strings.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) sendMonthlyReport(ctx context.Context, replyToken string, user *model.User) error {

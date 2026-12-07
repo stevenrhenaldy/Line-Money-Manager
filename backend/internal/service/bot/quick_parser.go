@@ -26,7 +26,7 @@ var currencySuffixes = []string{"元", "塊", "usd", "twd", "idr", "jpy", "eur",
 // candidate category keywords, and a clean note from a single-line chat message.
 func ParseQuickEntry(text string) (*QuickEntry, bool) {
 	trimmed := strings.TrimSpace(text)
-	if trimmed == "" {
+	if trimmed == "" || strings.ContainsAny(trimmed, "\r\n") {
 		return nil, false
 	}
 

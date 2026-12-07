@@ -158,3 +158,34 @@ func TestMatchBestCategory(t *testing.T) {
 		}
 	}
 }
+
+func TestParseQuickEntry_IgnoresMultilineAndLiffSummaries(t *testing.T) {
+	samples := []string{
+		"Money Manager — December 2026\nIncome: NT$4,064.00\nExpenses: NT$174.00\nBalance: NT$3,890.00\n\nSpending Breakdown:\n- Food: NT$174.00 (100.0%)",
+		"記帳管家 — 2026年12月\n收入: NT$4,064\n支出: NT$174\n結餘: NT$3,890",
+		"Recorded Expense\nAmount: NT$174\nNote: Lunch",
+		"line one 50\r\nline two 100",
+	}
+
+	for _, sample := range samples {
+		if entry, ok := ParseQuickEntry(sample); ok {
+			t.Fatalf("expected multiline/LIFF message to be ignored, got %+v", entry)
+		}
+	}
+
+	for _, shared := range []string{
+		"Money Manager — December 2026",
+		"記帳管家 — 2026年12月",
+		"Recorded Expense",
+		"已記錄支出",
+		"Tercatat: Pengeluaran",
+	} {
+		if !isLiffSharedMessage(shared) {
+			t.Fatalf("expected isLiffSharedMessage(%q) = true", shared)
+		}
+	}
+
+	if isLiffSharedMessage("lunch 120") {
+		t.Fatalf("expected isLiffSharedMessage(%q) = false", "lunch 120")
+	}
+}
