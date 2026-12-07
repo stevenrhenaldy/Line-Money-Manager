@@ -15,11 +15,13 @@
     distinctCategories: CategoryOption[];
     distinctTags: string[];
     hasActiveFilters: boolean;
+    selectMode: boolean;
     onSearchChange: (value: string) => void;
     onFilterTypeChange: (value: 'all' | 'expense' | 'income') => void;
     onFilterCategoryChange: (value: string) => void;
     onFilterTagChange: (value: string) => void;
     onClearFilters: () => void;
+    onToggleSelectMode: () => void;
   }
 
   let {
@@ -31,11 +33,13 @@
     distinctCategories,
     distinctTags,
     hasActiveFilters,
+    selectMode,
     onSearchChange,
     onFilterTypeChange,
     onFilterCategoryChange,
     onFilterTagChange,
     onClearFilters,
+    onToggleSelectMode,
   }: Props = $props();
 </script>
 
@@ -80,7 +84,7 @@
         </select>
       </div>
       {#if hasActiveFilters}
-        <div class="col-12 col-sm-auto d-grid">
+        <div class="col-6 col-sm-auto d-grid">
           <button
             type="button"
             class="btn btn-outline-secondary btn-sm"
@@ -90,6 +94,18 @@
           </button>
         </div>
       {/if}
+      <div class={hasActiveFilters ? 'col-6 col-sm-auto d-grid' : 'col-12 col-sm-auto d-grid'}>
+        <button
+          id="toggle-select-btn"
+          type="button"
+          class="btn btn-sm text-nowrap"
+          class:btn-primary={selectMode}
+          class:btn-outline-secondary={!selectMode}
+          onclick={onToggleSelectMode}
+        >
+          {t(lang, selectMode ? 'dashboard.selectDone' : 'dashboard.selectMode')}
+        </button>
+      </div>
     </div>
 
     {#if distinctTags.length > 0}

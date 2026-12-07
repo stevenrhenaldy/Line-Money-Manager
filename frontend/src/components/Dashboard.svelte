@@ -584,7 +584,7 @@
     >
       &lt;
     </button>
-    <span class="btn month-label border btn-sm fw-semibold px-3 pe-none">
+    <span class="btn month-label border btn-sm fw-semibold px-3 pe-none text-nowrap">
       {monthLabel}
     </span>
     <button
@@ -638,50 +638,11 @@
       </span>
     </button>
 
-    {#if user.currency_code === 'TWD'}
-      <button
-        id="toggle-carrier-btn"
-        type="button"
-        class="btn btn-sm d-inline-flex align-items-center gap-1"
-        class:btn-primary={showCarrierWidget}
-        class:btn-outline-secondary={!showCarrierWidget}
-        aria-pressed={showCarrierWidget}
-        onclick={() => (showCarrierWidget = !showCarrierWidget)}
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="15"
-          height="15"
-          fill="currentColor"
-          viewBox="0 0 16 16"
-          aria-hidden="true"
-        >
-          <path d="M1.5 1a.5.5 0 0 0-.5.5v3a.5.5 0 0 1-1 0v-3A1.5 1.5 0 0 1 1.5 0h3a.5.5 0 0 1 0 1zM11 .5a.5.5 0 0 1 .5-.5h3A1.5 1.5 0 0 1 16 1.5v3a.5.5 0 0 1-1 0v-3a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 1-.5-.5M.5 11a.5.5 0 0 1 .5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 1 0 1h-3A1.5 1.5 0 0 1 0 14.5v-3a.5.5 0 0 1 .5-.5m15 0a.5.5 0 0 1 .5.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a.5.5 0 0 1 0-1h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 1 .5-.5M3 4.5a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5zm3 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0z" />
-        </svg>
-        <span class="d-none d-sm-inline">{t(lang, 'carrier.dashboardBtn')}</span>
-      </button>
-    {/if}
-
-    <button
-      id="toggle-select-btn"
-      type="button"
-      class="btn btn-sm"
-      class:btn-primary={selectMode}
-      class:btn-outline-secondary={!selectMode}
-      onclick={toggleSelectMode}
-    >
-      {t(lang, selectMode ? 'dashboard.selectDone' : 'dashboard.selectMode')}
-    </button>
-
-    <a href="#/transactions/new" class="btn btn-primary btn-sm fw-semibold px-3">
+    <a href="#/transactions/new" class="btn btn-primary btn-sm fw-semibold px-3 text-nowrap">
       {t(lang, 'dashboard.add')}
     </a>
   </div>
 </div>
-
-{#if showCarrierWidget && user.currency_code === 'TWD'}
-  <CarrierBarcodeCard {user} compact {onUserUpdated} {onUnauthorized} />
-{/if}
 
 <div class="row g-2 mb-3">
   <div class="col-4">
@@ -727,44 +688,73 @@
   </div>
 </div>
 
-{#if !loading && data}
+{#if user.currency_code === 'TWD' || (!loading && data)}
   <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-3">
-    <button
-      id="share-summary-btn"
-      type="button"
-      class="btn btn-outline-secondary btn-sm"
-      disabled={liffActionBusy}
-      onclick={handleShareSummary}
-    >
-      {t(lang, 'liff.shareSummary')}
-    </button>
-    {#if isInLiffClient()}
+    {#if user.currency_code === 'TWD'}
       <button
-        id="send-chat-btn"
+        id="toggle-carrier-btn"
         type="button"
-        class="btn btn-outline-success btn-sm"
-        disabled={liffActionBusy}
-        onclick={handleSendToChat}
+        class="btn btn-sm d-inline-flex align-items-center gap-1 me-auto"
+        class:btn-primary={showCarrierWidget}
+        class:btn-outline-secondary={!showCarrierWidget}
+        aria-pressed={showCarrierWidget}
+        onclick={() => (showCarrierWidget = !showCarrierWidget)}
       >
-        {t(lang, 'liff.sendToChat')}
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="15"
+          height="15"
+          fill="currentColor"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+        >
+          <path d="M1.5 1a.5.5 0 0 0-.5.5v3a.5.5 0 0 1-1 0v-3A1.5 1.5 0 0 1 1.5 0h3a.5.5 0 0 1 0 1zM11 .5a.5.5 0 0 1 .5-.5h3A1.5 1.5 0 0 1 16 1.5v3a.5.5 0 0 1-1 0v-3a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 1-.5-.5M.5 11a.5.5 0 0 1 .5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 1 0 1h-3A1.5 1.5 0 0 1 0 14.5v-3a.5.5 0 0 1 .5-.5m15 0a.5.5 0 0 1 .5.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a.5.5 0 0 1 0-1h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 1 .5-.5M3 4.5a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0zm2 0a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5zm3 0a.5.5 0 0 1 1 0v7a.5.5 0 0 1-1 0z" />
+        </svg>
+        <span>{t(lang, 'carrier.dashboardBtn')}</span>
       </button>
     {/if}
-  </div>
-
-  {#if liffFeedback}
-    <div
-      class="alert alert-{liffFeedback.type} alert-dismissible fade show py-2 mb-3"
-      role="alert"
-    >
-      <span>{liffFeedback.message}</span>
+    {#if !loading && data}
       <button
+        id="share-summary-btn"
         type="button"
-        class="btn-close"
-        aria-label={t(lang, 'settings.close')}
-        onclick={() => (liffFeedback = null)}
-      ></button>
-    </div>
-  {/if}
+        class="btn btn-outline-secondary btn-sm"
+        disabled={liffActionBusy}
+        onclick={handleShareSummary}
+      >
+        {t(lang, 'liff.shareSummary')}
+      </button>
+      {#if isInLiffClient()}
+        <button
+          id="send-chat-btn"
+          type="button"
+          class="btn btn-outline-success btn-sm"
+          disabled={liffActionBusy}
+          onclick={handleSendToChat}
+        >
+          {t(lang, 'liff.sendToChat')}
+        </button>
+      {/if}
+    {/if}
+  </div>
+{/if}
+
+{#if showCarrierWidget && user.currency_code === 'TWD'}
+  <CarrierBarcodeCard {user} compact {onUserUpdated} {onUnauthorized} />
+{/if}
+
+{#if !loading && data && liffFeedback}
+  <div
+    class="alert alert-{liffFeedback.type} alert-dismissible fade show py-2 mb-3"
+    role="alert"
+  >
+    <span>{liffFeedback.message}</span>
+    <button
+      type="button"
+      class="btn-close"
+      aria-label={t(lang, 'settings.close')}
+      onclick={() => (liffFeedback = null)}
+    ></button>
+  </div>
 {/if}
 
 {#if errorMessage}
@@ -814,11 +804,13 @@
     {distinctCategories}
     {distinctTags}
     {hasActiveFilters}
+    {selectMode}
     onSearchChange={(v) => (searchQuery = v)}
     onFilterTypeChange={(v) => (filterType = v)}
     onFilterCategoryChange={(v) => (filterCategory = v)}
     onFilterTagChange={(v) => (filterTag = v)}
     onClearFilters={clearFilters}
+    onToggleSelectMode={toggleSelectMode}
   />
 
   {#if selectMode}
