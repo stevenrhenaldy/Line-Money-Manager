@@ -1,7 +1,13 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { daysBetween, groupDebtsByPerson, recentPeople, sumAmounts } from '../debts';
+import {
+  daysBetween,
+  groupDebtsByPerson,
+  parseDebtPrefill,
+  recentPeople,
+  sumAmounts,
+} from '../debts';
 import type { DebtItem } from '../types';
 
 function debt(partial: Partial<DebtItem> & Pick<DebtItem, 'id' | 'counterparty'>): DebtItem {
@@ -81,5 +87,45 @@ describe('recentPeople', () => {
     ];
     assert.deepEqual(recentPeople(debts), ['kevin', 'Mom', 'Jason']);
     assert.deepEqual(recentPeople(debts, 2), ['kevin', 'Mom']);
+  });
+});
+
+describe('parseDebtPrefill', () => {
+  it('reads every supported field', () => {
+    assert.deepEqual(
+      parseDebtPrefill(
+        'person=Ani&amount=300.5&direction=borrowed&note=Dinner%20at%20Din%20Tai%20Fung&date=2026-12-09&due=2026-12-31',
+      ),
+      {
+        direction: 'borrowed',
+        counterparty: 'Ani',
+        amount: '300.5',
+        date: '2026-12-09',
+        dueDate: '2026-12-31',
+        note: 'Dinner at Din Tai Fung',
+      },
+    );
+  });
+
+  it('returns an empty prefill for an empty query', () => {
+    assert.deepEqual(parseDebtPrefill(''), {});
+  });
+
+  it('drops invalid values instead of passing them on', () => {
+    assert.deepEqual(
+      parseDebtPrefill('direction=gift&amount=-5&date=2026-02-30&due=tomorrow&person=%20%20'),
+      {},
+    );
+    assert.deepEqual(parseDebtPrefill('amount=0'), {});
+    assert.deepEqual(parseDebtPrefill('amount=1e5'), {});
+    assert.deepEqual(parseDebtPrefill('amount=10.123'), {});
+  });
+
+  it('trims names and notes to the form limits', () => {
+    const prefill = parseDebtPrefill(
+      `person=${'名'.repeat(200)}&note=${'a'.repeat(600)}`,
+    );
+    assert.equal(Array.from(prefill.counterparty ?? '').length, 128);
+    assert.equal(prefill.note?.length, 500);
   });
 });

@@ -10,7 +10,7 @@
     updateDebt,
     writeOffDebt,
   } from '../lib/api';
-  import { recentPeople } from '../lib/debts';
+  import { parseDebtPrefill, recentPeople } from '../lib/debts';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
   import { shareTextMessage } from '../lib/liff';
@@ -21,10 +21,12 @@
   interface Props {
     user: AuthUser;
     debtId?: number;
+    /** Link query for a new IOU, e.g. from the split-bill app (see parseDebtPrefill). */
+    prefillQuery?: string;
     onUnauthorized: () => void;
   }
 
-  let { user, debtId, onUnauthorized }: Props = $props();
+  let { user, debtId, prefillQuery = '', onUnauthorized }: Props = $props();
 
   const isEdit = $derived(debtId !== undefined);
   const lang = $derived(user.language_code);
@@ -106,13 +108,14 @@
     if (id !== undefined) {
       void loadExistingDebt(id);
     } else {
+      const prefill = parseDebtPrefill(prefillQuery);
       debt = null;
-      direction = 'lent';
-      counterparty = '';
-      amount = '';
-      date = todayISO(user.timezone);
-      dueDate = '';
-      note = '';
+      direction = prefill.direction ?? 'lent';
+      counterparty = prefill.counterparty ?? '';
+      amount = prefill.amount ?? '';
+      date = prefill.date ?? todayISO(user.timezone);
+      dueDate = prefill.dueDate ?? '';
+      note = prefill.note ?? '';
       void loadRecentPeople();
     }
   });

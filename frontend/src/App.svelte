@@ -17,7 +17,7 @@
     | { name: 'dashboard' }
     | { name: 'analytics' }
     | { name: 'debts' }
-    | { name: 'debtNew' }
+    | { name: 'debtNew'; query: string }
     | { name: 'debtEdit'; id: number }
     | { name: 'new' }
     | { name: 'edit'; id: number }
@@ -27,7 +27,10 @@
     | { name: 'help' };
 
   function parseHashRoute(hash: string): ParsedRoute {
-    const clean = hash.replace(/^#/, '') || '/';
+    const withoutHash = hash.replace(/^#/, '') || '/';
+    const queryStart = withoutHash.indexOf('?');
+    const clean = queryStart === -1 ? withoutHash : withoutHash.slice(0, queryStart);
+    const query = queryStart === -1 ? '' : withoutHash.slice(queryStart + 1);
     if (clean === '/' || clean === '') {
       return { name: 'dashboard' };
     }
@@ -53,7 +56,7 @@
       return { name: 'help' };
     }
     if (clean === '/debts/new') {
-      return { name: 'debtNew' };
+      return { name: 'debtNew', query };
     }
     const debtEditMatch = /^\/debts\/(\d+)$/.exec(clean);
     if (debtEditMatch) {
@@ -197,6 +200,7 @@
         <DebtForm
           {user}
           debtId={route.name === 'debtEdit' ? route.id : undefined}
+          prefillQuery={route.name === 'debtNew' ? route.query : ''}
           onUnauthorized={handleUnauthorized}
         />
       {/await}

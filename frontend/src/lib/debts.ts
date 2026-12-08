@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import type { DebtItem } from './types';
+import type { DebtDirection, DebtItem } from './types';
 
 /** IOUs with one person, plus their outstanding net balance. */
 export interface DebtPersonGroup {
@@ -128,4 +128,70 @@ export function recentPeople(debts: DebtItem[], limit = 6): string[] {
     }
   }
   return names;
+}
+
+/** Values another app can hand to the New IOU form through the link query. */
+export interface DebtPrefill {
+  direction?: DebtDirection;
+  counterparty?: string;
+  amount?: string;
+  date?: string;
+  dueDate?: string;
+  note?: string;
+}
+
+const PREFILL_PERSON_MAX = 128;
+const PREFILL_NOTE_MAX = 500;
+
+function isISODate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
+/**
+ * Reads a New IOU prefill from a link query such as
+ * `person=Ani&amount=300&direction=lent&note=Dinner&date=2026-12-09&due=2026-12-31`.
+ *
+ * The query comes from outside the app, so every value is checked and anything
+ * invalid is dropped rather than shown. It only fills the form: nothing is saved
+ * until the user presses Save.
+ */
+export function parseDebtPrefill(query: string): DebtPrefill {
+  const params = new URLSearchParams(query);
+  const prefill: DebtPrefill = {};
+
+  const direction = params.get('direction');
+  if (direction === 'lent' || direction === 'borrowed') {
+    prefill.direction = direction;
+  }
+
+  const person = params.get('person')?.trim();
+  if (person) {
+    prefill.counterparty = Array.from(person).slice(0, PREFILL_PERSON_MAX).join('');
+  }
+
+  const amount = params.get('amount')?.trim();
+  if (amount && /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0) {
+    prefill.amount = amount;
+  }
+
+  const date = params.get('date')?.trim();
+  if (date && isISODate(date)) {
+    prefill.date = date;
+  }
+
+  const due = params.get('due')?.trim();
+  if (due && isISODate(due)) {
+    prefill.dueDate = due;
+  }
+
+  const note = params.get('note')?.trim();
+  if (note) {
+    prefill.note = Array.from(note).slice(0, PREFILL_NOTE_MAX).join('');
+  }
+
+  return prefill;
 }
