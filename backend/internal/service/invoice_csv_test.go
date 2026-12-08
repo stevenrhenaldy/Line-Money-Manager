@@ -385,3 +385,53 @@ func TestParseTaiwanCarrierCSV_RealMOFItemizedExport(t *testing.T) {
 		t.Errorf("total sum = %v, want 3794", totalSum)
 	}
 }
+
+type fakeInvoiceLedgerFinder struct {
+	ledger    *model.Ledger
+	gotPrefer uint64
+}
+
+func (f *fakeInvoiceLedgerFinder) FindByCurrencyCode(_ context.Context, _ uint64, code string, preferID uint64) (*model.Ledger, error) {
+	f.gotPrefer = preferID
+	if f.ledger == nil || code != "TWD" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return f.ledger, nil
+}
+
+func TestInvoiceService_ImportCarrierCSV_UsesTWDLedgerWhenAnotherIsActive(t *testing.T) {
+	ctx := context.Background()
+	csvPayload := []byte("M|手機條碼|/ABC|20260311|22222222|7-ELEVEN|BB22222222|120|正常\n")
+
+	idrUser := newTestUser("en", "Rp", 0, "Asia/Jakarta")
+	idrUser.Currency.Code = "IDR"
+	idrUser.ActiveLedgerID = ptrUint64(5)
+
+	// No TWD ledger at all: invoices stay unavailable.
+	noTWD := newInvoiceServiceWithDeps(&fakeInvoiceFullTxRepo{}, &fakeUserRepo{user: idrUser})
+	noTWD.SetLedgerFinder(&fakeInvoiceLedgerFinder{})
+	if _, err := noTWD.ImportCarrierCSV(ctx, 7, csvPayload); !errors.Is(err, ErrCurrencyNotTWD) {
+		t.Fatalf("without a TWD ledger: err = %v, want ErrCurrencyNotTWD", err)
+	}
+
+	// With a TWD ledger: invoices go there, not to the active IDR ledger.
+	txRepo := &fakeInvoiceFullTxRepo{}
+	finder := &fakeInvoiceLedgerFinder{ledger: &model.Ledger{
+		ID: 9, UserID: 7, Currency: &model.Currency{Code: "TWD", Symbol: "NT$"},
+	}}
+	svc := newInvoiceServiceWithDeps(txRepo, &fakeUserRepo{user: idrUser})
+	svc.SetLedgerFinder(finder)
+	resp, err := svc.ImportCarrierCSV(ctx, 7, csvPayload)
+	if err != nil {
+		t.Fatalf("ImportCarrierCSV: %v", err)
+	}
+	if resp.Imported != 1 || len(txRepo.created) != 1 {
+		t.Fatalf("imported = %d, created = %d, want 1", resp.Imported, len(txRepo.created))
+	}
+	if got := txRepo.created[0].LedgerID; got != 9 {
+		t.Fatalf("invoice saved to ledger %d, want the TWD ledger 9", got)
+	}
+	if finder.gotPrefer != 5 {
+		t.Fatalf("lookup preferred ledger %d, want the active ledger 5", finder.gotPrefer)
+	}
+}

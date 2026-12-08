@@ -31,12 +31,12 @@ var (
 type transactionRepository interface {
 	Create(ctx context.Context, tx *model.Transaction) error
 	FindByID(ctx context.Context, id uint64) (*model.Transaction, error)
-	ListCompletedByMonth(ctx context.Context, userID uint64, year, month int) ([]model.Transaction, error)
+	ListCompletedByMonth(ctx context.Context, userID, ledgerID uint64, year, month int) ([]model.Transaction, error)
 	UpdateFields(ctx context.Context, id uint64, fields map[string]any) error
 	DeleteByID(ctx context.Context, id uint64) (int64, error)
-	SearchCompleted(ctx context.Context, userID uint64, query string, txType *model.TransactionType, categoryID *uint64, limit int) ([]model.Transaction, error)
-	GetMonthlyAggregates(ctx context.Context, userID uint64, start, end time.Time) ([]repository.MonthlyAggregateRow, error)
-	GetCategoryExpenseAggregates(ctx context.Context, userID uint64, start, end time.Time) ([]repository.CategoryAggregateRow, error)
+	SearchCompleted(ctx context.Context, userID, ledgerID uint64, query string, txType *model.TransactionType, categoryID *uint64, limit int) ([]model.Transaction, error)
+	GetMonthlyAggregates(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]repository.MonthlyAggregateRow, error)
+	GetCategoryExpenseAggregates(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]repository.CategoryAggregateRow, error)
 }
 
 type userFinder interface {
@@ -127,7 +127,7 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 	symbol := user.CurrencySymbol()
 	decimals := user.CurrencyDecimals()
 
-	items, err := s.txRepo.ListCompletedByMonth(ctx, userID, year, month)
+	items, err := s.txRepo.ListCompletedByMonth(ctx, userID, user.LedgerID(), year, month)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +202,7 @@ func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, month
 	startMonth := endMonthStart.AddDate(0, -(months-1), 0)
 	endExclusive := endMonthStart.AddDate(0, 1, 0)
 
-	rows, err := s.txRepo.GetMonthlyAggregates(ctx, userID, startMonth, endExclusive)
+	rows, err := s.txRepo.GetMonthlyAggregates(ctx, userID, user.LedgerID(), startMonth, endExclusive)
 	if err != nil {
 		return nil, err
 	}
@@ -277,15 +277,15 @@ func (s *TransactionService) GetAnalytics(ctx context.Context, userID uint64, ye
 	prevMonthStart := monthStart.AddDate(0, -1, 0)
 	trailingStart := monthStart.AddDate(0, -3, 0)
 
-	items, err := s.txRepo.ListCompletedByMonth(ctx, userID, year, month)
+	items, err := s.txRepo.ListCompletedByMonth(ctx, userID, user.LedgerID(), year, month)
 	if err != nil {
 		return nil, err
 	}
-	prevRows, err := s.txRepo.GetMonthlyAggregates(ctx, userID, prevMonthStart, monthStart)
+	prevRows, err := s.txRepo.GetMonthlyAggregates(ctx, userID, user.LedgerID(), prevMonthStart, monthStart)
 	if err != nil {
 		return nil, err
 	}
-	trailingRows, err := s.txRepo.GetCategoryExpenseAggregates(ctx, userID, trailingStart, monthStart)
+	trailingRows, err := s.txRepo.GetCategoryExpenseAggregates(ctx, userID, user.LedgerID(), trailingStart, monthStart)
 	if err != nil {
 		return nil, err
 	}
@@ -651,9 +651,14 @@ func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.
 	if err := s.validateCategoryForUser(ctx, userID, req.CategoryID, req.Type); err != nil {
 		return nil, err
 	}
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	catID := req.CategoryID
 	tx := &model.Transaction{
 		UserID:     userID,
+		LedgerID:   user.LedgerID(),
 		Type:       req.Type,
 		CategoryID: &catID,
 		Amount:     round2(req.Amount),
@@ -832,7 +837,7 @@ func (s *TransactionService) Search(
 
 	limit = normalizeSearchLimit(limit)
 	trimmedQuery := strings.TrimSpace(query)
-	txs, err := s.txRepo.SearchCompleted(ctx, user.ID, trimmedQuery, txType, categoryID, limit)
+	txs, err := s.txRepo.SearchCompleted(ctx, user.ID, user.LedgerID(), trimmedQuery, txType, categoryID, limit)
 	if err != nil {
 		return nil, err
 	}

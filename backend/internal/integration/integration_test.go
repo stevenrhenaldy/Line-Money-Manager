@@ -176,6 +176,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"008_user_carrier_code.sql",
 		"009_merchant_category_rules.sql",
 		"010_debts_iou_ledger.sql",
+		"011_ledgers.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -262,8 +263,8 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 		t.Fatalf("expected DisplayName Alice, got %q", found.DisplayName)
 	}
 
-	const cacheKey = "user:line:U_int_1"
-	idCacheKey := fmt.Sprintf("user:id:%d", u.ID)
+	const cacheKey = "user:v2:line:U_int_1"
+	idCacheKey := fmt.Sprintf("user:v2:id:%d", u.ID)
 	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
 	if err != nil {
 		t.Fatalf("redis EXISTS: %v", err)
@@ -468,6 +469,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
 	merchantRuleRepo := repository.NewMerchantRuleRepository(db)
 	debtRepo := repository.NewDebtRepository(db)
+	ledgerRepo := repository.NewLedgerRepository(db)
 
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
@@ -483,6 +485,8 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
 	invoiceSvc.SetCategoryLister(refRepo)
 	invoiceSvc.SetMerchantRuleService(merchantRuleSvc)
+	invoiceSvc.SetLedgerFinder(ledgerRepo)
+	ledgerSvc := service.NewLedgerService(ledgerRepo, userRepo, refRepo)
 	botSvc := bot.NewService(cfg, nil, userRepo, txRepo, refRepo)
 	botSvc.SetMerchantRuleService(merchantRuleSvc)
 	botSvc.SetDebtService(debtSvc)
@@ -497,6 +501,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
 	merchantRuleCtrl := controller.NewMerchantRuleController(merchantRuleSvc)
 	debtCtrl := controller.NewDebtController(debtSvc)
+	ledgerCtrl := controller.NewLedgerController(ledgerSvc)
 
 	router := routes.NewRouter(routes.Dependencies{
 		Config:           cfg,
@@ -513,6 +518,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		InvoiceCtrl:      invoiceCtrl,
 		MerchantRuleCtrl: merchantRuleCtrl,
 		DebtCtrl:         debtCtrl,
+		LedgerCtrl:       ledgerCtrl,
 	})
 
 	u1, err := userRepo.CreateOrGetByLineID(ctx, "U_http_1", "User One", "")
@@ -991,6 +997,128 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/debts/%d", createdDebt.ID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE /api/v1/debts status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// 13f. Ledgers: separate books per currency, data scoping, budgets per ledger, and IDOR isolation
+	listLedgers := func(token string) dto.LedgerListResponse {
+		t.Helper()
+		r := doJSONRequest(t, router, http.MethodGet, "/api/v1/ledgers", token, nil)
+		if r.Code != http.StatusOK {
+			t.Fatalf("GET /api/v1/ledgers status = %d, body = %s", r.Code, r.Body.String())
+		}
+		var out dto.LedgerListResponse
+		if err := json.Unmarshal(r.Body.Bytes(), &out); err != nil {
+			t.Fatalf("unmarshal ledgers: %v", err)
+		}
+		return out
+	}
+	monthExpense := func() float64 {
+		t.Helper()
+		r := doJSONRequest(t, router, http.MethodGet, "/api/v1/transactions", jwt1, nil)
+		if r.Code != http.StatusOK {
+			t.Fatalf("GET /api/v1/transactions status = %d, body = %s", r.Code, r.Body.String())
+		}
+		var out dto.MonthlyTransactionsResponse
+		if err := json.Unmarshal(r.Body.Bytes(), &out); err != nil {
+			t.Fatalf("unmarshal monthly: %v", err)
+		}
+		return out.Summary.Expense
+	}
+
+	var mainLedgerID uint64
+	for _, l := range listLedgers(jwt1).Ledgers {
+		if l.Active && l.CurrencyCode == "USD" {
+			mainLedgerID = l.ID
+		}
+	}
+	if mainLedgerID == 0 {
+		t.Fatal("u1's active ledger should be in USD (currency set in step 3)")
+	}
+	mainExpense := monthExpense()
+
+	var idrID uint64
+	if err := db.Raw("SELECT id FROM currencies WHERE code = 'IDR'").Scan(&idrID).Error; err != nil || idrID == 0 {
+		t.Fatalf("find IDR currency: id=%d err=%v", idrID, err)
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/ledgers", jwt1, dto.CreateLedgerRequest{Name: "Bali", CurrencyID: idrID})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/ledgers status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var bali dto.LedgerItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &bali); err != nil || bali.Active {
+		t.Fatalf("created ledger = %+v (err %v), want inactive", bali, err)
+	}
+
+	// Another user can neither switch to nor edit u1's ledger.
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", bali.ID), jwt2, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("u2 activating u1's ledger: status = %d, want 404", rec.Code)
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt2, dto.UpdateLedgerRequest{Name: "x", CurrencyID: idrID})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("u2 editing u1's ledger: status = %d, want 404", rec.Code)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", bali.ID), jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("activate Bali status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/auth/me", jwt1, nil)
+	var meBali dto.AuthUserResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &meBali); err != nil {
+		t.Fatalf("unmarshal /auth/me: %v", err)
+	}
+	if meBali.CurrencyCode != "IDR" || meBali.ActiveLedgerID != bali.ID || meBali.ActiveLedgerName != "Bali" {
+		t.Fatalf("after switching, /auth/me = %+v, want the Bali IDR ledger", meBali)
+	}
+
+	// The new ledger starts empty; its entries and budgets never mix with the main ledger's.
+	if got := monthExpense(); got != 0 {
+		t.Fatalf("Bali ledger expense = %v, want 0", got)
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt1, dto.CreateTransactionRequest{
+		Type: model.TypeExpense, Date: today, CategoryID: catID, Amount: 50000, Note: "nasi goreng",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST tx in Bali status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := monthExpense(); got != 50000 {
+		t.Fatalf("Bali ledger expense = %v, want 50000", got)
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/budgets", jwt1, dto.UpsertBudgetRequest{Amount: 2000000})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT Bali overall budget status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// Archiving the active ledger is refused.
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("archive active ledger status = %d, want 400", rec.Code)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", mainLedgerID), jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("switch back status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := monthExpense(); got != mainExpense {
+		t.Fatalf("main ledger expense = %v, want unchanged %v", got, mainExpense)
+	}
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/budgets", jwt1, nil)
+	var mainBudget dto.BudgetStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &mainBudget); err != nil {
+		t.Fatalf("unmarshal budgets: %v", err)
+	}
+	if mainBudget.Overall == nil || mainBudget.Overall.Limit >= 2000000 {
+		t.Fatalf("main ledger budget = %+v, want the step 11 budget, not Bali's", mainBudget.Overall)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("archive inactive ledger status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", bali.ID), jwt1, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("activate archived ledger status = %d, want 400", rec.Code)
 	}
 
 	// 14. DELETE /api/v1/auth/me deletes user data and immediately revokes JWT (401)

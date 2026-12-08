@@ -25,9 +25,9 @@ var (
 )
 
 type debtRepository interface {
-	ListByUser(ctx context.Context, userID uint64, status string) ([]model.Debt, error)
+	ListByLedger(ctx context.Context, userID, ledgerID uint64, status string) ([]model.Debt, error)
 	FindByIDAndUser(ctx context.Context, id, userID uint64) (*model.Debt, error)
-	FindOpenByCounterparty(ctx context.Context, userID uint64, counterpartyKey string) ([]model.Debt, error)
+	FindOpenByCounterparty(ctx context.Context, userID, ledgerID uint64, counterpartyKey string) ([]model.Debt, error)
 	Create(ctx context.Context, debt *model.Debt) error
 	Update(ctx context.Context, userID, debtID uint64, u repository.DebtUpdate) (*model.Debt, error)
 	RecordPayment(ctx context.Context, userID, debtID uint64, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error)
@@ -93,7 +93,7 @@ func (s *DebtService) List(ctx context.Context, userID uint64, status string) (*
 		return nil, err
 	}
 
-	allDebts, err := s.repo.ListByUser(ctx, userID, "")
+	allDebts, err := s.repo.ListByLedger(ctx, userID, user.LedgerID(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -256,9 +256,14 @@ func (s *DebtService) Create(ctx context.Context, userID uint64, req dto.CreateD
 	if err != nil {
 		return nil, err
 	}
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 
 	debt := &model.Debt{
 		UserID:          userID,
+		LedgerID:        user.LedgerID(),
 		Direction:       fields.Direction,
 		Counterparty:    fields.Counterparty,
 		CounterpartyKey: fields.CounterpartyKey,
@@ -384,6 +389,7 @@ func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uint
 		}
 		tx := &model.Transaction{
 			UserID:     userID,
+			LedgerID:   debt.LedgerID,
 			Type:       model.TypeExpense,
 			CategoryID: catID,
 			Category:   cat,
@@ -424,7 +430,11 @@ func (s *DebtService) ApplyBotPayment(
 		return 0, 0, 0, "", ErrInvalidCounterparty
 	}
 
-	debts, err := s.repo.FindOpenByCounterparty(ctx, userID, key)
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return 0, 0, 0, display, err
+	}
+	debts, err := s.repo.FindOpenByCounterparty(ctx, userID, user.LedgerID(), key)
 	if err != nil {
 		return 0, 0, 0, display, err
 	}
@@ -433,10 +443,6 @@ func (s *DebtService) ApplyBotPayment(
 	}
 
 	displayName = debts[0].Counterparty
-	user, err := s.userRepo.FindByID(ctx, userID)
-	if err != nil {
-		return 0, 0, 0, displayName, err
-	}
 	now := user.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 

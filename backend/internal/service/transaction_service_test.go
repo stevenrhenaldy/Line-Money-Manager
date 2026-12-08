@@ -25,6 +25,7 @@ type fakeTxRepo struct {
 	calledYear    int
 	calledMonth   int
 	calledUserID  uint64
+	calledLedgerID uint64
 	prevStart     time.Time
 	prevEnd       time.Time
 	trailingStart time.Time
@@ -38,8 +39,9 @@ func (f *fakeTxRepo) FindByID(_ context.Context, _ uint64) (*model.Transaction, 
 	}
 	return nil, nil
 }
-func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID uint64, year, month int) ([]model.Transaction, error) {
+func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID, ledgerID uint64, year, month int) ([]model.Transaction, error) {
 	f.calledUserID = userID
+	f.calledLedgerID = ledgerID
 	f.calledYear = year
 	f.calledMonth = month
 	if f.monthlyErr != nil {
@@ -49,10 +51,10 @@ func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID uint64, year
 }
 func (f *fakeTxRepo) UpdateFields(_ context.Context, _ uint64, _ map[string]any) error { return nil }
 func (f *fakeTxRepo) DeleteByID(_ context.Context, _ uint64) (int64, error)             { return 0, nil }
-func (f *fakeTxRepo) SearchCompleted(_ context.Context, _ uint64, _ string, _ *model.TransactionType, _ *uint64, _ int) ([]model.Transaction, error) {
+func (f *fakeTxRepo) SearchCompleted(_ context.Context, _, _ uint64, _ string, _ *model.TransactionType, _ *uint64, _ int) ([]model.Transaction, error) {
 	return nil, nil
 }
-func (f *fakeTxRepo) GetMonthlyAggregates(_ context.Context, _ uint64, start, end time.Time) ([]repository.MonthlyAggregateRow, error) {
+func (f *fakeTxRepo) GetMonthlyAggregates(_ context.Context, _, _ uint64, start, end time.Time) ([]repository.MonthlyAggregateRow, error) {
 	f.prevStart = start
 	f.prevEnd = end
 	if f.aggErr != nil {
@@ -60,7 +62,7 @@ func (f *fakeTxRepo) GetMonthlyAggregates(_ context.Context, _ uint64, start, en
 	}
 	return f.aggRows, nil
 }
-func (f *fakeTxRepo) GetCategoryExpenseAggregates(_ context.Context, _ uint64, start, end time.Time) ([]repository.CategoryAggregateRow, error) {
+func (f *fakeTxRepo) GetCategoryExpenseAggregates(_ context.Context, _, _ uint64, start, end time.Time) ([]repository.CategoryAggregateRow, error) {
 	f.trailingStart = start
 	f.trailingEnd = end
 	if f.catAggErr != nil {

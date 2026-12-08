@@ -21,6 +21,7 @@ type fakeTxSearcher struct {
 
 	called     bool
 	userID     uint64
+	ledgerID   uint64
 	query      string
 	txType     *model.TransactionType
 	categoryID *uint64
@@ -29,7 +30,7 @@ type fakeTxSearcher struct {
 
 func (f *fakeTxSearcher) SearchCompleted(
 	_ context.Context,
-	userID uint64,
+	userID, ledgerID uint64,
 	query string,
 	txType *model.TransactionType,
 	categoryID *uint64,
@@ -37,6 +38,7 @@ func (f *fakeTxSearcher) SearchCompleted(
 ) ([]model.Transaction, error) {
 	f.called = true
 	f.userID = userID
+	f.ledgerID = ledgerID
 	f.query = query
 	f.txType = txType
 	f.categoryID = categoryID
@@ -103,7 +105,7 @@ func TestSearchService_EnsureIndex(t *testing.T) {
 	}
 
 	wantSearchable := []string{"note", "category_name", "category_aliases"}
-	wantFilterable := []string{"user_id", "type", "category_id", "date"}
+	wantFilterable := []string{"user_id", "ledger_id", "type", "category_id", "date"}
 	wantSortable := []string{"date", "amount", "id"}
 	if !reflect.DeepEqual(settingsBody["searchableAttributes"], wantSearchable) {
 		t.Fatalf("searchableAttributes = %v, want %v", settingsBody["searchableAttributes"], wantSearchable)
@@ -215,7 +217,8 @@ func TestSearchService_Search(t *testing.T) {
 	}, nil)
 
 	user := &model.User{
-		ID: 55,
+		ID:             55,
+		ActiveLedgerID: ptrUint64(9),
 		Currency: &model.Currency{
 			Code:     "TWD",
 			Symbol:   "NT$",
@@ -230,7 +233,7 @@ func TestSearchService_Search(t *testing.T) {
 		t.Fatalf("Search failed: %v", err)
 	}
 
-	wantFilters := []string{"user_id = 55", "type = 2", "category_id = 12"}
+	wantFilters := []string{"user_id = 55", "ledger_id = 9", "type = 2", "category_id = 12"}
 	if !reflect.DeepEqual(gotReq.Filter, wantFilters) {
 		t.Fatalf("filters = %v, want %v", gotReq.Filter, wantFilters)
 	}
@@ -265,7 +268,8 @@ func TestSearchService_SearchFallbackPostgres(t *testing.T) {
 	}
 
 	user := &model.User{
-		ID: 10,
+		ID:             10,
+		ActiveLedgerID: ptrUint64(3),
 		Currency: &model.Currency{
 			Code:     "USD",
 			Symbol:   "$",
@@ -288,7 +292,7 @@ func TestSearchService_SearchFallbackPostgres(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Search fallback failed: %v", err)
 		}
-		if !fakeRepo.called || fakeRepo.userID != 10 || fakeRepo.query != "mrt" || fakeRepo.limit != 50 {
+		if !fakeRepo.called || fakeRepo.userID != 10 || fakeRepo.ledgerID != 3 || fakeRepo.query != "mrt" || fakeRepo.limit != 50 {
 			t.Fatalf("unexpected repo call: %+v", fakeRepo)
 		}
 		if res.Engine != "postgres" || res.Total != 1 || len(res.Items) != 1 {

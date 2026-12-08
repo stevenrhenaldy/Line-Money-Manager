@@ -93,6 +93,7 @@ func main() {
 	recurringRepo := repository.NewRecurringRepository(db)
 	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
 	debtRepo := repository.NewDebtRepository(db)
+	ledgerRepo := repository.NewLedgerRepository(db)
 
 	merchantRuleRepo := repository.NewMerchantRuleRepository(db)
 	merchantRuleSvc := service.NewMerchantRuleService(merchantRuleRepo, refRepo)
@@ -130,6 +131,8 @@ func main() {
 	invoiceSvc.SetCategoryLister(refRepo)
 	invoiceSvc.SetMerchantRuleService(merchantRuleSvc)
 	invoiceSvc.SetSearchService(searchSvc)
+	invoiceSvc.SetLedgerFinder(ledgerRepo)
+	ledgerSvc := service.NewLedgerService(ledgerRepo, userRepo, refRepo)
 	invoiceSyncer := service.NewInvoiceDrawSyncer(invoiceDrawRepo, service.DefaultMOFFeedURL)
 
 	receiptScanner := receipt.NewScanner(cfg.GeminiAPIKey, cfg.GeminiModel)
@@ -143,6 +146,7 @@ func main() {
 	botSvc.SetBudgetChecker(budgetSvc)
 	botSvc.SetMerchantRuleService(merchantRuleSvc)
 	botSvc.SetDebtService(debtSvc)
+	botSvc.SetLedgerService(ledgerSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
@@ -154,6 +158,7 @@ func main() {
 	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
 	merchantRuleCtrl := controller.NewMerchantRuleController(merchantRuleSvc)
 	debtCtrl := controller.NewDebtController(debtSvc)
+	ledgerCtrl := controller.NewLedgerController(ledgerSvc)
 
 	router := routes.NewRouter(routes.Dependencies{
 		Config:           cfg,
@@ -171,6 +176,7 @@ func main() {
 		InvoiceCtrl:      invoiceCtrl,
 		MerchantRuleCtrl: merchantRuleCtrl,
 		DebtCtrl:         debtCtrl,
+		LedgerCtrl:       ledgerCtrl,
 	})
 
 	srv := &http.Server{

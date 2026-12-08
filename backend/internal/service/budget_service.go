@@ -28,13 +28,13 @@ var (
 )
 
 type budgetRepository interface {
-	ListByUser(ctx context.Context, userID uint64) ([]model.Budget, error)
-	Upsert(ctx context.Context, userID uint64, categoryID *uint64, amount float64) (*model.Budget, error)
+	ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.Budget, error)
+	Upsert(ctx context.Context, userID, ledgerID uint64, categoryID *uint64, amount float64) (*model.Budget, error)
 	DeleteOwned(ctx context.Context, userID, id uint64) error
 }
 
 type budgetTxRepository interface {
-	ListCompletedByMonth(ctx context.Context, userID uint64, year, month int) ([]model.Transaction, error)
+	ListCompletedByMonth(ctx context.Context, userID, ledgerID uint64, year, month int) ([]model.Transaction, error)
 }
 
 type budgetCategoryFinder interface {
@@ -99,12 +99,12 @@ func (s *BudgetService) GetStatus(ctx context.Context, userID uint64, year, mont
 		}
 	}
 
-	budgets, err := s.budgetRepo.ListByUser(ctx, userID)
+	budgets, err := s.budgetRepo.ListByLedger(ctx, userID, user.LedgerID())
 	if err != nil {
 		return nil, err
 	}
 
-	txs, err := s.txRepo.ListCompletedByMonth(ctx, userID, year, month)
+	txs, err := s.txRepo.ListCompletedByMonth(ctx, userID, user.LedgerID(), year, month)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +175,11 @@ func (s *BudgetService) Upsert(ctx context.Context, userID uint64, req dto.Upser
 		categoryID = &id
 	}
 
-	return s.budgetRepo.Upsert(ctx, userID, categoryID, round2(req.Amount))
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.budgetRepo.Upsert(ctx, userID, user.LedgerID(), categoryID, round2(req.Amount))
 }
 
 func (s *BudgetService) Delete(ctx context.Context, userID, id uint64) error {

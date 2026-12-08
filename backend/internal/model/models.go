@@ -70,15 +70,48 @@ type Category struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
+// Ledger is a separate book with its own currency. Amounts are never converted
+// between ledgers; every user always has one active ledger.
+type Ledger struct {
+	ID     uint64 `gorm:"primaryKey" json:"id"`
+	UserID uint64 `gorm:"not null;index" json:"user_id"`
+	// Name is empty for the default ledger; see DisplayName.
+	Name       string    `gorm:"size:64;not null;default:''" json:"name"`
+	CurrencyID *uint64   `json:"currency_id"`
+	Currency   *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
+	Archived   bool      `gorm:"not null;default:false" json:"archived"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// DisplayName is the ledger's name, or its currency code when it has none.
+// It returns "" when neither is set; callers supply a localized fallback.
+func (l *Ledger) DisplayName() string {
+	if l == nil {
+		return ""
+	}
+	if l.Name != "" {
+		return l.Name
+	}
+	if l.Currency != nil {
+		return l.Currency.Code
+	}
+	return ""
+}
+
 type User struct {
-	ID             uint64    `gorm:"primaryKey" json:"id"`
-	LineUserID     string    `gorm:"size:64;uniqueIndex;not null" json:"line_user_id"`
-	DisplayName    string    `gorm:"size:128;not null;default:''" json:"display_name"`
-	PictureURL     string    `gorm:"type:text;not null;default:''" json:"picture_url"`
-	LanguageID     *uint64   `json:"language_id"`
-	Language       *Language `gorm:"foreignKey:LanguageID" json:"language,omitempty"`
+	ID          uint64    `gorm:"primaryKey" json:"id"`
+	LineUserID  string    `gorm:"size:64;uniqueIndex;not null" json:"line_user_id"`
+	DisplayName string    `gorm:"size:128;not null;default:''" json:"display_name"`
+	PictureURL  string    `gorm:"type:text;not null;default:''" json:"picture_url"`
+	LanguageID  *uint64   `json:"language_id"`
+	Language    *Language `gorm:"foreignKey:LanguageID" json:"language,omitempty"`
+	// CurrencyID is the currency picked at onboarding, used for new ledgers.
+	// Amounts are shown in the active ledger's currency (see CurrencySymbol).
 	CurrencyID     *uint64   `json:"currency_id"`
 	Currency       *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
+	ActiveLedgerID *uint64   `json:"active_ledger_id"`
+	ActiveLedger   *Ledger   `gorm:"foreignKey:ActiveLedgerID" json:"active_ledger,omitempty"`
 	Timezone       string    `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
 	CarrierCode    string    `gorm:"size:16;not null;default:''" json:"carrier_code"`
 	OnboardingStep int16     `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
@@ -86,23 +119,42 @@ type User struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
+// LedgerID returns the active ledger's ID, or 0 if the user has none yet.
+func (u *User) LedgerID() uint64 {
+	if u != nil && u.ActiveLedgerID != nil {
+		return *u.ActiveLedgerID
+	}
+	return 0
+}
+
+// activeCurrency is the active ledger's currency, falling back to the onboarding currency.
+func (u *User) activeCurrency() *Currency {
+	if u == nil {
+		return nil
+	}
+	if u.ActiveLedger != nil && u.ActiveLedger.Currency != nil {
+		return u.ActiveLedger.Currency
+	}
+	return u.Currency
+}
+
 func (u *User) CurrencySymbol() string {
-	if u != nil && u.Currency != nil && u.Currency.Symbol != "" {
-		return u.Currency.Symbol
+	if c := u.activeCurrency(); c != nil && c.Symbol != "" {
+		return c.Symbol
 	}
 	return "$"
 }
 
 func (u *User) CurrencyCode() string {
-	if u != nil && u.Currency != nil && u.Currency.Code != "" {
-		return u.Currency.Code
+	if c := u.activeCurrency(); c != nil && c.Code != "" {
+		return c.Code
 	}
 	return "USD"
 }
 
 func (u *User) CurrencyDecimals() int {
-	if u != nil && u.Currency != nil {
-		return int(u.Currency.Decimals)
+	if c := u.activeCurrency(); c != nil {
+		return int(c.Decimals)
 	}
 	return 2
 }
@@ -131,6 +183,7 @@ type Transaction struct {
 	ID            uint64          `gorm:"primaryKey" json:"id"`
 	UserID        uint64          `gorm:"not null;index" json:"user_id"`
 	User          *User           `gorm:"foreignKey:UserID" json:"-"`
+	LedgerID      uint64          `gorm:"not null" json:"ledger_id"`
 	Type          TransactionType `gorm:"type:smallint;not null" json:"type"`
 	CategoryID    *uint64         `json:"category_id"`
 	Category      *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
@@ -158,6 +211,7 @@ func (t *Transaction) TagList() []string {
 type Budget struct {
 	ID         uint64    `gorm:"primaryKey" json:"id"`
 	UserID     uint64    `gorm:"not null;index" json:"user_id"`
+	LedgerID   uint64    `gorm:"not null" json:"ledger_id"`
 	CategoryID *uint64   `json:"category_id"`
 	Category   *Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
 	Amount     float64   `gorm:"type:numeric(14,2);not null" json:"amount"`
@@ -169,6 +223,7 @@ type RecurringTransaction struct {
 	ID          uint64          `gorm:"primaryKey" json:"id"`
 	UserID      uint64          `gorm:"not null;index" json:"user_id"`
 	User        *User           `gorm:"foreignKey:UserID" json:"-"`
+	LedgerID    uint64          `gorm:"not null" json:"ledger_id"`
 	Type        TransactionType `gorm:"type:smallint;not null" json:"type"`
 	CategoryID  uint64          `gorm:"not null" json:"category_id"`
 	Category    *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
@@ -231,6 +286,7 @@ func DebtStatusFor(amount, paid float64) string {
 type Debt struct {
 	ID              uint64        `gorm:"primaryKey" json:"id"`
 	UserID          uint64        `gorm:"not null;index" json:"user_id"`
+	LedgerID        uint64        `gorm:"not null" json:"ledger_id"`
 	Direction       string        `gorm:"size:16;not null" json:"direction"`
 	Counterparty    string        `gorm:"size:128;not null" json:"counterparty"`
 	CounterpartyKey string        `gorm:"size:128;not null" json:"counterparty_key"`

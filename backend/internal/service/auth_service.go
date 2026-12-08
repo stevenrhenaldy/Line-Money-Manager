@@ -129,18 +129,7 @@ func (s *AuthService) AuthenticateLiff(ctx context.Context, idToken string) (*dt
 
 	return &dto.LiffAuthResponse{
 		AccessToken: signed,
-		User: dto.AuthUserResponse{
-			ID:               user.ID,
-			LineUserID:       user.LineUserID,
-			DisplayName:      user.DisplayName,
-			PictureURL:       user.PictureURL,
-			CurrencyCode:     user.CurrencyCode(),
-			CurrencySymbol:   user.CurrencySymbol(),
-			CurrencyDecimals: user.CurrencyDecimals(),
-			LanguageCode:     user.LanguageCode(),
-			Timezone:         user.Timezone,
-			CarrierCode:      user.CarrierCode,
-		},
+		User:        dto.NewAuthUserResponse(user),
 	}, nil
 }
 

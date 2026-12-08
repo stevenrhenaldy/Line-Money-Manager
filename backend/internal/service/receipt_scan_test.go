@@ -52,7 +52,7 @@ func (r *receiptScanTxRepoStub) FindByID(_ context.Context, _ uint64) (*model.Tr
 	return nil, gorm.ErrRecordNotFound
 }
 
-func (r *receiptScanTxRepoStub) ListCompletedByMonth(_ context.Context, _ uint64, _, _ int) ([]model.Transaction, error) {
+func (r *receiptScanTxRepoStub) ListCompletedByMonth(_ context.Context, _, _ uint64, _, _ int) ([]model.Transaction, error) {
 	return nil, nil
 }
 
@@ -64,15 +64,15 @@ func (r *receiptScanTxRepoStub) DeleteByID(_ context.Context, _ uint64) (int64, 
 	return 0, nil
 }
 
-func (r *receiptScanTxRepoStub) SearchCompleted(_ context.Context, _ uint64, _ string, _ *model.TransactionType, _ *uint64, _ int) ([]model.Transaction, error) {
+func (r *receiptScanTxRepoStub) SearchCompleted(_ context.Context, _, _ uint64, _ string, _ *model.TransactionType, _ *uint64, _ int) ([]model.Transaction, error) {
 	return nil, nil
 }
 
-func (r *receiptScanTxRepoStub) GetMonthlyAggregates(_ context.Context, _ uint64, _, _ time.Time) ([]repository.MonthlyAggregateRow, error) {
+func (r *receiptScanTxRepoStub) GetMonthlyAggregates(_ context.Context, _, _ uint64, _, _ time.Time) ([]repository.MonthlyAggregateRow, error) {
 	return nil, nil
 }
 
-func (r *receiptScanTxRepoStub) GetCategoryExpenseAggregates(_ context.Context, _ uint64, _, _ time.Time) ([]repository.CategoryAggregateRow, error) {
+func (r *receiptScanTxRepoStub) GetCategoryExpenseAggregates(_ context.Context, _, _ uint64, _, _ time.Time) ([]repository.CategoryAggregateRow, error) {
 	return nil, nil
 }
 
@@ -206,7 +206,8 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 
 func TestTransactionServiceCreate_PersistsInvoiceNumber(t *testing.T) {
 	txRepo := &receiptScanTxRepoStub{}
-	svc := &TransactionService{txRepo: txRepo}
+	user := &model.User{ID: 1, ActiveLedgerID: ptrUint64(42)}
+	svc := &TransactionService{txRepo: txRepo, userRepo: &fakeUserRepo{user: user}}
 
 	tx, err := svc.Create(context.Background(), 1, dto.CreateTransactionRequest{
 		Type:          model.TypeExpense,
@@ -221,5 +222,8 @@ func TestTransactionServiceCreate_PersistsInvoiceNumber(t *testing.T) {
 	}
 	if tx.InvoiceNumber == nil || *tx.InvoiceNumber != "XY98765432" {
 		t.Fatalf("InvoiceNumber = %v, want XY98765432", tx.InvoiceNumber)
+	}
+	if tx.LedgerID != 42 {
+		t.Fatalf("LedgerID = %d, want the active ledger 42", tx.LedgerID)
 	}
 }

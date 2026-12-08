@@ -18,10 +18,10 @@ type fakeDebtRepo struct {
 	nextID uint64
 }
 
-func (f *fakeDebtRepo) ListByUser(_ context.Context, userID uint64, status string) ([]model.Debt, error) {
+func (f *fakeDebtRepo) ListByLedger(_ context.Context, userID, ledgerID uint64, status string) ([]model.Debt, error) {
 	var out []model.Debt
 	for _, d := range f.debts {
-		if d.UserID != userID {
+		if d.UserID != userID || d.LedgerID != ledgerID {
 			continue
 		}
 		if status == "open" && d.Status == model.DebtStatusSettled {
@@ -44,10 +44,10 @@ func (f *fakeDebtRepo) FindByIDAndUser(_ context.Context, id, userID uint64) (*m
 	return &cp, nil
 }
 
-func (f *fakeDebtRepo) FindOpenByCounterparty(_ context.Context, userID uint64, key string) ([]model.Debt, error) {
+func (f *fakeDebtRepo) FindOpenByCounterparty(_ context.Context, userID, ledgerID uint64, key string) ([]model.Debt, error) {
 	var out []model.Debt
 	for _, d := range f.debts {
-		if d.UserID == userID && d.CounterpartyKey == key && d.Status != model.DebtStatusSettled {
+		if d.UserID == userID && d.LedgerID == ledgerID && d.CounterpartyKey == key && d.Status != model.DebtStatusSettled {
 			out = append(out, *d)
 		}
 	}

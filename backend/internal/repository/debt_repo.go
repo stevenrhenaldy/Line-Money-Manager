@@ -36,12 +36,13 @@ func NewDebtRepository(db *gorm.DB) *DebtRepository {
 	return &DebtRepository{db: db}
 }
 
-func (r *DebtRepository) ListByUser(ctx context.Context, userID uint64, status string) ([]model.Debt, error) {
+// ListByLedger returns the IOUs of one of the user's ledgers, filtered by status.
+func (r *DebtRepository) ListByLedger(ctx context.Context, userID, ledgerID uint64, status string) ([]model.Debt, error) {
 	q := r.db.WithContext(ctx).
 		Preload("Payments", func(tx *gorm.DB) *gorm.DB {
 			return tx.Order("date DESC, id DESC")
 		}).
-		Where("user_id = ?", userID)
+		Where("user_id = ? AND ledger_id = ?", userID, ledgerID)
 
 	switch status {
 	case "open":
@@ -69,10 +70,10 @@ func (r *DebtRepository) FindByIDAndUser(ctx context.Context, id, userID uint64)
 	return &d, nil
 }
 
-func (r *DebtRepository) FindOpenByCounterparty(ctx context.Context, userID uint64, counterpartyKey string) ([]model.Debt, error) {
+func (r *DebtRepository) FindOpenByCounterparty(ctx context.Context, userID, ledgerID uint64, counterpartyKey string) ([]model.Debt, error) {
 	var debts []model.Debt
 	err := r.db.WithContext(ctx).
-		Where("user_id = ? AND counterparty_key = ? AND status IN ?", userID, counterpartyKey, []string{model.DebtStatusOpen, model.DebtStatusPartial}).
+		Where("user_id = ? AND ledger_id = ? AND counterparty_key = ? AND status IN ?", userID, ledgerID, counterpartyKey, []string{model.DebtStatusOpen, model.DebtStatusPartial}).
 		Order("date ASC, id ASC").
 		Find(&debts).Error
 	return debts, err

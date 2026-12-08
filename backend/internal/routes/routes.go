@@ -42,6 +42,7 @@ type Dependencies struct {
 	InvoiceCtrl      *controller.InvoiceController
 	MerchantRuleCtrl *controller.MerchantRuleController
 	DebtCtrl         *controller.DebtController
+	LedgerCtrl       *controller.LedgerController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -173,6 +174,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					jsonProtected.POST("/debts/:id/payments", deps.DebtCtrl.RecordPayment)
 					jsonProtected.POST("/debts/:id/write-off", deps.DebtCtrl.WriteOff)
 					jsonProtected.DELETE("/debts/:id", deps.DebtCtrl.Delete)
+				}
+				if deps.LedgerCtrl != nil {
+					jsonProtected.GET("/ledgers", deps.LedgerCtrl.List)
+					jsonProtected.POST("/ledgers", deps.LedgerCtrl.Create)
+					jsonProtected.PUT("/ledgers/:id", deps.LedgerCtrl.Update)
+					jsonProtected.POST("/ledgers/:id/activate", deps.LedgerCtrl.Activate)
 				}
 			}
 

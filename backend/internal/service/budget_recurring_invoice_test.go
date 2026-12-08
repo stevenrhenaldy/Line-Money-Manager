@@ -23,18 +23,21 @@ type fakeBudgetRepo struct {
 	lastUserID  uint64
 	lastCatID   *uint64
 	lastAmount  float64
+	lastLedgerID uint64
 }
 
-func (f *fakeBudgetRepo) ListByUser(_ context.Context, userID uint64) ([]model.Budget, error) {
+func (f *fakeBudgetRepo) ListByLedger(_ context.Context, userID, ledgerID uint64) ([]model.Budget, error) {
 	f.lastUserID = userID
+	f.lastLedgerID = ledgerID
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
 	return f.budgets, nil
 }
 
-func (f *fakeBudgetRepo) Upsert(_ context.Context, userID uint64, categoryID *uint64, amount float64) (*model.Budget, error) {
+func (f *fakeBudgetRepo) Upsert(_ context.Context, userID, ledgerID uint64, categoryID *uint64, amount float64) (*model.Budget, error) {
 	f.lastUserID = userID
+	f.lastLedgerID = ledgerID
 	f.lastCatID = categoryID
 	f.lastAmount = amount
 	if f.upsertErr != nil {
@@ -46,6 +49,7 @@ func (f *fakeBudgetRepo) Upsert(_ context.Context, userID uint64, categoryID *ui
 	return &model.Budget{
 		ID:         1,
 		UserID:     userID,
+		LedgerID:   ledgerID,
 		CategoryID: categoryID,
 		Amount:     amount,
 	}, nil
@@ -64,7 +68,7 @@ type fakeBudgetTxRepo struct {
 	calledMonth int
 }
 
-func (f *fakeBudgetTxRepo) ListCompletedByMonth(_ context.Context, _ uint64, year, month int) ([]model.Transaction, error) {
+func (f *fakeBudgetTxRepo) ListCompletedByMonth(_ context.Context, _, _ uint64, year, month int) ([]model.Transaction, error) {
 	f.calledYear = year
 	f.calledMonth = month
 	if f.err != nil {
@@ -101,7 +105,7 @@ type fakeRecurringRepo struct {
 	asOfDate       time.Time
 }
 
-func (f *fakeRecurringRepo) ListByUser(_ context.Context, _ uint64) ([]model.RecurringTransaction, error) {
+func (f *fakeRecurringRepo) ListByLedger(_ context.Context, _, _ uint64) ([]model.RecurringTransaction, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
@@ -169,7 +173,7 @@ type fakeInvoiceTxRepo struct {
 	gotEnd    time.Time
 }
 
-func (f *fakeInvoiceTxRepo) ListInvoicesByDateRange(_ context.Context, _ uint64, start, end time.Time) ([]model.Transaction, error) {
+func (f *fakeInvoiceTxRepo) ListInvoicesByDateRange(_ context.Context, _, _ uint64, start, end time.Time) ([]model.Transaction, error) {
 	f.gotStart = start
 	f.gotEnd = end
 	if f.err != nil {
@@ -260,7 +264,9 @@ func TestBudgetService_UpsertValidation(t *testing.T) {
 		},
 	}
 	budgetRepo := &fakeBudgetRepo{}
-	svc := newBudgetServiceWithDeps(budgetRepo, nil, nil, catFinder)
+	user := newTestUser("en", "NT$", 0, "UTC")
+	user.ActiveLedgerID = ptrUint64(42)
+	svc := newBudgetServiceWithDeps(budgetRepo, nil, &fakeUserRepo{user: user}, catFinder)
 
 	if _, err := svc.Upsert(context.Background(), 7, dto.UpsertBudgetRequest{CategoryID: &incomeCatID, Amount: 500}); !errors.Is(err, ErrInvalidBudgetCategory) {
 		t.Fatalf("expected ErrInvalidBudgetCategory for income category, got %v", err)
@@ -272,6 +278,9 @@ func TestBudgetService_UpsertValidation(t *testing.T) {
 		t.Fatalf("expected valid expense category upsert to succeed, got %v", err)
 	}
 	assertFloatNear(t, "upserted amount", budgetRepo.lastAmount, 1234.57)
+	if budgetRepo.lastLedgerID != 42 {
+		t.Fatalf("budget saved to ledger %d, want the active ledger 42", budgetRepo.lastLedgerID)
+	}
 }
 
 func TestBudgetService_CheckExpenseBudgetWarning(t *testing.T) {

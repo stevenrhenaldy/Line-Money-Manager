@@ -1,0 +1,202 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"gorm.io/gorm"
+)
+
+// MaxLedgersPerUser bounds how many ledgers (archived ones included) one user can have.
+const MaxLedgersPerUser = 20
+
+const maxLedgerNameRunes = 64
+
+var (
+	ErrInvalidLedgerName         = errors.New("ledger name must be at most 64 characters")
+	ErrInvalidLedgerCurrency     = errors.New("invalid currency_id")
+	ErrLedgerLimitReached        = errors.New("ledger limit reached")
+	ErrLedgerArchived            = errors.New("archived ledgers cannot be made active")
+	ErrCannotArchiveActiveLedger = errors.New("the active ledger cannot be archived")
+)
+
+type ledgerStore interface {
+	ListByUser(ctx context.Context, userID uint64) ([]model.Ledger, error)
+	FindOwned(ctx context.Context, userID, ledgerID uint64) (*model.Ledger, error)
+	CountByUser(ctx context.Context, userID uint64) (int64, error)
+	Create(ctx context.Context, ledger *model.Ledger) error
+	UpdateOwned(ctx context.Context, userID, ledgerID uint64, u repository.LedgerUpdate) (*model.Ledger, error)
+}
+
+type ledgerUserStore interface {
+	FindByID(ctx context.Context, id uint64) (*model.User, error)
+	SetActiveLedger(ctx context.Context, userID, ledgerID uint64) error
+	Invalidate(ctx context.Context, userID uint64)
+}
+
+type ledgerCurrencyFinder interface {
+	FindCurrencyByID(ctx context.Context, id uint64) (*model.Currency, error)
+}
+
+// LedgerService manages a user's ledgers: separate books, each in its own currency.
+// Amounts are never converted between ledgers. The active ledger is stored on the user,
+// so the LINE bot and the web app always log to the same one.
+type LedgerService struct {
+	ledgers    ledgerStore
+	users      ledgerUserStore
+	currencies ledgerCurrencyFinder
+}
+
+func NewLedgerService(
+	ledgers *repository.LedgerRepository,
+	users *repository.UserRepository,
+	refs *repository.ReferenceRepository,
+) *LedgerService {
+	return newLedgerServiceWithDeps(ledgers, users, refs)
+}
+
+func newLedgerServiceWithDeps(ledgers ledgerStore, users ledgerUserStore, currencies ledgerCurrencyFinder) *LedgerService {
+	return &LedgerService{ledgers: ledgers, users: users, currencies: currencies}
+}
+
+func (s *LedgerService) List(ctx context.Context, userID uint64) (*dto.LedgerListResponse, error) {
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.ledgers.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	resp := &dto.LedgerListResponse{Ledgers: make([]dto.LedgerItem, 0, len(items))}
+	for i := range items {
+		resp.Ledgers = append(resp.Ledgers, toLedgerItem(&items[i], user.LedgerID()))
+	}
+	return resp, nil
+}
+
+// Create adds a ledger. It does not switch to it; call Activate for that.
+func (s *LedgerService) Create(ctx context.Context, userID uint64, req dto.CreateLedgerRequest) (*dto.LedgerItem, error) {
+	name, err := normalizeLedgerName(req.Name)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkCurrency(ctx, req.CurrencyID); err != nil {
+		return nil, err
+	}
+	count, err := s.ledgers.CountByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if count >= MaxLedgersPerUser {
+		return nil, ErrLedgerLimitReached
+	}
+
+	currencyID := req.CurrencyID
+	ledger := &model.Ledger{UserID: userID, Name: name, CurrencyID: &currencyID}
+	if err := s.ledgers.Create(ctx, ledger); err != nil {
+		return nil, err
+	}
+	created, err := s.ledgers.FindOwned(ctx, userID, ledger.ID)
+	if err != nil {
+		return nil, err
+	}
+	item := toLedgerItem(created, 0)
+	return &item, nil
+}
+
+// Update renames a ledger, changes its currency (a relabel: amounts are not converted)
+// or archives it. The active ledger cannot be archived.
+func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uint64, req dto.UpdateLedgerRequest) (*dto.LedgerItem, error) {
+	name, err := normalizeLedgerName(req.Name)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkCurrency(ctx, req.CurrencyID); err != nil {
+		return nil, err
+	}
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	activeID := user.LedgerID()
+	if req.Archived && ledgerID == activeID {
+		return nil, ErrCannotArchiveActiveLedger
+	}
+
+	updated, err := s.ledgers.UpdateOwned(ctx, userID, ledgerID, repository.LedgerUpdate{
+		Name:       name,
+		CurrencyID: req.CurrencyID,
+		Archived:   req.Archived,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if ledgerID == activeID {
+		// The cached profile carries the active ledger's name and currency.
+		s.users.Invalidate(ctx, userID)
+	}
+	item := toLedgerItem(updated, activeID)
+	return &item, nil
+}
+
+// Activate makes one of the user's unarchived ledgers the active one, for both the
+// web app and the LINE bot.
+func (s *LedgerService) Activate(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error) {
+	ledger, err := s.ledgers.FindOwned(ctx, userID, ledgerID)
+	if err != nil {
+		return nil, err
+	}
+	if ledger.Archived {
+		return nil, ErrLedgerArchived
+	}
+	if err := s.users.SetActiveLedger(ctx, userID, ledgerID); err != nil {
+		return nil, err
+	}
+	item := toLedgerItem(ledger, ledgerID)
+	return &item, nil
+}
+
+func (s *LedgerService) checkCurrency(ctx context.Context, currencyID uint64) error {
+	if currencyID == 0 {
+		return ErrInvalidLedgerCurrency
+	}
+	if _, err := s.currencies.FindCurrencyByID(ctx, currencyID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrInvalidLedgerCurrency
+		}
+		return err
+	}
+	return nil
+}
+
+// normalizeLedgerName trims a name; an empty name is allowed and shows the currency code.
+func normalizeLedgerName(raw string) (string, error) {
+	name := strings.Join(strings.Fields(raw), " ")
+	if utf8.RuneCountInString(name) > maxLedgerNameRunes {
+		return "", ErrInvalidLedgerName
+	}
+	return name, nil
+}
+
+func toLedgerItem(ledger *model.Ledger, activeID uint64) dto.LedgerItem {
+	item := dto.LedgerItem{
+		ID:          ledger.ID,
+		Name:        ledger.Name,
+		DisplayName: ledger.DisplayName(),
+		CurrencyID:  ledger.CurrencyID,
+		Archived:    ledger.Archived,
+		Active:      ledger.ID == activeID,
+	}
+	if ledger.Currency != nil {
+		item.CurrencyCode = ledger.Currency.Code
+		item.CurrencySymbol = ledger.Currency.Symbol
+		item.CurrencyDecimals = int(ledger.Currency.Decimals)
+	}
+	return item
+}

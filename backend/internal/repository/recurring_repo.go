@@ -18,11 +18,12 @@ func NewRecurringRepository(db *gorm.DB) *RecurringRepository {
 	return &RecurringRepository{db: db}
 }
 
-func (r *RecurringRepository) ListByUser(ctx context.Context, userID uint64) ([]model.RecurringTransaction, error) {
+// ListByLedger returns the recurring transactions of one of the user's ledgers.
+func (r *RecurringRepository) ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.RecurringTransaction, error) {
 	var items []model.RecurringTransaction
 	err := r.db.WithContext(ctx).
 		Preload("Category").
-		Where("user_id = ?", userID).
+		Where("user_id = ? AND ledger_id = ?", userID, ledgerID).
 		Order("active DESC, next_run_date ASC, id DESC").
 		Find(&items).Error
 	return items, err

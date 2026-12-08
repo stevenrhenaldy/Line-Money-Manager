@@ -107,6 +107,7 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    docker compose exec app /app/cli search:reindex
    docker compose exec app /app/cli invoices:sync
    ```
+   Run `search:reindex` again after upgrading to a version that adds ledgers (migration `011_ledgers.sql`): search filters by ledger, and transactions indexed before the upgrade carry no ledger until they are reindexed.
 
 5. **Configure Nginx Proxy Manager (NPM):**
    - Add a **Proxy Host** pointing to `lmm-app` (or your Docker host IP) on port `8080`.

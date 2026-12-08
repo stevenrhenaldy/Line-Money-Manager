@@ -33,7 +33,11 @@ const (
 )
 
 type invoiceTxRepository interface {
-	ListInvoicesByDateRange(ctx context.Context, userID uint64, start, end time.Time) ([]model.Transaction, error)
+	ListInvoicesByDateRange(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]model.Transaction, error)
+}
+
+type invoiceLedgerFinder interface {
+	FindByCurrencyCode(ctx context.Context, userID uint64, code string, preferID uint64) (*model.Ledger, error)
 }
 
 type InvoiceDrawFinder interface {
@@ -65,6 +69,7 @@ type InvoiceService struct {
 	txWriter      InvoiceTransactionWriter
 	catLister     InvoiceCategoryLister
 	merchantRules InvoiceMerchantRuleLookup
+	ledgerFinder  invoiceLedgerFinder
 	searchSvc     *SearchService
 }
 
@@ -100,6 +105,39 @@ func (s *InvoiceService) SetSearchService(searchSvc *SearchService) {
 	s.searchSvc = searchSvc
 }
 
+// SetLedgerFinder lets invoices use the user's TWD ledger when another ledger is active.
+func (s *InvoiceService) SetLedgerFinder(f invoiceLedgerFinder) {
+	s.ledgerFinder = f
+}
+
+// invoiceLedger returns the ledger that holds the user's Taiwan e-invoices. Invoices are
+// always in NT$, so this is the active ledger when it is in TWD, otherwise the user's
+// first TWD ledger. It returns ErrCurrencyNotTWD when the user has no TWD ledger.
+func (s *InvoiceService) invoiceLedger(ctx context.Context, user *model.User) (*model.Ledger, error) {
+	if user.CurrencyCode() == "TWD" {
+		if user.ActiveLedger != nil {
+			return user.ActiveLedger, nil
+		}
+		return &model.Ledger{ID: user.LedgerID(), UserID: user.ID, Currency: user.Currency}, nil
+	}
+	if s.ledgerFinder == nil {
+		return nil, ErrCurrencyNotTWD
+	}
+	ledger, err := s.ledgerFinder.FindByCurrencyCode(ctx, user.ID, "TWD", user.LedgerID())
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrCurrencyNotTWD
+	}
+	return ledger, err
+}
+
+// invoiceCurrency returns the display symbol and decimals of an invoice ledger.
+func invoiceCurrency(ledger *model.Ledger) (string, int) {
+	if ledger != nil && ledger.Currency != nil && ledger.Currency.Symbol != "" {
+		return ledger.Currency.Symbol, int(ledger.Currency.Decimals)
+	}
+	return "NT$", 0
+}
+
 func newInvoiceServiceWithDeps(txRepo invoiceTxRepository, userRepo userFinder) *InvoiceService {
 	svc := &InvoiceService{
 		txRepo:   txRepo,
@@ -116,8 +154,9 @@ func (s *InvoiceService) ListByPeriod(ctx context.Context, userID uint64, year, 
 	if err != nil {
 		return nil, err
 	}
-	if user.CurrencyCode() != "TWD" {
-		return nil, ErrCurrencyNotTWD
+	ledger, err := s.invoiceLedger(ctx, user)
+	if err != nil {
+		return nil, err
 	}
 
 	resolvedYear, resolvedStart, resolvedEnd, startDate, endDate, err := resolveBiMonthlyPeriod(user.Now(), year, startMonth)
@@ -125,7 +164,7 @@ func (s *InvoiceService) ListByPeriod(ctx context.Context, userID uint64, year, 
 		return nil, err
 	}
 
-	txs, err := s.txRepo.ListInvoicesByDateRange(ctx, userID, startDate, endDate)
+	txs, err := s.txRepo.ListInvoicesByDateRange(ctx, userID, ledger.ID, startDate, endDate)
 	if err != nil {
 		return nil, err
 	}
@@ -154,12 +193,13 @@ func (s *InvoiceService) ListByPeriod(ctx context.Context, userID uint64, year, 
 		})
 	}
 
+	symbol, decimals := invoiceCurrency(ledger)
 	return &dto.InvoiceListResponse{
 		Year:             resolvedYear,
 		StartMonth:       resolvedStart,
 		EndMonth:         resolvedEnd,
-		CurrencySymbol:   user.CurrencySymbol(),
-		CurrencyDecimals: user.CurrencyDecimals(),
+		CurrencySymbol:   symbol,
+		CurrencyDecimals: decimals,
 		Invoices:         invoices,
 	}, nil
 }
@@ -190,8 +230,9 @@ func (s *InvoiceService) CheckLottery(ctx context.Context, userID uint64, req dt
 	if err != nil {
 		return nil, err
 	}
-	if user.CurrencyCode() != "TWD" {
-		return nil, ErrCurrencyNotTWD
+	ledger, err := s.invoiceLedger(ctx, user)
+	if err != nil {
+		return nil, err
 	}
 
 	resolvedYear, resolvedStart, resolvedEnd, startDate, endDate, err := resolveBiMonthlyPeriod(user.Now(), req.Year, req.StartMonth)
@@ -199,7 +240,7 @@ func (s *InvoiceService) CheckLottery(ctx context.Context, userID uint64, req dt
 		return nil, err
 	}
 
-	txs, err := s.txRepo.ListInvoicesByDateRange(ctx, userID, startDate, endDate)
+	txs, err := s.txRepo.ListInvoicesByDateRange(ctx, userID, ledger.ID, startDate, endDate)
 	if err != nil {
 		return nil, err
 	}
@@ -254,8 +295,8 @@ func (s *InvoiceService) GetDraw(ctx context.Context, userID uint64, year, start
 	if err != nil {
 		return nil, err
 	}
-	if user.CurrencyCode() != "TWD" {
-		return nil, ErrCurrencyNotTWD
+	if _, err := s.invoiceLedger(ctx, user); err != nil {
+		return nil, err
 	}
 
 	resolvedYear, resolvedStart, _, _, _, err := resolveBiMonthlyPeriod(user.Now(), year, startMonth)
@@ -317,8 +358,9 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 	if err != nil {
 		return nil, err
 	}
-	if user.CurrencyCode() != "TWD" {
-		return nil, ErrCurrencyNotTWD
+	ledger, err := s.invoiceLedger(ctx, user)
+	if err != nil {
+		return nil, err
 	}
 
 	writer := s.resolveTransactionWriter()
@@ -379,7 +421,7 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 				resp.SkippedDuplicates++
 				continue
 			}
-			toCreate = append(toCreate, buildCarrierInvoiceTransaction(userID, inv, expenseCats, rules))
+			toCreate = append(toCreate, buildCarrierInvoiceTransaction(userID, ledger.ID, inv, expenseCats, rules))
 		}
 		if len(toCreate) > 0 {
 			if err := batchWriter.CreateBatch(ctx, toCreate); err != nil {
@@ -403,7 +445,7 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 			return nil, err
 		}
 
-		tx := buildCarrierInvoiceTransaction(userID, inv, expenseCats, rules)
+		tx := buildCarrierInvoiceTransaction(userID, ledger.ID, inv, expenseCats, rules)
 		if err := writer.Create(ctx, &tx); err != nil {
 			return nil, err
 		}
@@ -416,7 +458,7 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 	return resp, nil
 }
 
-func buildCarrierInvoiceTransaction(userID uint64, inv ParsedCarrierInvoice, expenseCats []model.Category, rules []match.MerchantRuleLookup) model.Transaction {
+func buildCarrierInvoiceTransaction(userID, ledgerID uint64, inv ParsedCarrierInvoice, expenseCats []model.Category, rules []match.MerchantRuleLookup) model.Transaction {
 	matchedCat := match.MatchExpenseCategoryWithRules(match.ExpenseCategorizeInput{
 		Merchant: inv.StoreName,
 		Items:    inv.Items,
@@ -430,6 +472,7 @@ func buildCarrierInvoiceTransaction(userID uint64, inv ParsedCarrierInvoice, exp
 	txDate := inv.Date
 	return model.Transaction{
 		UserID:        userID,
+		LedgerID:      ledgerID,
 		Type:          model.TypeExpense,
 		CategoryID:    catID,
 		Category:      matchedCat,

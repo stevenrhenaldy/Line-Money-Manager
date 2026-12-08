@@ -20,7 +20,7 @@ var (
 )
 
 type recurringRepository interface {
-	ListByUser(ctx context.Context, userID uint64) ([]model.RecurringTransaction, error)
+	ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.RecurringTransaction, error)
 	Create(ctx context.Context, item *model.RecurringTransaction) error
 	SetActiveOwned(ctx context.Context, userID, id uint64, active bool) error
 	DeleteOwned(ctx context.Context, userID, id uint64) error
@@ -95,7 +95,11 @@ func (s *RecurringService) SetSearchService(searchSvc *SearchService) {
 }
 
 func (s *RecurringService) List(ctx context.Context, userID uint64) ([]dto.RecurringTransactionItem, error) {
-	items, err := s.recurringRepo.ListByUser(ctx, userID)
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.recurringRepo.ListByLedger(ctx, userID, user.LedgerID())
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +149,7 @@ func (s *RecurringService) Create(ctx context.Context, userID uint64, req dto.Cr
 	nextRun := ComputeNextRunDate(req.Frequency, req.DayOfWeek, dayOfMonth, user.Now())
 	item := &model.RecurringTransaction{
 		UserID:      userID,
+		LedgerID:    user.LedgerID(),
 		Type:        req.Type,
 		CategoryID:  req.CategoryID,
 		Amount:      round2(req.Amount),
@@ -256,6 +261,7 @@ func buildRecurringTransaction(rule model.RecurringTransaction) *model.Transacti
 	catID := rule.CategoryID
 	return &model.Transaction{
 		UserID:     rule.UserID,
+		LedgerID:   rule.LedgerID,
 		Type:       rule.Type,
 		CategoryID: &catID,
 		Category:   rule.Category,

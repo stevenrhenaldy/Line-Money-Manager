@@ -116,6 +116,7 @@ type Service struct {
 	budgetChecker  BudgetChecker
 	merchantRules  MerchantRuleStore
 	debtStore      DebtStore
+	ledgerStore    LedgerStore
 	draftMu        sync.Mutex
 	receiptDrafts  map[string]ReceiptDraft
 	sem            chan struct{}
@@ -605,6 +606,12 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 	case "receipt_cancel":
 		return s.handleReceiptCancel(ctx, e.ReplyToken, user, data)
 
+	case ledgerSwitchAction:
+		if s.ledgerStore == nil {
+			return nil
+		}
+		return s.handleLedgerSwitch(ctx, e.ReplyToken, user, data)
+
 	case "undo_debt":
 		if s.debtStore == nil {
 			return nil
@@ -639,9 +646,10 @@ func (s *Service) startGuidedTransaction(ctx context.Context, replyToken string,
 	}
 
 	tx := &model.Transaction{
-		UserID: user.ID,
-		Type:   txType,
-		Step:   model.StepSelectDate,
+		UserID:   user.ID,
+		LedgerID: user.LedgerID(),
+		Type:     txType,
+		Step:     model.StepSelectDate,
 	}
 	if err := s.txRepo.Create(ctx, tx); err != nil {
 		return err
@@ -731,6 +739,10 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 		return s.sendMonthlyReport(ctx, replyToken, user)
 	}
 
+	if s.ledgerStore != nil && isLedgerCommand(text) {
+		return s.handleLedgerCommand(ctx, replyToken, user)
+	}
+
 	if isLiffSharedMessage(text) {
 		return nil
 	}
@@ -804,6 +816,7 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 	catID := matchedCat.ID
 	tx := &model.Transaction{
 		UserID:     user.ID,
+		LedgerID:   user.LedgerID(),
 		Type:       matchedCat.Type,
 		CategoryID: &catID,
 		Category:   matchedCat,
@@ -823,7 +836,7 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 	warning := s.expenseBudgetWarning(ctx, user, tx, langCode)
 	return s.reply(
 		replyToken,
-		&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
+		s.savedMessage(ctx, user),
 		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL(), warning),
 	)
 }
@@ -1058,6 +1071,7 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 
 	tx := &model.Transaction{
 		UserID:     user.ID,
+		LedgerID:   user.LedgerID(),
 		Type:       txType,
 		CategoryID: catIDPtr,
 		Category:   cat,
@@ -1096,7 +1110,7 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 	warning := s.expenseBudgetWarning(ctx, user, tx, langCode)
 	return s.reply(
 		replyToken,
-		&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
+		s.savedMessage(ctx, user),
 		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL(), warning),
 	)
 }
@@ -1435,7 +1449,7 @@ func (s *Service) handleGuidedMessage(ctx context.Context, replyToken string, us
 		warning := s.expenseBudgetWarning(ctx, user, saved, langCode)
 		return s.reply(
 			replyToken,
-			&messaging_api.TextMessage{Text: i18n.T(langCode, "tx_saved")},
+			s.savedMessage(ctx, user),
 			buildReceiptFlex(langCode, saved, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL(), warning),
 		)
 	}
@@ -1479,7 +1493,7 @@ func isLiffSharedMessage(text string) bool {
 func (s *Service) sendMonthlyReport(ctx context.Context, replyToken string, user *model.User) error {
 	now := user.Now()
 	year, month := now.Year(), int(now.Month())
-	txs, err := s.txRepo.ListCompletedByMonth(ctx, user.ID, year, month)
+	txs, err := s.txRepo.ListCompletedByMonth(ctx, user.ID, user.LedgerID(), year, month)
 	if err != nil {
 		return err
 	}

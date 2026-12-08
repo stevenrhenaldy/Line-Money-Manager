@@ -15,37 +15,38 @@ func NewBudgetRepository(db *gorm.DB) *BudgetRepository {
 	return &BudgetRepository{db: db}
 }
 
-func (r *BudgetRepository) ListByUser(ctx context.Context, userID uint64) ([]model.Budget, error) {
+// ListByLedger returns the budgets of one of the user's ledgers.
+func (r *BudgetRepository) ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.Budget, error) {
 	var items []model.Budget
 	err := r.db.WithContext(ctx).
 		Preload("Category").
-		Where("user_id = ?", userID).
+		Where("user_id = ? AND ledger_id = ?", userID, ledgerID).
 		Order("category_id NULLS FIRST, id ASC").
 		Find(&items).Error
 	return items, err
 }
 
-func (r *BudgetRepository) Upsert(ctx context.Context, userID uint64, categoryID *uint64, amount float64) (*model.Budget, error) {
+func (r *BudgetRepository) Upsert(ctx context.Context, userID, ledgerID uint64, categoryID *uint64, amount float64) (*model.Budget, error) {
 	var id uint64
 	if categoryID == nil {
 		if err := r.db.WithContext(ctx).Raw(
-			`INSERT INTO budgets (user_id, category_id, amount, created_at, updated_at)
-			 VALUES (?, NULL, ?, NOW(), NOW())
-			 ON CONFLICT (user_id) WHERE category_id IS NULL
+			`INSERT INTO budgets (user_id, ledger_id, category_id, amount, created_at, updated_at)
+			 VALUES (?, ?, NULL, ?, NOW(), NOW())
+			 ON CONFLICT (ledger_id) WHERE category_id IS NULL
 			 DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
 			 RETURNING id`,
-			userID, amount,
+			userID, ledgerID, amount,
 		).Scan(&id).Error; err != nil {
 			return nil, err
 		}
 	} else {
 		if err := r.db.WithContext(ctx).Raw(
-			`INSERT INTO budgets (user_id, category_id, amount, created_at, updated_at)
-			 VALUES (?, ?, ?, NOW(), NOW())
-			 ON CONFLICT (user_id, category_id) WHERE category_id IS NOT NULL
+			`INSERT INTO budgets (user_id, ledger_id, category_id, amount, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, NOW(), NOW())
+			 ON CONFLICT (ledger_id, category_id) WHERE category_id IS NOT NULL
 			 DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
 			 RETURNING id`,
-			userID, *categoryID, amount,
+			userID, ledgerID, *categoryID, amount,
 		).Scan(&id).Error; err != nil {
 			return nil, err
 		}

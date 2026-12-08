@@ -72,7 +72,7 @@ func (s *ExportService) loadExportData(ctx context.Context, userID uint64, start
 		endDate = &t
 	}
 
-	transactions, err := s.txRepo.ListCompletedByDateRangeAndTag(ctx, userID, startDate, endDate, tag, MaxExportRows)
+	transactions, err := s.txRepo.ListCompletedByDateRangeAndTag(ctx, userID, user.LedgerID(), startDate, endDate, tag, MaxExportRows)
 	if err != nil {
 		return nil, nil, err
 	}

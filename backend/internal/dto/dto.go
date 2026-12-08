@@ -21,6 +21,56 @@ type AuthUserResponse struct {
 	LanguageCode     string `json:"language_code"`
 	Timezone         string `json:"timezone"`
 	CarrierCode      string `json:"carrier_code"`
+	ActiveLedgerID   uint64 `json:"active_ledger_id"`
+	// ActiveLedgerName is the ledger's name or currency code; "" means "use a localized default".
+	ActiveLedgerName string `json:"active_ledger_name"`
+}
+
+// NewAuthUserResponse builds the profile returned by login and /me.
+func NewAuthUserResponse(user *model.User) AuthUserResponse {
+	return AuthUserResponse{
+		ID:               user.ID,
+		LineUserID:       user.LineUserID,
+		DisplayName:      user.DisplayName,
+		PictureURL:       user.PictureURL,
+		CurrencyCode:     user.CurrencyCode(),
+		CurrencySymbol:   user.CurrencySymbol(),
+		CurrencyDecimals: user.CurrencyDecimals(),
+		LanguageCode:     user.LanguageCode(),
+		Timezone:         user.Timezone,
+		CarrierCode:      user.CarrierCode,
+		ActiveLedgerID:   user.LedgerID(),
+		ActiveLedgerName: user.ActiveLedger.DisplayName(),
+	}
+}
+
+// LedgerItem is one ledger as shown in the switcher and settings.
+type LedgerItem struct {
+	ID   uint64 `json:"id"`
+	Name string `json:"name"`
+	// DisplayName is Name, or the currency code when Name is empty.
+	DisplayName      string  `json:"display_name"`
+	CurrencyID       *uint64 `json:"currency_id"`
+	CurrencyCode     string  `json:"currency_code"`
+	CurrencySymbol   string  `json:"currency_symbol"`
+	CurrencyDecimals int     `json:"currency_decimals"`
+	Archived         bool    `json:"archived"`
+	Active           bool    `json:"active"`
+}
+
+type LedgerListResponse struct {
+	Ledgers []LedgerItem `json:"ledgers"`
+}
+
+type CreateLedgerRequest struct {
+	Name       string `json:"name"`
+	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
+}
+
+type UpdateLedgerRequest struct {
+	Name       string `json:"name"`
+	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
+	Archived   bool   `json:"archived"`
 }
 
 type LiffAuthResponse struct {

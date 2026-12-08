@@ -26,12 +26,13 @@ const (
 )
 
 type transactionSearcher interface {
-	SearchCompleted(ctx context.Context, userID uint64, query string, txType *model.TransactionType, categoryID *uint64, limit int) ([]model.Transaction, error)
+	SearchCompleted(ctx context.Context, userID, ledgerID uint64, query string, txType *model.TransactionType, categoryID *uint64, limit int) ([]model.Transaction, error)
 }
 
 type searchDoc struct {
 	ID              uint64                `json:"id"`
 	UserID          uint64                `json:"user_id"`
+	LedgerID        uint64                `json:"ledger_id"`
 	Type            model.TransactionType `json:"type"`
 	CategoryID      uint64                `json:"category_id"`
 	CategoryName    string                `json:"category_name"`
@@ -142,7 +143,7 @@ func (s *SearchService) EnsureIndex(ctx context.Context) error {
 
 	settingsPayload := map[string]any{
 		"searchableAttributes": []string{"note", "category_name", "category_aliases"},
-		"filterableAttributes": []string{"user_id", "type", "category_id", "date"},
+		"filterableAttributes": []string{"user_id", "ledger_id", "type", "category_id", "date"},
 		"sortableAttributes":   []string{"date", "amount", "id"},
 	}
 	status, body, err = s.doJSON(ctx, http.MethodPatch, "/indexes/"+meiliTransactionsIndex+"/settings", settingsPayload)
@@ -270,7 +271,7 @@ func (s *SearchService) Search(
 	decimals := user.CurrencyDecimals()
 
 	if s.Enabled() {
-		resp, err := s.searchMeili(ctx, user.ID, trimmedQuery, txType, categoryID, limit, symbol, decimals)
+		resp, err := s.searchMeili(ctx, user.ID, user.LedgerID(), trimmedQuery, txType, categoryID, limit, symbol, decimals)
 		if err == nil {
 			return resp, nil
 		}
@@ -281,7 +282,7 @@ func (s *SearchService) Search(
 		return nil, errors.New("transaction repository is unavailable")
 	}
 
-	txs, err := s.txRepo.SearchCompleted(ctx, user.ID, trimmedQuery, txType, categoryID, limit)
+	txs, err := s.txRepo.SearchCompleted(ctx, user.ID, user.LedgerID(), trimmedQuery, txType, categoryID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +320,7 @@ func (s *SearchService) Search(
 
 func (s *SearchService) searchMeili(
 	ctx context.Context,
-	userID uint64,
+	userID, ledgerID uint64,
 	query string,
 	txType *model.TransactionType,
 	categoryID *uint64,
@@ -327,7 +328,7 @@ func (s *SearchService) searchMeili(
 	symbol string,
 	decimals int,
 ) (*dto.SearchTransactionsResponse, error) {
-	filters := []string{fmt.Sprintf("user_id = %d", userID)}
+	filters := []string{fmt.Sprintf("user_id = %d", userID), fmt.Sprintf("ledger_id = %d", ledgerID)}
 	if txType != nil {
 		filters = append(filters, fmt.Sprintf("type = %d", *txType))
 	}
@@ -459,6 +460,7 @@ func toSearchDoc(tx *model.Transaction) searchDoc {
 	return searchDoc{
 		ID:              tx.ID,
 		UserID:          tx.UserID,
+		LedgerID:        tx.LedgerID,
 		Type:            tx.Type,
 		CategoryID:      catID,
 		CategoryName:    catName,

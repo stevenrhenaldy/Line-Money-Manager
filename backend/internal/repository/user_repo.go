@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,12 +23,36 @@ func NewUserRepository(db *gorm.DB, cache *database.Cache) *UserRepository {
 	return &UserRepository{db: db, cache: cache}
 }
 
+// Cache keys carry a version so entries cached before users had ledgers are never read.
 func userLineCacheKey(lineUserID string) string {
-	return fmt.Sprintf("user:line:%s", lineUserID)
+	return fmt.Sprintf("user:v2:line:%s", lineUserID)
 }
 
 func userIDCacheKey(id uint64) string {
-	return fmt.Sprintf("user:id:%d", id)
+	return fmt.Sprintf("user:v2:id:%d", id)
+}
+
+// loadUser reads a user with their language and currencies, giving them an active
+// ledger first if they have none, so every loaded user can read and write ledger data.
+func (r *UserRepository) loadUser(ctx context.Context, where string, arg any) (*model.User, error) {
+	query := func() (*model.User, error) {
+		var u model.User
+		err := r.db.WithContext(ctx).
+			Preload("Language").
+			Preload("Currency").
+			Preload("ActiveLedger.Currency").
+			Where(where, arg).
+			First(&u).Error
+		return &u, err
+	}
+	u, err := query()
+	if err != nil || u.ActiveLedgerID != nil {
+		return u, err
+	}
+	if err := r.EnsureActiveLedger(ctx, u.ID); err != nil {
+		return nil, err
+	}
+	return query()
 }
 
 func (r *UserRepository) CreateOrGetByLineID(ctx context.Context, lineUserID, displayName, pictureURL string) (*model.User, error) {
@@ -47,25 +72,73 @@ func (r *UserRepository) CreateOrGetByLineID(ctx context.Context, lineUserID, di
 	return r.FindByLineID(ctx, lineUserID)
 }
 
+// EnsureActiveLedger gives the user an active ledger if they have none: their first
+// unarchived ledger, or a new default ledger in their onboarding currency.
+// The user row is locked so concurrent logins cannot create two default ledgers.
+func (r *UserRepository) EnsureActiveLedger(ctx context.Context, userID uint64) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var user model.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
+			return err
+		}
+		if user.ActiveLedgerID != nil {
+			return nil
+		}
+
+		var ledger model.Ledger
+		err := tx.Where("user_id = ? AND archived = FALSE", userID).Order("id ASC").First(&ledger).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ledger = model.Ledger{UserID: userID, CurrencyID: user.CurrencyID}
+			err = tx.Create(&ledger).Error
+		}
+		if err != nil {
+			return err
+		}
+		return tx.Model(&model.User{}).Where("id = ?", userID).Update("active_ledger_id", ledger.ID).Error
+	})
+	if err != nil {
+		return err
+	}
+	r.Invalidate(ctx, userID)
+	return nil
+}
+
+// SetActiveLedger switches the user's active ledger. The caller must have checked
+// that the ledger belongs to the user and is not archived.
+func (r *UserRepository) SetActiveLedger(ctx context.Context, userID, ledgerID uint64) error {
+	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).
+		Updates(map[string]any{"active_ledger_id": ledgerID, "updated_at": time.Now()}).Error; err != nil {
+		return err
+	}
+	r.Invalidate(ctx, userID)
+	return nil
+}
+
+// Invalidate drops the cached copies of a user, e.g. after their active ledger changed.
+func (r *UserRepository) Invalidate(ctx context.Context, userID uint64) {
+	var lineUserID string
+	_ = r.db.WithContext(ctx).Model(&model.User{}).Select("line_user_id").Where("id = ?", userID).Take(&lineUserID).Error
+	keys := []string{userIDCacheKey(userID)}
+	if lineUserID != "" {
+		keys = append(keys, userLineCacheKey(lineUserID))
+	}
+	_ = r.cache.Delete(ctx, keys...)
+}
+
 func (r *UserRepository) FindByLineID(ctx context.Context, lineUserID string) (*model.User, error) {
 	var cached model.User
 	if hit, err := r.cache.GetJSON(ctx, userLineCacheKey(lineUserID), &cached); err == nil && hit {
 		return &cached, nil
 	}
 
-	var u model.User
-	err := r.db.WithContext(ctx).
-		Preload("Language").
-		Preload("Currency").
-		Where("line_user_id = ?", lineUserID).
-		First(&u).Error
+	u, err := r.loadUser(ctx, "line_user_id = ?", lineUserID)
 	if err != nil {
 		return nil, err
 	}
 
-	_ = r.cache.SetJSON(ctx, userLineCacheKey(lineUserID), &u, userCacheTTL)
-	_ = r.cache.SetJSON(ctx, userIDCacheKey(u.ID), &u, userCacheTTL)
-	return &u, nil
+	_ = r.cache.SetJSON(ctx, userLineCacheKey(lineUserID), u, userCacheTTL)
+	_ = r.cache.SetJSON(ctx, userIDCacheKey(u.ID), u, userCacheTTL)
+	return u, nil
 }
 
 func (r *UserRepository) FindByID(ctx context.Context, id uint64) (*model.User, error) {
@@ -74,16 +147,12 @@ func (r *UserRepository) FindByID(ctx context.Context, id uint64) (*model.User, 
 		return &cached, nil
 	}
 
-	var u model.User
-	err := r.db.WithContext(ctx).
-		Preload("Language").
-		Preload("Currency").
-		First(&u, id).Error
+	u, err := r.loadUser(ctx, "id = ?", id)
 	if err != nil {
 		return nil, err
 	}
-	_ = r.cache.SetJSON(ctx, userIDCacheKey(u.ID), &u, userCacheTTL)
-	return &u, nil
+	_ = r.cache.SetJSON(ctx, userIDCacheKey(u.ID), u, userCacheTTL)
+	return u, nil
 }
 
 func (r *UserRepository) UserExists(ctx context.Context, id uint64) (bool, error) {
@@ -117,9 +186,26 @@ func (r *UserRepository) lookupUserIDByLineID(ctx context.Context, lineUserID st
 	return id
 }
 
+// UpdateFields updates user columns. Amounts are shown in the active ledger's
+// currency, so setting "currency_id" also changes the active ledger's currency
+// (as changing the currency did before ledgers existed).
 func (r *UserRepository) UpdateFields(ctx context.Context, lineUserID string, fields map[string]any) error {
 	userID := r.lookupUserIDByLineID(ctx, lineUserID)
-	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("line_user_id = ?", lineUserID).Updates(fields).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).Where("line_user_id = ?", lineUserID).Updates(fields).Error; err != nil {
+			return err
+		}
+		currencyID, ok := fields["currency_id"]
+		if !ok {
+			return nil
+		}
+		return tx.Exec(
+			`UPDATE ledgers SET currency_id = ?, updated_at = NOW()
+			 WHERE id = (SELECT active_ledger_id FROM users WHERE line_user_id = ?)`,
+			currencyID, lineUserID,
+		).Error
+	})
+	if err != nil {
 		return err
 	}
 	r.invalidateByLineUserID(ctx, lineUserID, userID)
