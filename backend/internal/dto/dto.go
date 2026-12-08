@@ -364,3 +364,59 @@ type UpsertMerchantRuleRequest struct {
 	Pattern    string `json:"pattern" binding:"required,min=2,max=128"`
 	CategoryID uint64 `json:"category_id" binding:"required,gt=0"`
 }
+
+type DebtPaymentItem struct {
+	ID     uint64  `json:"id"`
+	Amount float64 `json:"amount"`
+	Date   string  `json:"date"`
+	Note   string  `json:"note"`
+}
+
+type DebtItem struct {
+	ID           uint64            `json:"id"`
+	Direction    string            `json:"direction"`
+	Counterparty string            `json:"counterparty"`
+	Amount       float64           `json:"amount"`
+	PaidAmount   float64           `json:"paid_amount"`
+	Remaining    float64           `json:"remaining"`
+	Date         string            `json:"date"`
+	DueDate      string            `json:"due_date,omitempty"`
+	Note         string            `json:"note"`
+	Status       string            `json:"status"`
+	Payments     []DebtPaymentItem `json:"payments"`
+}
+
+type DebtPersonSummary struct {
+	Counterparty string  `json:"counterparty"`
+	LentOpen     float64 `json:"lent_open"`
+	BorrowedOpen float64 `json:"borrowed_open"`
+	Net          float64 `json:"net"`
+	OpenCount    int     `json:"open_count"`
+}
+
+type DebtListResponse struct {
+	CurrencySymbol   string              `json:"currency_symbol"`
+	CurrencyDecimals int                 `json:"currency_decimals"`
+	TotalOwedToYou   float64             `json:"total_owed_to_you"`
+	TotalYouOwe      float64             `json:"total_you_owe"`
+	NetBalance       float64             `json:"net_balance"`
+	OpenCount        int                 `json:"open_count"`
+	People           []DebtPersonSummary `json:"people"`
+	Debts            []DebtItem          `json:"debts"`
+}
+
+type CreateDebtRequest struct {
+	Direction    string  `json:"direction" binding:"required,oneof=lent borrowed"`
+	Counterparty string  `json:"counterparty" binding:"required,min=1,max=128"`
+	Amount       float64 `json:"amount" binding:"required,gt=0"`
+	Date         string  `json:"date"`
+	DueDate      string  `json:"due_date"`
+	Note         string  `json:"note" binding:"max=500"`
+}
+
+type RecordDebtPaymentRequest struct {
+	Amount    float64 `json:"amount"`
+	SettleAll bool    `json:"settle_all"`
+	Date      string  `json:"date"`
+	Note      string  `json:"note" binding:"max=500"`
+}

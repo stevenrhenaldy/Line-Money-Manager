@@ -16,6 +16,7 @@
   type ParsedRoute =
     | { name: 'dashboard' }
     | { name: 'analytics' }
+    | { name: 'debts' }
     | { name: 'new' }
     | { name: 'edit'; id: number }
     | { name: 'export' }
@@ -30,6 +31,9 @@
     }
     if (clean === '/analytics') {
       return { name: 'analytics' };
+    }
+    if (clean === '/debts') {
+      return { name: 'debts' };
     }
     if (clean === '/transactions/new') {
       return { name: 'new' };
@@ -158,6 +162,16 @@
         </div>
       {:then { default: AnalyticsView }}
         <AnalyticsView {user} onUnauthorized={handleUnauthorized} />
+      {/await}
+    {:else if route.name === 'debts'}
+      {#await import('./components/DebtsView.svelte')}
+        <div class="py-5 text-center text-muted">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+          </div>
+        </div>
+      {:then { default: DebtsView }}
+        <DebtsView {user} onUnauthorized={handleUnauthorized} />
       {/await}
     {:else if route.name === 'new'}
       <TransactionForm {user} onUnauthorized={handleUnauthorized} />

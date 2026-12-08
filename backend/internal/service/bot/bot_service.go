@@ -19,6 +19,7 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/database"
+	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/match"
 	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
@@ -89,6 +90,14 @@ type MerchantRuleStore interface {
 	LearnBestEffort(ctx context.Context, userID uint64, rawPattern string, categoryID uint64)
 }
 
+// DebtStore provides IOU ledger operations for LINE bot quick prompts.
+type DebtStore interface {
+	List(ctx context.Context, userID uint64, status string) (*dto.DebtListResponse, error)
+	Create(ctx context.Context, userID uint64, req dto.CreateDebtRequest) (*dto.DebtItem, error)
+	Delete(ctx context.Context, userID, debtID uint64) error
+	ApplyBotPayment(ctx context.Context, userID uint64, counterparty string, amount *float64) (float64, int, float64, string, error)
+}
+
 // BudgetChecker evaluates whether a newly created expense approaches or exceeds a budget.
 type BudgetChecker interface {
 	CheckExpenseBudgetWarning(ctx context.Context, userID uint64, categoryID *uint64, txDate time.Time, langCode, currencySymbol string, decimals int) string
@@ -106,6 +115,7 @@ type Service struct {
 	receiptScanner *receipt.Scanner
 	budgetChecker  BudgetChecker
 	merchantRules  MerchantRuleStore
+	debtStore      DebtStore
 	draftMu        sync.Mutex
 	receiptDrafts  map[string]ReceiptDraft
 	sem            chan struct{}
@@ -161,6 +171,11 @@ func (s *Service) SetBudgetChecker(c BudgetChecker) {
 // SetMerchantRuleService wires learned merchant-to-category rules into the bot service.
 func (s *Service) SetMerchantRuleService(mr MerchantRuleStore) {
 	s.merchantRules = mr
+}
+
+// SetDebtService wires the IOU ledger service into the bot service.
+func (s *Service) SetDebtService(ds DebtStore) {
+	s.debtStore = ds
 }
 
 func (s *Service) expenseBudgetWarning(ctx context.Context, user *model.User, tx *model.Transaction, langCode string) string {
@@ -589,6 +604,22 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 
 	case "receipt_cancel":
 		return s.handleReceiptCancel(ctx, e.ReplyToken, user, data)
+
+	case "undo_debt":
+		if s.debtStore == nil {
+			return nil
+		}
+		debtIDFloat, ok := data["debt_id"].(float64)
+		if !ok || debtIDFloat <= 0 {
+			return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "debt_undo_not_found")})
+		}
+		if err := s.debtStore.Delete(ctx, user.ID, uint64(debtIDFloat)); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "debt_undo_not_found")})
+			}
+			return err
+		}
+		return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "debt_undone")})
 	}
 
 	return nil
@@ -702,6 +733,55 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 
 	if isLiffSharedMessage(text) {
 		return nil
+	}
+
+	if s.debtStore != nil {
+		if isDebtListCommand(text) {
+			summary, err := s.debtStore.List(ctx, user.ID, "open")
+			if err != nil {
+				return err
+			}
+			return s.reply(replyToken, buildDebtSummaryFlex(langCode, summary, s.liffURL()))
+		}
+
+		if settleCmd, ok := ParseDebtSettleCommand(text); ok {
+			applied, settledCount, remainingOpen, person, err := s.debtStore.ApplyBotPayment(ctx, user.ID, settleCmd.Counterparty, settleCmd.Amount)
+			if err != nil {
+				if errors.Is(err, service.ErrNoOpenDebtForPerson) {
+					return s.reply(replyToken, &messaging_api.TextMessage{
+						Text: i18n.T(langCode, "debt_not_found_person", settleCmd.Counterparty),
+					})
+				}
+				return err
+			}
+			sym := user.CurrencySymbol()
+			dec := user.CurrencyDecimals()
+			if settleCmd.Amount == nil {
+				return s.reply(replyToken, &messaging_api.TextMessage{
+					Text: i18n.T(langCode, "debt_settled_reply", person, sym, money.Format(applied, dec), settledCount),
+				})
+			}
+			return s.reply(replyToken, &messaging_api.TextMessage{
+				Text: i18n.T(langCode, "debt_paid_reply", sym, money.Format(applied, dec), person, settledCount, sym, money.Format(remainingOpen, dec)),
+			})
+		}
+
+		if debtEntry, ok := ParseDebtQuickEntry(text); ok {
+			created, err := s.debtStore.Create(ctx, user.ID, dto.CreateDebtRequest{
+				Direction:    debtEntry.Direction,
+				Counterparty: debtEntry.Counterparty,
+				Amount:       debtEntry.Amount,
+				Note:         debtEntry.Note,
+			})
+			if err != nil {
+				return err
+			}
+			return s.reply(
+				replyToken,
+				&messaging_api.TextMessage{Text: i18n.T(langCode, "debt_saved")},
+				buildDebtConfirmationFlex(langCode, created, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL()),
+			)
+		}
 	}
 
 	// Quick-entry free-text parsing

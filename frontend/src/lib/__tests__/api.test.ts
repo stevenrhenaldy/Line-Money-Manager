@@ -6,16 +6,21 @@ import {
   bulkDeleteTransactions,
   bulkRecategorizeTransactions,
   clearAuthToken,
+  createDebt,
+  deleteDebt,
   deleteMerchantRule,
   deleteMyAccount,
   exportTransactions,
   getAuthToken,
+  getDebts,
   getMe,
   getMerchantRules,
+  recordDebtPayment,
   scanReceipt,
   setAuthToken,
   updateCarrierCode,
   upsertMerchantRule,
+  writeOffDebt,
 } from '../api';
 
 class MemoryStorage implements Storage {
@@ -297,5 +302,30 @@ describe('merchant rules API', () => {
     assert.deepEqual(JSON.parse(calls[1].body || '{}'), { pattern: '統一超商', category_id: 1 });
     assert.equal(calls[2].url, '/api/v1/merchant-rules/7');
     assert.equal(calls[2].method, 'DELETE');
+  });
+});
+
+describe('debts API', () => {
+  it('supports list, create, payment, write-off, and delete endpoints', async () => {
+    setAuthToken('debts-tok');
+    const calls: Array<{ url: string; method: string }> = [];
+    globalThis.fetch = async (input, init) => {
+      calls.push({ url: String(input), method: init?.method || 'GET' });
+      return new Response(JSON.stringify({ id: 9, debts: [] }), { status: 200 });
+    };
+
+    await getDebts('open');
+    await createDebt({ direction: 'lent', counterparty: 'Alex', amount: 500 });
+    await recordDebtPayment(9, { amount: 200 });
+    await writeOffDebt(9);
+    await deleteDebt(9);
+
+    assert.deepEqual(calls, [
+      { url: '/api/v1/debts?status=open', method: 'GET' },
+      { url: '/api/v1/debts', method: 'POST' },
+      { url: '/api/v1/debts/9/payments', method: 'POST' },
+      { url: '/api/v1/debts/9/write-off', method: 'POST' },
+      { url: '/api/v1/debts/9', method: 'DELETE' },
+    ]);
   });
 });

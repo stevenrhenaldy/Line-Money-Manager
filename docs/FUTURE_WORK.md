@@ -50,3 +50,6 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
 1. **Phase 1 (Read-only `stdio` MVP):** `backend/cmd/mcp` with read-only tools + resources + prompts, `--readonly` default, unit & integration tests.
 2. **Phase 2 (PAT Auth & Write Tools):** `010_api_tokens.sql`, `POST/GET/DELETE /api/v1/tokens`, Settings UI token manager, write/bulk tools with dry-run confirmation.
 3. **Phase 3 (Remote `/mcp` + MCP Apps UI):** Streamable HTTP endpoint + optional interactive spending/budget chart widgets.
+
+## 3. Lending & Borrowing (IOU Ledger) with LINE Bot Quick Prompts *(Implemented)*
+- Dedicated `debts` + `debt_payments` ledger (`010_debts_iou_ledger.sql`), LINE bot quick prompts (`lent`/`borrowed`, `借出`/`借入`, `pinjamkan`/`pinjam`, `!debts`, `paid`/`settled`), and `#/debts` LIFF view are implemented.

@@ -11,7 +11,7 @@
 
   interface Props {
     user: AuthUser;
-    currentRoute: 'dashboard' | 'analytics' | 'new' | 'edit' | 'export' | 'invoices' | 'settings' | 'help';
+    currentRoute: 'dashboard' | 'analytics' | 'debts' | 'new' | 'edit' | 'export' | 'invoices' | 'settings' | 'help';
     onLogout: () => void;
   }
 
@@ -25,6 +25,7 @@
   const primaryNavItems = [
     { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
     { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
+    { route: 'debts', href: '#/debts', labelKey: 'nav.debts' },
     { route: 'export', href: '#/export', labelKey: 'nav.export' },
   ] as const;
 
@@ -40,6 +41,7 @@
       ? [
           { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
           { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
+          { route: 'debts', href: '#/debts', labelKey: 'nav.debts' },
           { route: 'invoices', href: '#/invoices', labelKey: 'nav.invoices' },
           { route: 'export', href: '#/export', labelKey: 'nav.export' },
         ]

@@ -206,3 +206,39 @@ type MerchantCategoryRule struct {
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
+
+const (
+	DebtDirectionLent     = "lent"
+	DebtDirectionBorrowed = "borrowed"
+
+	DebtStatusOpen    = "open"
+	DebtStatusPartial = "partial"
+	DebtStatusSettled = "settled"
+)
+
+type Debt struct {
+	ID              uint64        `gorm:"primaryKey" json:"id"`
+	UserID          uint64        `gorm:"not null;index" json:"user_id"`
+	Direction       string        `gorm:"size:16;not null" json:"direction"`
+	Counterparty    string        `gorm:"size:128;not null" json:"counterparty"`
+	CounterpartyKey string        `gorm:"size:128;not null" json:"counterparty_key"`
+	Amount          float64       `gorm:"type:numeric(14,2);not null" json:"amount"`
+	PaidAmount      float64       `gorm:"type:numeric(14,2);not null;default:0" json:"paid_amount"`
+	Date            time.Time     `gorm:"type:date;not null" json:"date"`
+	DueDate         *time.Time    `gorm:"type:date" json:"due_date"`
+	Note            string        `gorm:"type:text;not null;default:''" json:"note"`
+	Status          string        `gorm:"size:16;not null;default:'open'" json:"status"`
+	Payments        []DebtPayment `gorm:"foreignKey:DebtID" json:"payments,omitempty"`
+	CreatedAt       time.Time     `json:"created_at"`
+	UpdatedAt       time.Time     `json:"updated_at"`
+}
+
+type DebtPayment struct {
+	ID        uint64    `gorm:"primaryKey" json:"id"`
+	DebtID    uint64    `gorm:"not null;index" json:"debt_id"`
+	UserID    uint64    `gorm:"not null;index" json:"user_id"`
+	Amount    float64   `gorm:"type:numeric(14,2);not null" json:"amount"`
+	Date      time.Time `gorm:"type:date;not null" json:"date"`
+	Note      string    `gorm:"type:text;not null;default:''" json:"note"`
+	CreatedAt time.Time `json:"created_at"`
+}

@@ -377,3 +377,62 @@ export interface UpsertMerchantRulePayload {
   pattern: string;
   category_id: number;
 }
+
+export type DebtDirection = 'lent' | 'borrowed';
+export type DebtStatus = 'open' | 'partial' | 'settled';
+
+export interface DebtPaymentItem {
+  id: number;
+  amount: number;
+  date: string;
+  note: string;
+}
+
+export interface DebtItem {
+  id: number;
+  direction: DebtDirection;
+  counterparty: string;
+  amount: number;
+  paid_amount: number;
+  remaining: number;
+  date: string;
+  due_date?: string;
+  note: string;
+  status: DebtStatus;
+  payments: DebtPaymentItem[];
+}
+
+export interface DebtPersonSummary {
+  counterparty: string;
+  lent_open: number;
+  borrowed_open: number;
+  net: number;
+  open_count: number;
+}
+
+export interface DebtListResponse {
+  currency_symbol: string;
+  currency_decimals: number;
+  total_owed_to_you: number;
+  total_you_owe: number;
+  net_balance: number;
+  open_count: number;
+  people: DebtPersonSummary[];
+  debts: DebtItem[];
+}
+
+export interface CreateDebtPayload {
+  direction: DebtDirection;
+  counterparty: string;
+  amount: number;
+  date?: string;
+  due_date?: string;
+  note?: string;
+}
+
+export interface RecordDebtPaymentPayload {
+  amount?: number;
+  settle_all?: boolean;
+  date?: string;
+  note?: string;
+}

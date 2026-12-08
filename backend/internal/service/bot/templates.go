@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/money"
@@ -590,5 +591,198 @@ func invoiceLabel(langCode string) string {
 		return "Faktur"
 	default:
 		return "Invoice"
+	}
+}
+
+func buildDebtConfirmationFlex(
+	langCode string,
+	debt *dto.DebtItem,
+	currencySymbol string,
+	decimals int,
+	liffURL string,
+) messaging_api.MessageInterface {
+	dirLabel := i18n.T(langCode, "debt_lent")
+	dirColor := "#198754"
+	if debt.Direction == model.DebtDirectionBorrowed {
+		dirLabel = i18n.T(langCode, "debt_borrowed")
+		dirColor = "#dc3545"
+	}
+
+	row := func(label, value string) messaging_api.FlexComponentInterface {
+		return &messaging_api.FlexBox{
+			Layout:  messaging_api.FlexBoxLAYOUT_BASELINE,
+			Spacing: "sm",
+			Contents: []messaging_api.FlexComponentInterface{
+				&messaging_api.FlexText{Text: label, Color: "#aaaaaa", Size: "sm", Flex: 2},
+				&messaging_api.FlexText{Text: value, Wrap: true, Color: "#444444", Size: "sm", Flex: 5},
+			},
+		}
+	}
+
+	rows := []messaging_api.FlexComponentInterface{
+		row(i18n.T(langCode, "debt_label_person"), debt.Counterparty),
+		row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, money.Format(debt.Amount, decimals))),
+		row(i18n.T(langCode, "label_date"), strings.ReplaceAll(debt.Date, "-", "/")),
+	}
+	if strings.TrimSpace(debt.Note) != "" {
+		rows = append(rows, row(i18n.T(langCode, "label_note"), debt.Note))
+	}
+
+	undoBytes, _ := json.Marshal(map[string]any{
+		"action":  "undo_debt",
+		"debt_id": debt.ID,
+	})
+	footerContents := []messaging_api.FlexComponentInterface{
+		&messaging_api.FlexButton{
+			Style:  messaging_api.FlexButtonSTYLE_SECONDARY,
+			Height: "sm",
+			Action: &messaging_api.PostbackAction{
+				Label: textutil.TruncateRunes(i18n.T(langCode, "btn_undo"), 20, false),
+				Data:  string(undoBytes),
+			},
+		},
+	}
+	if liffURL != "" {
+		debtsURL := strings.TrimRight(liffURL, "/") + "/#/debts"
+		footerContents = append(footerContents, &messaging_api.FlexButton{
+			Style:  messaging_api.FlexButtonSTYLE_LINK,
+			Height: "sm",
+			Action: &messaging_api.UriAction{
+				Label: textutil.TruncateRunes(i18n.T(langCode, "debt_open_debts"), 20, false),
+				Uri:   debtsURL,
+			},
+		})
+	}
+
+	return &messaging_api.FlexMessage{
+		AltText: dirLabel,
+		Contents: &messaging_api.FlexBubble{
+			Body: &messaging_api.FlexBox{
+				Layout: messaging_api.FlexBoxLAYOUT_VERTICAL,
+				Contents: []messaging_api.FlexComponentInterface{
+					&messaging_api.FlexText{
+						Text:   dirLabel,
+						Weight: "bold",
+						Size:   "xl",
+						Color:  dirColor,
+					},
+					&messaging_api.FlexBox{
+						Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+						Margin:   "lg",
+						Spacing:  "sm",
+						Contents: rows,
+					},
+				},
+			},
+			Footer: &messaging_api.FlexBox{
+				Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+				Spacing:  "sm",
+				Contents: footerContents,
+			},
+		},
+	}
+}
+
+func buildDebtSummaryFlex(
+	langCode string,
+	summary *dto.DebtListResponse,
+	liffURL string,
+) messaging_api.MessageInterface {
+	title := i18n.T(langCode, "debt_summary_title")
+	sym := summary.CurrencySymbol
+	dec := summary.CurrencyDecimals
+
+	row := func(label, value, color string) messaging_api.FlexComponentInterface {
+		return &messaging_api.FlexBox{
+			Layout:  messaging_api.FlexBoxLAYOUT_BASELINE,
+			Spacing: "sm",
+			Contents: []messaging_api.FlexComponentInterface{
+				&messaging_api.FlexText{Text: label, Color: "#aaaaaa", Size: "sm", Flex: 3},
+				&messaging_api.FlexText{Text: value, Align: "end", Weight: "bold", Color: color, Size: "sm", Flex: 4},
+			},
+		}
+	}
+
+	netPrefix := ""
+	netColor := "#198754"
+	if summary.NetBalance < 0 {
+		netPrefix = "-"
+		netColor = "#dc3545"
+	}
+	netAbs := summary.NetBalance
+	if netAbs < 0 {
+		netAbs = -netAbs
+	}
+
+	rows := []messaging_api.FlexComponentInterface{
+		row(i18n.T(langCode, "debt_owed_to_you"), "+"+sym+money.Format(summary.TotalOwedToYou, dec), "#198754"),
+		row(i18n.T(langCode, "debt_you_owe"), "-"+sym+money.Format(summary.TotalYouOwe, dec), "#dc3545"),
+		row(i18n.T(langCode, "debt_net_balance"), netPrefix+sym+money.Format(netAbs, dec), netColor),
+	}
+
+	if len(summary.People) > 0 {
+		rows = append(rows, &messaging_api.FlexSeparator{Margin: "md"})
+		limit := len(summary.People)
+		if limit > 5 {
+			limit = 5
+		}
+		for i := 0; i < limit; i++ {
+			p := summary.People[i]
+			pPrefix := "+"
+			pColor := "#198754"
+			pAbs := p.Net
+			if p.Net < 0 {
+				pPrefix = "-"
+				pColor = "#dc3545"
+				pAbs = -p.Net
+			}
+			rows = append(rows, row(p.Counterparty, pPrefix+sym+money.Format(pAbs, dec), pColor))
+		}
+	} else {
+		rows = append(rows, &messaging_api.FlexText{
+			Text:   i18n.T(langCode, "debt_none_open"),
+			Size:   "xs",
+			Color:  "#888888",
+			Margin: "md",
+			Wrap:   true,
+		})
+	}
+
+	var footer *messaging_api.FlexBox
+	if liffURL != "" {
+		debtsURL := strings.TrimRight(liffURL, "/") + "/#/debts"
+		footer = &messaging_api.FlexBox{
+			Layout:  messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Spacing: "sm",
+			Contents: []messaging_api.FlexComponentInterface{
+				&messaging_api.FlexButton{
+					Style:  messaging_api.FlexButtonSTYLE_LINK,
+					Height: "sm",
+					Action: &messaging_api.UriAction{
+						Label: textutil.TruncateRunes(i18n.T(langCode, "debt_open_debts"), 20, false),
+						Uri:   debtsURL,
+					},
+				},
+			},
+		}
+	}
+
+	return &messaging_api.FlexMessage{
+		AltText: title,
+		Contents: &messaging_api.FlexBubble{
+			Body: &messaging_api.FlexBox{
+				Layout: messaging_api.FlexBoxLAYOUT_VERTICAL,
+				Contents: []messaging_api.FlexComponentInterface{
+					&messaging_api.FlexText{Text: title, Weight: "bold", Size: "lg", Color: "#0d6efd"},
+					&messaging_api.FlexBox{
+						Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+						Margin:   "lg",
+						Spacing:  "sm",
+						Contents: rows,
+					},
+				},
+			},
+			Footer: footer,
+		},
 	}
 }

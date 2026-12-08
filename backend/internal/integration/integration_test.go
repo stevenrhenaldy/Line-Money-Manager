@@ -89,7 +89,7 @@ func setupIntegrationEnv(t *testing.T) (*config.Config, *gorm.DB, *database.Cach
 	}
 
 	if err := db.WithContext(ctx).Exec(
-		"TRUNCATE TABLE merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
+		"TRUNCATE TABLE debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
 	).Error; err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.WithContext(ctx).Exec(
-		"DROP TABLE IF EXISTS schema_migrations, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
+		"DROP TABLE IF EXISTS schema_migrations, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("drop tables: %v", err)
 	}
@@ -175,6 +175,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"007_transaction_tags.sql",
 		"008_user_carrier_code.sql",
 		"009_merchant_category_rules.sql",
+		"010_debts_iou_ledger.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -466,6 +467,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	recurringRepo := repository.NewRecurringRepository(db)
 	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
 	merchantRuleRepo := repository.NewMerchantRuleRepository(db)
+	debtRepo := repository.NewDebtRepository(db)
 
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
@@ -476,12 +478,14 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
+	debtSvc := service.NewDebtService(debtRepo, userRepo, txRepo, refRepo)
 	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
 	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
 	invoiceSvc.SetCategoryLister(refRepo)
 	invoiceSvc.SetMerchantRuleService(merchantRuleSvc)
 	botSvc := bot.NewService(cfg, nil, userRepo, txRepo, refRepo)
 	botSvc.SetMerchantRuleService(merchantRuleSvc)
+	botSvc.SetDebtService(debtSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
@@ -492,6 +496,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
 	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
 	merchantRuleCtrl := controller.NewMerchantRuleController(merchantRuleSvc)
+	debtCtrl := controller.NewDebtController(debtSvc)
 
 	router := routes.NewRouter(routes.Dependencies{
 		Config:           cfg,
@@ -507,6 +512,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		RecurringCtrl:    recurringCtrl,
 		InvoiceCtrl:      invoiceCtrl,
 		MerchantRuleCtrl: merchantRuleCtrl,
+		DebtCtrl:         debtCtrl,
 	})
 
 	u1, err := userRepo.CreateOrGetByLineID(ctx, "U_http_1", "User One", "")
@@ -907,6 +913,52 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/merchant-rules/%d", createdRule.ID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE merchant rule status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// 13e. Lending & Borrowing (IOU) CRUD, partial payment, write-off, and IDOR isolation
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/debts", jwt1, dto.CreateDebtRequest{
+		Direction:    model.DebtDirectionLent,
+		Counterparty: "Alex",
+		Amount:       1000,
+		Note:         "Dinner",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/debts status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var createdDebt dto.DebtItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &createdDebt); err != nil {
+		t.Fatalf("unmarshal createdDebt: %v", err)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%d/payments", createdDebt.ID), jwt1, dto.RecordDebtPaymentRequest{
+		Amount: 400,
+		Note:   "Partial",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"partial"`) {
+		t.Fatalf("POST debt payment status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// IDOR check: user 2 cannot pay or delete user 1's debt
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%d/payments", createdDebt.ID), jwt2, dto.RecordDebtPaymentRequest{
+		SettleAll: true,
+	})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("IDOR POST debt payment expected 404, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%d/write-off", createdDebt.ID), jwt1, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"settled"`) {
+		t.Fatalf("POST write-off status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/debts", jwt1, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total_owed_to_you":0`) {
+		t.Fatalf("GET /api/v1/debts status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/debts/%d", createdDebt.ID), jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("DELETE /api/v1/debts status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
 	// 14. DELETE /api/v1/auth/me deletes user data and immediately revokes JWT (401)

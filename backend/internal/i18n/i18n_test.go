@@ -68,6 +68,21 @@ var requiredKeys = []string{
 	"receipt_pick_category",
 	"budget_warning_near",
 	"budget_warning_over",
+	"debt_lent",
+	"debt_borrowed",
+	"debt_saved",
+	"debt_label_person",
+	"debt_open_debts",
+	"debt_undone",
+	"debt_undo_not_found",
+	"debt_summary_title",
+	"debt_owed_to_you",
+	"debt_you_owe",
+	"debt_net_balance",
+	"debt_none_open",
+	"debt_paid_reply",
+	"debt_settled_reply",
+	"debt_not_found_person",
 }
 
 var seededCategories = []string{

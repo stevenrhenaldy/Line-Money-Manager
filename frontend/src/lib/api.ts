@@ -8,8 +8,11 @@ import type {
   CheckLotteryPayload,
   CheckLotteryResponse,
   CreateCategoryPayload,
+  CreateDebtPayload,
   CreateRecurringPayload,
   CreateTransactionPayload,
+  DebtItem,
+  DebtListResponse,
   ExportFormat,
   ExportPayload,
   ImportInvoicesResponse,
@@ -20,6 +23,7 @@ import type {
   MonthlyTransactionsResponse,
   MonthlyTrendsResponse,
   ReceiptScanResult,
+  RecordDebtPaymentPayload,
   RecurringTransactionItem,
   SearchTransactionsResponse,
   SettingsOptions,
@@ -505,6 +509,40 @@ export function upsertMerchantRule(
 
 export function deleteMerchantRule(id: number): Promise<void> {
   return request<void>(`/api/v1/merchant-rules/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export function getDebts(status?: 'open' | 'settled' | 'all'): Promise<DebtListResponse> {
+  const query = status ? `?status=${status}` : '';
+  return request<DebtListResponse>(`/api/v1/debts${query}`);
+}
+
+export function createDebt(payload: CreateDebtPayload): Promise<DebtItem> {
+  return request<DebtItem>('/api/v1/debts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function recordDebtPayment(
+  id: number,
+  payload: RecordDebtPaymentPayload,
+): Promise<DebtItem> {
+  return request<DebtItem>(`/api/v1/debts/${id}/payments`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function writeOffDebt(id: number): Promise<DebtItem> {
+  return request<DebtItem>(`/api/v1/debts/${id}/write-off`, {
+    method: 'POST',
+  });
+}
+
+export function deleteDebt(id: number): Promise<void> {
+  return request<void>(`/api/v1/debts/${id}`, {
     method: 'DELETE',
   });
 }

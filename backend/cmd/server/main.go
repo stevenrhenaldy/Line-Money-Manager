@@ -92,6 +92,7 @@ func main() {
 	budgetRepo := repository.NewBudgetRepository(db)
 	recurringRepo := repository.NewRecurringRepository(db)
 	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
+	debtRepo := repository.NewDebtRepository(db)
 
 	merchantRuleRepo := repository.NewMerchantRuleRepository(db)
 	merchantRuleSvc := service.NewMerchantRuleService(merchantRuleRepo, refRepo)
@@ -122,6 +123,8 @@ func main() {
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
 	recurringSvc.SetSearchService(searchSvc)
+	debtSvc := service.NewDebtService(debtRepo, userRepo, txRepo, refRepo)
+	debtSvc.SetSearchService(searchSvc)
 	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
 	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
 	invoiceSvc.SetCategoryLister(refRepo)
@@ -139,6 +142,7 @@ func main() {
 	botSvc.SetReceiptScanner(receiptScanner)
 	botSvc.SetBudgetChecker(budgetSvc)
 	botSvc.SetMerchantRuleService(merchantRuleSvc)
+	botSvc.SetDebtService(debtSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
 	txCtrl := controller.NewTransactionController(txSvc)
@@ -149,6 +153,7 @@ func main() {
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
 	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
 	merchantRuleCtrl := controller.NewMerchantRuleController(merchantRuleSvc)
+	debtCtrl := controller.NewDebtController(debtSvc)
 
 	router := routes.NewRouter(routes.Dependencies{
 		Config:           cfg,
@@ -165,6 +170,7 @@ func main() {
 		RecurringCtrl:    recurringCtrl,
 		InvoiceCtrl:      invoiceCtrl,
 		MerchantRuleCtrl: merchantRuleCtrl,
+		DebtCtrl:         debtCtrl,
 	})
 
 	srv := &http.Server{

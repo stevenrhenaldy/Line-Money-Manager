@@ -1,0 +1,112 @@
+package bot
+
+import (
+	"testing"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+)
+
+func TestParseDebtQuickEntry(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		wantOK     bool
+		wantDir    string
+		wantPerson string
+		wantAmount float64
+		wantNote   string
+	}{
+		{
+			name:       "english lent with note",
+			input:      "lent Alex 500 dinner",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionLent,
+			wantPerson: "Alex",
+			wantAmount: 500,
+			wantNote:   "dinner",
+		},
+		{
+			name:       "english borrowed amount first",
+			input:      "borrowed NT$300 Bob taxi",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionBorrowed,
+			wantPerson: "Bob",
+			wantAmount: 300,
+			wantNote:   "taxi",
+		},
+		{
+			name:       "chinese lent",
+			input:      "借出 小明 1200 聚餐",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionLent,
+			wantPerson: "小明",
+			wantAmount: 1200,
+			wantNote:   "聚餐",
+		},
+		{
+			name:       "chinese borrowed",
+			input:      "借入 Amy 250 計程車",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionBorrowed,
+			wantPerson: "Amy",
+			wantAmount: 250,
+			wantNote:   "計程車",
+		},
+		{
+			name:       "indonesian pinjamkan",
+			input:      "pinjamkan Budi 50000 makan",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionLent,
+			wantPerson: "Budi",
+			wantAmount: 50000,
+			wantNote:   "makan",
+		},
+		{
+			name:       "normal lunch expense does not match",
+			input:      "lunch 120",
+			wantOK:     false,
+		},
+		{
+			name:       "multiline ignored",
+			input:      "lent Alex 500\nborrowed Bob 300",
+			wantOK:     false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := ParseDebtQuickEntry(tc.input)
+			if ok != tc.wantOK {
+				t.Fatalf("ParseDebtQuickEntry(%q) ok = %v, want %v", tc.input, ok, tc.wantOK)
+			}
+			if !ok {
+				return
+			}
+			if got.Direction != tc.wantDir || got.Counterparty != tc.wantPerson || got.Amount != tc.wantAmount || got.Note != tc.wantNote {
+				t.Fatalf("ParseDebtQuickEntry(%q) = %+v, want dir=%s person=%s amt=%.2f note=%q",
+					tc.input, got, tc.wantDir, tc.wantPerson, tc.wantAmount, tc.wantNote)
+			}
+		})
+	}
+}
+
+func TestParseDebtSettleCommand(t *testing.T) {
+	cmd1, ok := ParseDebtSettleCommand("settled Alex")
+	if !ok || cmd1.Counterparty != "Alex" || cmd1.Amount != nil {
+		t.Fatalf("unexpected settled Alex: %+v, ok=%v", cmd1, ok)
+	}
+
+	cmd2, ok := ParseDebtSettleCommand("paid Alex 200")
+	if !ok || cmd2.Counterparty != "Alex" || cmd2.Amount == nil || *cmd2.Amount != 200 {
+		t.Fatalf("unexpected paid Alex 200: %+v, ok=%v", cmd2, ok)
+	}
+
+	cmd3, ok := ParseDebtSettleCommand("還清 小明")
+	if !ok || cmd3.Counterparty != "小明" || cmd3.Amount != nil {
+		t.Fatalf("unexpected 還清 小明: %+v, ok=%v", cmd3, ok)
+	}
+
+	if _, ok := ParseDebtSettleCommand("lunch 120"); ok {
+		t.Fatalf("lunch 120 should not match settle command")
+	}
+}

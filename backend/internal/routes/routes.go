@@ -41,6 +41,7 @@ type Dependencies struct {
 	RecurringCtrl    *controller.RecurringController
 	InvoiceCtrl      *controller.InvoiceController
 	MerchantRuleCtrl *controller.MerchantRuleController
+	DebtCtrl         *controller.DebtController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -163,6 +164,13 @@ func NewRouter(deps Dependencies) *gin.Engine {
 						middleware.RateLimit(deps.Cache, "invoices_check", 30, time.Minute, middleware.KeyByUserOrIP),
 						deps.InvoiceCtrl.CheckLottery,
 					)
+				}
+				if deps.DebtCtrl != nil {
+					jsonProtected.GET("/debts", deps.DebtCtrl.List)
+					jsonProtected.POST("/debts", deps.DebtCtrl.Create)
+					jsonProtected.POST("/debts/:id/payments", deps.DebtCtrl.RecordPayment)
+					jsonProtected.POST("/debts/:id/write-off", deps.DebtCtrl.WriteOff)
+					jsonProtected.DELETE("/debts/:id", deps.DebtCtrl.Delete)
 				}
 			}
 
