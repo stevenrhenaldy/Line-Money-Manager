@@ -14,7 +14,19 @@ import (
 var (
 	ErrDebtAlreadySettled      = errors.New("debt is already settled")
 	ErrPaymentExceedsRemaining = errors.New("payment amount exceeds remaining balance")
+	ErrDebtAmountBelowPaid     = errors.New("amount cannot be less than what has already been paid")
 )
+
+// DebtUpdate holds the editable fields of an IOU.
+type DebtUpdate struct {
+	Direction       string
+	Counterparty    string
+	CounterpartyKey string
+	Amount          float64
+	Date            time.Time
+	DueDate         *time.Time
+	Note            string
+}
 
 type DebtRepository struct {
 	db *gorm.DB
@@ -142,6 +154,42 @@ func (r *DebtRepository) RecordPayment(
 		return nil, applied, err
 	}
 	return reloaded, applied, nil
+}
+
+// Update edits an owned IOU under a row lock and recomputes its status from the new amount.
+func (r *DebtRepository) Update(ctx context.Context, userID, debtID uint64, u DebtUpdate) (*model.Debt, error) {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var debt model.Debt
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", debtID, userID).
+			First(&debt).Error; err != nil {
+			return err
+		}
+
+		amount := money.Round2(u.Amount)
+		paid := money.Round2(debt.PaidAmount)
+		if amount+0.0001 < paid {
+			return ErrDebtAmountBelowPaid
+		}
+
+		return tx.Model(&model.Debt{}).
+			Where("id = ? AND user_id = ?", debt.ID, userID).
+			Updates(map[string]any{
+				"direction":        u.Direction,
+				"counterparty":     u.Counterparty,
+				"counterparty_key": u.CounterpartyKey,
+				"amount":           amount,
+				"date":             u.Date,
+				"due_date":         u.DueDate,
+				"note":             u.Note,
+				"status":           model.DebtStatusFor(amount, paid),
+				"updated_at":       gorm.Expr("NOW()"),
+			}).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.FindByIDAndUser(ctx, debtID, userID)
 }
 
 func (r *DebtRepository) DeleteByIDAndUser(ctx context.Context, id, userID uint64) (int64, error) {

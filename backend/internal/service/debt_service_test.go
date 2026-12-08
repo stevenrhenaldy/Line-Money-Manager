@@ -99,6 +99,26 @@ func (f *fakeDebtRepo) RecordPayment(_ context.Context, userID, debtID uint64, a
 	return &cp, applied, nil
 }
 
+func (f *fakeDebtRepo) Update(_ context.Context, userID, debtID uint64, u repository.DebtUpdate) (*model.Debt, error) {
+	d, ok := f.debts[debtID]
+	if !ok || d.UserID != userID {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if u.Amount+0.0001 < d.PaidAmount {
+		return nil, repository.ErrDebtAmountBelowPaid
+	}
+	d.Direction = u.Direction
+	d.Counterparty = u.Counterparty
+	d.CounterpartyKey = u.CounterpartyKey
+	d.Amount = u.Amount
+	d.Date = u.Date
+	d.DueDate = u.DueDate
+	d.Note = u.Note
+	d.Status = model.DebtStatusFor(d.Amount, d.PaidAmount)
+	cp := *d
+	return &cp, nil
+}
+
 func (f *fakeDebtRepo) DeleteByIDAndUser(_ context.Context, id, userID uint64) (int64, error) {
 	d, ok := f.debts[id]
 	if !ok || d.UserID != userID {
@@ -182,5 +202,84 @@ func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 	// Cannot write off a borrowed IOU
 	if _, err := svc.WriteOffAsExpense(ctx, 1, d2.ID); !errors.Is(err, ErrDebtNotLent) {
 		t.Fatalf("expected ErrDebtNotLent, got %v", err)
+	}
+}
+
+func TestDebtService_GetAndUpdate(t *testing.T) {
+	user := &model.User{ID: 1, Timezone: "Asia/Taipei"}
+	repo := &fakeDebtRepo{}
+	svc := newDebtServiceWithDeps(repo, &fakeUserRepo{user: user}, nil, nil)
+	ctx := context.Background()
+
+	created, err := svc.Create(ctx, 1, dto.CreateDebtRequest{
+		Direction:    model.DebtDirectionLent,
+		Counterparty: "Alex",
+		Amount:       1000,
+		Date:         "2026-12-01",
+		DueDate:      "2026-12-31",
+		Note:         "Dinner",
+	})
+	if err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	if _, err := svc.RecordPayment(ctx, 1, created.ID, dto.RecordDebtPaymentRequest{Amount: 400}); err != nil {
+		t.Fatalf("RecordPayment failed: %v", err)
+	}
+
+	got, err := svc.Get(ctx, 1, created.ID)
+	if err != nil || got.Remaining != 600 || got.DueDate != "2026-12-31" {
+		t.Fatalf("Get = %+v, err=%v", got, err)
+	}
+
+	// Editing fields keeps the payment and recomputes status; clearing the due date removes it.
+	updated, err := svc.Update(ctx, 1, created.ID, dto.UpdateDebtRequest{
+		Direction:    model.DebtDirectionBorrowed,
+		Counterparty: "  Alex   Chen ",
+		Amount:       400,
+		Date:         "2026-12-02",
+		Note:         "Dinner + drinks",
+	})
+	if err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	if updated.Direction != model.DebtDirectionBorrowed || updated.Counterparty != "Alex Chen" ||
+		updated.Status != model.DebtStatusSettled || updated.Remaining != 0 || updated.DueDate != "" ||
+		updated.Date != "2026-12-02" || updated.Note != "Dinner + drinks" {
+		t.Fatalf("unexpected updated debt: %+v", updated)
+	}
+
+	// Raising the amount reopens it as partial.
+	reopened, err := svc.Update(ctx, 1, created.ID, dto.UpdateDebtRequest{
+		Direction: model.DebtDirectionBorrowed, Counterparty: "Alex Chen", Amount: 500, Date: "2026-12-02",
+	})
+	if err != nil || reopened.Status != model.DebtStatusPartial || reopened.Remaining != 100 {
+		t.Fatalf("reopen = %+v, err=%v", reopened, err)
+	}
+
+	cases := []struct {
+		name string
+		req  dto.UpdateDebtRequest
+		want error
+	}{
+		{"below paid", dto.UpdateDebtRequest{Direction: "lent", Counterparty: "Alex", Amount: 399}, repository.ErrDebtAmountBelowPaid},
+		{"bad direction", dto.UpdateDebtRequest{Direction: "gift", Counterparty: "Alex", Amount: 500}, ErrInvalidDebtDirection},
+		{"blank person", dto.UpdateDebtRequest{Direction: "lent", Counterparty: "  ", Amount: 500}, ErrInvalidCounterparty},
+		{"zero amount", dto.UpdateDebtRequest{Direction: "lent", Counterparty: "Alex", Amount: 0.001}, ErrInvalidDebtAmount},
+		{"bad date", dto.UpdateDebtRequest{Direction: "lent", Counterparty: "Alex", Amount: 500, Date: "12/01/2026"}, ErrInvalidDate},
+	}
+	for _, tc := range cases {
+		if _, err := svc.Update(ctx, 1, created.ID, tc.req); !errors.Is(err, tc.want) {
+			t.Errorf("%s: expected %v, got %v", tc.name, tc.want, err)
+		}
+	}
+
+	// Another user can neither read nor edit it.
+	if _, err := svc.Get(ctx, 2, created.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("IDOR Get expected not found, got %v", err)
+	}
+	if _, err := svc.Update(ctx, 2, created.ID, dto.UpdateDebtRequest{
+		Direction: "lent", Counterparty: "Mallory", Amount: 500, Date: "2026-12-02",
+	}); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("IDOR Update expected not found, got %v", err)
 	}
 }

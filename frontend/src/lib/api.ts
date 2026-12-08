@@ -24,6 +24,7 @@ import type {
   MonthlyTrendsResponse,
   ReceiptScanResult,
   RecordDebtPaymentPayload,
+  UpdateDebtPayload,
   RecurringTransactionItem,
   SearchTransactionsResponse,
   SettingsOptions,
@@ -521,6 +522,17 @@ export function getDebts(status?: 'open' | 'settled' | 'all'): Promise<DebtListR
 export function createDebt(payload: CreateDebtPayload): Promise<DebtItem> {
   return request<DebtItem>('/api/v1/debts', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getDebt(id: number): Promise<DebtItem> {
+  return request<DebtItem>(`/api/v1/debts/${id}`);
+}
+
+export function updateDebt(id: number, payload: UpdateDebtPayload): Promise<DebtItem> {
+  return request<DebtItem>(`/api/v1/debts/${id}`, {
+    method: 'PUT',
     body: JSON.stringify(payload),
   });
 }

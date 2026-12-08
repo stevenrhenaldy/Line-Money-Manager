@@ -430,6 +430,9 @@ export interface CreateDebtPayload {
   note?: string;
 }
 
+/** PUT /debts/:id replaces the same fields that are set on create. */
+export type UpdateDebtPayload = CreateDebtPayload;
+
 export interface RecordDebtPaymentPayload {
   amount?: number;
   settle_all?: boolean;

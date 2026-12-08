@@ -19,6 +19,7 @@ var (
 	ErrInvalidDebtDirection = errors.New("invalid direction, expected lent or borrowed")
 	ErrInvalidCounterparty  = errors.New("counterparty is required")
 	ErrInvalidPaymentAmount = errors.New("payment amount must be positive")
+	ErrInvalidDebtAmount    = errors.New("amount must be positive")
 	ErrDebtNotLent          = errors.New("only lent IOUs can be written off as an expense")
 	ErrNoOpenDebtForPerson  = errors.New("no open IOU found for that person")
 )
@@ -28,6 +29,7 @@ type debtRepository interface {
 	FindByIDAndUser(ctx context.Context, id, userID uint64) (*model.Debt, error)
 	FindOpenByCounterparty(ctx context.Context, userID uint64, counterpartyKey string) ([]model.Debt, error)
 	Create(ctx context.Context, debt *model.Debt) error
+	Update(ctx context.Context, userID, debtID uint64, u repository.DebtUpdate) (*model.Debt, error)
 	RecordPayment(ctx context.Context, userID, debtID uint64, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error)
 	DeleteByIDAndUser(ctx context.Context, id, userID uint64) (int64, error)
 }
@@ -180,53 +182,91 @@ func (s *DebtService) List(ctx context.Context, userID uint64, status string) (*
 	}, nil
 }
 
-func (s *DebtService) Create(ctx context.Context, userID uint64, req dto.CreateDebtRequest) (*dto.DebtItem, error) {
-	dir := strings.ToLower(strings.TrimSpace(req.Direction))
+// parseDebtFields validates and normalizes the user-editable IOU fields shared by Create and Update.
+// An empty date defaults to today in the user's timezone.
+func (s *DebtService) parseDebtFields(
+	ctx context.Context,
+	userID uint64,
+	direction, counterparty string,
+	amount float64,
+	date, dueDate, note string,
+) (repository.DebtUpdate, error) {
+	dir := strings.ToLower(strings.TrimSpace(direction))
 	if dir != model.DebtDirectionLent && dir != model.DebtDirectionBorrowed {
-		return nil, ErrInvalidDebtDirection
+		return repository.DebtUpdate{}, ErrInvalidDebtDirection
 	}
 
-	display, key := normalizeCounterparty(req.Counterparty)
+	display, key := normalizeCounterparty(counterparty)
 	if display == "" {
-		return nil, ErrInvalidCounterparty
+		return repository.DebtUpdate{}, ErrInvalidCounterparty
 	}
 
-	user, err := s.userRepo.FindByID(ctx, userID)
-	if err != nil {
-		return nil, err
+	rounded := money.Round2(amount)
+	if rounded <= 0 {
+		return repository.DebtUpdate{}, ErrInvalidDebtAmount
 	}
 
 	var parsedDate time.Time
-	if strings.TrimSpace(req.Date) == "" {
+	if strings.TrimSpace(date) == "" {
+		user, err := s.userRepo.FindByID(ctx, userID)
+		if err != nil {
+			return repository.DebtUpdate{}, err
+		}
 		now := user.Now()
 		parsedDate = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	} else {
-		parsed, err := time.Parse("2006-01-02", strings.TrimSpace(req.Date))
+		parsed, err := time.Parse("2006-01-02", strings.TrimSpace(date))
 		if err != nil {
-			return nil, ErrInvalidDate
+			return repository.DebtUpdate{}, ErrInvalidDate
 		}
 		parsedDate = parsed
 	}
 
-	var dueDate *time.Time
-	if strings.TrimSpace(req.DueDate) != "" {
-		parsedDue, err := time.Parse("2006-01-02", strings.TrimSpace(req.DueDate))
+	var due *time.Time
+	if strings.TrimSpace(dueDate) != "" {
+		parsedDue, err := time.Parse("2006-01-02", strings.TrimSpace(dueDate))
 		if err != nil {
-			return nil, ErrInvalidDate
+			return repository.DebtUpdate{}, ErrInvalidDate
 		}
-		dueDate = &parsedDue
+		due = &parsedDue
+	}
+
+	return repository.DebtUpdate{
+		Direction:       dir,
+		Counterparty:    display,
+		CounterpartyKey: key,
+		Amount:          rounded,
+		Date:            parsedDate,
+		DueDate:         due,
+		Note:            textutil.TruncateRunes(strings.TrimSpace(note), 500, false),
+	}, nil
+}
+
+func (s *DebtService) Get(ctx context.Context, userID, debtID uint64) (*dto.DebtItem, error) {
+	debt, err := s.repo.FindByIDAndUser(ctx, debtID, userID)
+	if err != nil {
+		return nil, err
+	}
+	item := toDebtItem(*debt)
+	return &item, nil
+}
+
+func (s *DebtService) Create(ctx context.Context, userID uint64, req dto.CreateDebtRequest) (*dto.DebtItem, error) {
+	fields, err := s.parseDebtFields(ctx, userID, req.Direction, req.Counterparty, req.Amount, req.Date, req.DueDate, req.Note)
+	if err != nil {
+		return nil, err
 	}
 
 	debt := &model.Debt{
 		UserID:          userID,
-		Direction:       dir,
-		Counterparty:    display,
-		CounterpartyKey: key,
-		Amount:          money.Round2(req.Amount),
+		Direction:       fields.Direction,
+		Counterparty:    fields.Counterparty,
+		CounterpartyKey: fields.CounterpartyKey,
+		Amount:          fields.Amount,
 		PaidAmount:      0,
-		Date:            parsedDate,
-		DueDate:         dueDate,
-		Note:            textutil.TruncateRunes(strings.TrimSpace(req.Note), 500, false),
+		Date:            fields.Date,
+		DueDate:         fields.DueDate,
+		Note:            fields.Note,
 		Status:          model.DebtStatusOpen,
 	}
 
@@ -234,6 +274,20 @@ func (s *DebtService) Create(ctx context.Context, userID uint64, req dto.CreateD
 		return nil, err
 	}
 	item := toDebtItem(*debt)
+	return &item, nil
+}
+
+func (s *DebtService) Update(ctx context.Context, userID, debtID uint64, req dto.UpdateDebtRequest) (*dto.DebtItem, error) {
+	fields, err := s.parseDebtFields(ctx, userID, req.Direction, req.Counterparty, req.Amount, req.Date, req.DueDate, req.Note)
+	if err != nil {
+		return nil, err
+	}
+
+	updated, err := s.repo.Update(ctx, userID, debtID, fields)
+	if err != nil {
+		return nil, err
+	}
+	item := toDebtItem(*updated)
 	return &item, nil
 }
 

@@ -17,6 +17,8 @@
     | { name: 'dashboard' }
     | { name: 'analytics' }
     | { name: 'debts' }
+    | { name: 'debtNew' }
+    | { name: 'debtEdit'; id: number }
     | { name: 'new' }
     | { name: 'edit'; id: number }
     | { name: 'export' }
@@ -49,6 +51,13 @@
     }
     if (clean === '/help') {
       return { name: 'help' };
+    }
+    if (clean === '/debts/new') {
+      return { name: 'debtNew' };
+    }
+    const debtEditMatch = /^\/debts\/(\d+)$/.exec(clean);
+    if (debtEditMatch) {
+      return { name: 'debtEdit', id: Number(debtEditMatch[1]) };
     }
     const editMatch = /^\/transactions\/(\d+)$/.exec(clean);
     if (editMatch) {
@@ -144,7 +153,11 @@
 </script>
 
 {#if authStatus === 'authenticated' && user}
-  <Navbar {user} currentRoute={route.name} onLogout={handleLogout} />
+  <Navbar
+    {user}
+    currentRoute={route.name === 'debtNew' || route.name === 'debtEdit' ? 'debts' : route.name}
+    onLogout={handleLogout}
+  />
 
   <main class="container app-container py-3 py-sm-4">
     {#if route.name === 'dashboard'}
@@ -172,6 +185,20 @@
         </div>
       {:then { default: DebtsView }}
         <DebtsView {user} onUnauthorized={handleUnauthorized} />
+      {/await}
+    {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
+      {#await import('./components/DebtForm.svelte')}
+        <div class="py-5 text-center text-muted">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+          </div>
+        </div>
+      {:then { default: DebtForm }}
+        <DebtForm
+          {user}
+          debtId={route.name === 'debtEdit' ? route.id : undefined}
+          onUnauthorized={handleUnauthorized}
+        />
       {/await}
     {:else if route.name === 'new'}
       <TransactionForm {user} onUnauthorized={handleUnauthorized} />

@@ -414,6 +414,16 @@ type CreateDebtRequest struct {
 	Note         string  `json:"note" binding:"max=500"`
 }
 
+// UpdateDebtRequest replaces the editable fields of an IOU. Amount must not drop below what was already paid.
+type UpdateDebtRequest struct {
+	Direction    string  `json:"direction" binding:"required,oneof=lent borrowed"`
+	Counterparty string  `json:"counterparty" binding:"required,min=1,max=128"`
+	Amount       float64 `json:"amount" binding:"required,gt=0"`
+	Date         string  `json:"date"`
+	DueDate      string  `json:"due_date"`
+	Note         string  `json:"note" binding:"max=500"`
+}
+
 type RecordDebtPaymentRequest struct {
 	Amount    float64 `json:"amount"`
 	SettleAll bool    `json:"settle_all"`

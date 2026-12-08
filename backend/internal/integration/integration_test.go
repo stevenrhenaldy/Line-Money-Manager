@@ -938,7 +938,39 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("POST debt payment status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	// IDOR check: user 2 cannot pay or delete user 1's debt
+	debtURL := fmt.Sprintf("/api/v1/debts/%d", createdDebt.ID)
+	rec = doJSONRequest(t, router, http.MethodGet, debtURL, jwt1, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"remaining":600`) {
+		t.Fatalf("GET debt status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPut, debtURL, jwt1, dto.UpdateDebtRequest{
+		Direction: model.DebtDirectionLent, Counterparty: "Alex", Amount: 300, Note: "Dinner",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT debt below paid expected 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPut, debtURL, jwt1, dto.UpdateDebtRequest{
+		Direction: model.DebtDirectionLent, Counterparty: "Alex", Amount: 1200, DueDate: "2026-12-31", Note: "Dinner + drinks",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"remaining":800`) ||
+		!strings.Contains(rec.Body.String(), `"due_date":"2026-12-31"`) {
+		t.Fatalf("PUT debt status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// IDOR check: user 2 cannot read, edit, pay or delete user 1's debt
+	rec = doJSONRequest(t, router, http.MethodGet, debtURL, jwt2, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("IDOR GET debt expected 404, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, debtURL, jwt2, dto.UpdateDebtRequest{
+		Direction: model.DebtDirectionLent, Counterparty: "Mallory", Amount: 1,
+	})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("IDOR PUT debt expected 404, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
 	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%d/payments", createdDebt.ID), jwt2, dto.RecordDebtPaymentRequest{
 		SettleAll: true,
 	})

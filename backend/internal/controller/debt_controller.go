@@ -53,6 +53,41 @@ func (ctrl *DebtController) Create(c *gin.Context) {
 	c.JSON(http.StatusCreated, item)
 }
 
+func (ctrl *DebtController) Get(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	debtID, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+
+	item, err := ctrl.svc.Get(c.Request.Context(), userID, debtID)
+	if err != nil {
+		handleDebtError(c, "get debt", err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func (ctrl *DebtController) Update(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	debtID, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+
+	var req dto.UpdateDebtRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+
+	item, err := ctrl.svc.Update(c.Request.Context(), userID, debtID, req)
+	if err != nil {
+		handleDebtError(c, "update debt", err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
 func (ctrl *DebtController) RecordPayment(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 	debtID, ok := parseIDParam(c)
@@ -110,6 +145,8 @@ func handleDebtError(c *gin.Context, action string, err error) {
 		errors.Is(err, service.ErrInvalidCounterparty),
 		errors.Is(err, service.ErrInvalidDate),
 		errors.Is(err, service.ErrInvalidPaymentAmount),
+		errors.Is(err, service.ErrInvalidDebtAmount),
+		errors.Is(err, repository.ErrDebtAmountBelowPaid),
 		errors.Is(err, service.ErrDebtNotLent),
 		errors.Is(err, repository.ErrDebtAlreadySettled),
 		errors.Is(err, repository.ErrPaymentExceedsRemaining):

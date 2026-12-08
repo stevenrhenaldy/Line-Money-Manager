@@ -1,0 +1,85 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { daysBetween, groupDebtsByPerson, recentPeople, sumAmounts } from '../debts';
+import type { DebtItem } from '../types';
+
+function debt(partial: Partial<DebtItem> & Pick<DebtItem, 'id' | 'counterparty'>): DebtItem {
+  return {
+    direction: 'lent',
+    amount: 100,
+    paid_amount: 0,
+    remaining: 100,
+    date: '2026-12-01',
+    note: '',
+    status: 'open',
+    payments: [],
+    ...partial,
+  };
+}
+
+describe('sumAmounts', () => {
+  it('avoids floating-point drift', () => {
+    assert.equal(sumAmounts([0.1, 0.2]), 0.3);
+    assert.equal(sumAmounts([]), 0);
+  });
+});
+
+describe('daysBetween', () => {
+  it('counts whole days across months and in both directions', () => {
+    assert.equal(daysBetween('2026-11-30', '2026-12-01'), 1);
+    assert.equal(daysBetween('2026-12-08', '2026-12-01'), -7);
+    assert.equal(daysBetween('2026-12-08', '2026-12-08'), 0);
+  });
+});
+
+describe('groupDebtsByPerson', () => {
+  const today = '2026-12-08';
+  const debts = [
+    debt({ id: 1, counterparty: 'Kevin', remaining: 1000, date: '2026-11-20', due_date: '2026-12-01' }),
+    debt({ id: 2, counterparty: 'kevin ', remaining: 320, date: '2026-12-03' }),
+    debt({ id: 3, counterparty: 'Mom', direction: 'borrowed', remaining: 3000, date: '2026-10-15' }),
+    debt({ id: 4, counterparty: 'Mom', remaining: 500, date: '2026-11-01' }),
+    debt({ id: 5, counterparty: 'Amelia', remaining: 0, status: 'settled' }),
+  ];
+
+  it('groups case-insensitively and nets both directions', () => {
+    const groups = groupDebtsByPerson(
+      debts.filter((d) => d.status !== 'settled'),
+      today,
+    );
+    assert.deepEqual(
+      groups.map((g) => [g.counterparty, g.net, g.items.length, g.overdueCount]),
+      [
+        ['kevin', 1320, 2, 1],
+        ['Mom', -2500, 2, 0],
+      ],
+    );
+    assert.equal(groups[1].owedToYou, 500);
+    assert.equal(groups[1].youOwe, 3000);
+  });
+
+  it('orders items newest first and names the group after the latest IOU', () => {
+    const [kevin] = groupDebtsByPerson(debts, today);
+    assert.deepEqual(kevin.items.map((d) => d.id), [2, 1]);
+  });
+
+  it('keeps settled groups with a zero balance last', () => {
+    const groups = groupDebtsByPerson(debts, today);
+    assert.equal(groups.at(-1)?.counterparty, 'Amelia');
+    assert.equal(groups.at(-1)?.net, 0);
+  });
+});
+
+describe('recentPeople', () => {
+  it('returns distinct names, most recent first, capped by limit', () => {
+    const debts = [
+      debt({ id: 1, counterparty: 'Kevin', date: '2026-11-01' }),
+      debt({ id: 2, counterparty: 'Mom', date: '2026-12-05' }),
+      debt({ id: 3, counterparty: 'kevin', date: '2026-12-06' }),
+      debt({ id: 4, counterparty: 'Jason', date: '2026-10-01' }),
+    ];
+    assert.deepEqual(recentPeople(debts), ['kevin', 'Mom', 'Jason']);
+    assert.deepEqual(recentPeople(debts, 2), ['kevin', 'Mom']);
+  });
+});

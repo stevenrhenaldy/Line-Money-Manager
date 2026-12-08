@@ -216,6 +216,18 @@ const (
 	DebtStatusSettled = "settled"
 )
 
+// DebtStatusFor derives an IOU status from its (2-decimal rounded) amount and paid amount.
+func DebtStatusFor(amount, paid float64) string {
+	switch {
+	case amount-paid <= 0.0001:
+		return DebtStatusSettled
+	case paid > 0:
+		return DebtStatusPartial
+	default:
+		return DebtStatusOpen
+	}
+}
+
 type Debt struct {
 	ID              uint64        `gorm:"primaryKey" json:"id"`
 	UserID          uint64        `gorm:"not null;index" json:"user_id"`
