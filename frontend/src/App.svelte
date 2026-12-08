@@ -4,14 +4,17 @@
   import Navbar from './components/Navbar.svelte';
   import TransactionForm from './components/TransactionForm.svelte';
   import {
+    activateLedger,
+    ApiError,
     clearAuthToken,
     getAuthToken,
+    getLedgers,
     getMe,
     loginWithLiff,
   } from './lib/api';
   import { t } from './lib/i18n';
   import { closeLiffWindow, getLiffIdToken } from './lib/liff';
-  import type { AuthUser } from './lib/types';
+  import type { AuthUser, LedgerItem } from './lib/types';
 
   type ParsedRoute =
     | { name: 'dashboard' }
@@ -23,7 +26,7 @@
     | { name: 'edit'; id: number }
     | { name: 'export' }
     | { name: 'invoices' }
-    | { name: 'settings' }
+    | { name: 'settings'; section: string }
     | { name: 'help' };
 
   function parseHashRoute(hash: string): ParsedRoute {
@@ -50,7 +53,7 @@
       return { name: 'invoices' };
     }
     if (clean === '/settings') {
-      return { name: 'settings' };
+      return { name: 'settings', section: new URLSearchParams(query).get('section') ?? '' };
     }
     if (clean === '/help') {
       return { name: 'help' };
@@ -91,6 +94,50 @@
   let authError = $state('');
 
   const uiLang = $derived(user?.language_code || fallbackLang);
+
+  let ledgers = $state<LedgerItem[]>([]);
+  let ledgerSeq = 0;
+
+  /** Reloads the ledger list for the navbar switcher and Settings. */
+  async function refreshLedgers(): Promise<void> {
+    const seq = ++ledgerSeq;
+    try {
+      const res = await getLedgers();
+      if (seq === ledgerSeq) {
+        ledgers = res.ledgers;
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+      }
+      // Otherwise keep the last list: the switcher is optional and hides when empty.
+    }
+  }
+
+  /**
+   * Makes another ledger active for the app and the LINE bot. The profile is reloaded
+   * so its currency follows the ledger, and the view below is re-created to load the
+   * new ledger's data.
+   */
+  async function switchLedger(ledgerId: number): Promise<void> {
+    try {
+      await activateLedger(ledgerId);
+      user = await getMe();
+      await refreshLedgers();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      throw err;
+    }
+  }
+
+  $effect(() => {
+    if (authStatus === 'authenticated') {
+      void refreshLedgers();
+    }
+  });
 
   async function authenticate(): Promise<void> {
     authStatus = 'loading';
@@ -159,112 +206,125 @@
   <Navbar
     {user}
     currentRoute={route.name === 'debtNew' || route.name === 'debtEdit' ? 'debts' : route.name}
+    {ledgers}
+    onSwitchLedger={switchLedger}
     onLogout={handleLogout}
   />
 
   <main class="container app-container py-3 py-sm-4">
-    {#if route.name === 'dashboard'}
-      <Dashboard
-        {user}
-        onUserUpdated={(u) => (user = u)}
-        onUnauthorized={handleUnauthorized}
-      />
-    {:else if route.name === 'analytics'}
-      {#await import('./components/AnalyticsView.svelte')}
-        <div class="py-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-          </div>
-        </div>
-      {:then { default: AnalyticsView }}
-        <AnalyticsView {user} onUnauthorized={handleUnauthorized} />
-      {/await}
-    {:else if route.name === 'debts'}
-      {#await import('./components/DebtsView.svelte')}
-        <div class="py-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-          </div>
-        </div>
-      {:then { default: DebtsView }}
-        <DebtsView {user} onUnauthorized={handleUnauthorized} />
-      {/await}
-    {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
-      {#await import('./components/DebtForm.svelte')}
-        <div class="py-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-          </div>
-        </div>
-      {:then { default: DebtForm }}
-        <DebtForm
-          {user}
-          debtId={route.name === 'debtEdit' ? route.id : undefined}
-          prefillQuery={route.name === 'debtNew' ? route.query : ''}
-          onUnauthorized={handleUnauthorized}
-        />
-      {/await}
-    {:else if route.name === 'new'}
-      <TransactionForm {user} onUnauthorized={handleUnauthorized} />
-    {:else if route.name === 'edit'}
-      <TransactionForm
-        {user}
-        transactionId={route.id}
-        onUnauthorized={handleUnauthorized}
-      />
-    {:else if route.name === 'export'}
-      {#await import('./components/ExportView.svelte')}
-        <div class="py-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-          </div>
-        </div>
-      {:then { default: ExportView }}
-        <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
-      {/await}
-    {:else if route.name === 'invoices'}
-      {#await import('./components/InvoicesView.svelte')}
-        <div class="py-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-          </div>
-        </div>
-      {:then { default: InvoicesView }}
-        <InvoicesView
+    <!-- Re-create the view when the ledger changes so it loads that ledger's data. -->
+    {#key user.active_ledger_id}
+      {#if route.name === 'dashboard'}
+        <Dashboard
           {user}
           onUserUpdated={(u) => (user = u)}
           onUnauthorized={handleUnauthorized}
         />
-      {/await}
-    {:else if route.name === 'settings'}
-      {#await import('./components/SettingsView.svelte')}
-        <div class="py-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+      {:else if route.name === 'analytics'}
+        {#await import('./components/AnalyticsView.svelte')}
+          <div class="py-5 text-center text-muted">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+            </div>
           </div>
-        </div>
-      {:then { default: SettingsView }}
-        <SettingsView
+        {:then { default: AnalyticsView }}
+          <AnalyticsView {user} onUnauthorized={handleUnauthorized} />
+        {/await}
+      {:else if route.name === 'debts'}
+        {#await import('./components/DebtsView.svelte')}
+          <div class="py-5 text-center text-muted">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+            </div>
+          </div>
+        {:then { default: DebtsView }}
+          <DebtsView {user} onUnauthorized={handleUnauthorized} />
+        {/await}
+      {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
+        {#await import('./components/DebtForm.svelte')}
+          <div class="py-5 text-center text-muted">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+            </div>
+          </div>
+        {:then { default: DebtForm }}
+          <DebtForm
+            {user}
+            debtId={route.name === 'debtEdit' ? route.id : undefined}
+            prefillQuery={route.name === 'debtNew' ? route.query : ''}
+            onUnauthorized={handleUnauthorized}
+          />
+        {/await}
+      {:else if route.name === 'new'}
+        <TransactionForm {user} onUnauthorized={handleUnauthorized} />
+      {:else if route.name === 'edit'}
+        <TransactionForm
           {user}
-          onUserUpdated={(u) => (user = u)}
-          onAccountDeleted={() => {
-            user = null;
-            authStatus = 'account_deleted';
-          }}
+          transactionId={route.id}
           onUnauthorized={handleUnauthorized}
         />
-      {/await}
-    {:else if route.name === 'help'}
-      {#await import('./components/HelpView.svelte')}
-        <div class="py-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+      {:else if route.name === 'export'}
+        {#await import('./components/ExportView.svelte')}
+          <div class="py-5 text-center text-muted">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+            </div>
           </div>
-        </div>
-      {:then { default: HelpView }}
-        <HelpView {user} onUnauthorized={handleUnauthorized} />
-      {/await}
-    {/if}
+        {:then { default: ExportView }}
+          <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
+        {/await}
+      {:else if route.name === 'invoices'}
+        {#await import('./components/InvoicesView.svelte')}
+          <div class="py-5 text-center text-muted">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+            </div>
+          </div>
+        {:then { default: InvoicesView }}
+          <InvoicesView
+            {user}
+            onUserUpdated={(u) => (user = u)}
+            onUnauthorized={handleUnauthorized}
+          />
+        {/await}
+      {:else if route.name === 'settings'}
+        {#await import('./components/SettingsView.svelte')}
+          <div class="py-5 text-center text-muted">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+            </div>
+          </div>
+        {:then { default: SettingsView }}
+          <SettingsView
+            {user}
+            section={route.section}
+            {ledgers}
+            onLedgersChanged={refreshLedgers}
+            onSwitchLedger={switchLedger}
+            onUserUpdated={(u) => {
+              user = u;
+              // A currency change in Preferences relabels the active ledger.
+              void refreshLedgers();
+            }}
+            onAccountDeleted={() => {
+              user = null;
+              authStatus = 'account_deleted';
+            }}
+            onUnauthorized={handleUnauthorized}
+          />
+        {/await}
+      {:else if route.name === 'help'}
+        {#await import('./components/HelpView.svelte')}
+          <div class="py-5 text-center text-muted">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
+            </div>
+          </div>
+        {:then { default: HelpView }}
+          <HelpView {user} onUnauthorized={handleUnauthorized} />
+        {/await}
+      {/if}
+    {/key}
   </main>
 {:else}
   <main class="container app-container min-vh-100 d-flex align-items-center justify-content-center py-4">

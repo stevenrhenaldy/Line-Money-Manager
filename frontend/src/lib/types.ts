@@ -18,6 +18,10 @@ export interface AuthUser {
   language_code: string;
   timezone: string;
   carrier_code?: string;
+  /** The ledger the app and bot read and write; its currency is currency_code. */
+  active_ledger_id: number;
+  /** Ledger name or currency code; empty means "show the localized default name". */
+  active_ledger_name: string;
 }
 
 export interface LiffAuthResponse {
@@ -438,4 +442,33 @@ export interface RecordDebtPaymentPayload {
   settle_all?: boolean;
   date?: string;
   note?: string;
+}
+
+/** A separate book with its own currency. Amounts are never converted between ledgers. */
+export interface LedgerItem {
+  id: number;
+  name: string;
+  /** name, or the currency code when name is empty. */
+  display_name: string;
+  currency_id: number | null;
+  currency_code: string;
+  currency_symbol: string;
+  currency_decimals: number;
+  archived: boolean;
+  active: boolean;
+}
+
+export interface LedgerListResponse {
+  ledgers: LedgerItem[];
+}
+
+export interface CreateLedgerPayload {
+  name: string;
+  currency_id: number;
+}
+
+export interface UpdateLedgerPayload {
+  name: string;
+  currency_id: number;
+  archived: boolean;
 }

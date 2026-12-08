@@ -1,5 +1,10 @@
+<script lang="ts" module>
+  // Remembered across re-creation of the view (it is re-created when the ledger changes).
+  let rememberedSection = '';
+</script>
+
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     ApiError,
     getBudgets,
@@ -13,6 +18,7 @@
     AuthUser,
     BudgetStatusResponse,
     Category,
+    LedgerItem,
     MerchantRuleItem,
     RecurringTransactionItem,
     SettingsOptions,
@@ -20,24 +26,58 @@
   import AccountInfoCard from './settings/AccountInfoCard.svelte';
   import BudgetsCard from './settings/BudgetsCard.svelte';
   import CustomCategoriesCard from './settings/CustomCategoriesCard.svelte';
+  import LedgersCard from './settings/LedgersCard.svelte';
   import MerchantRulesCard from './settings/MerchantRulesCard.svelte';
   import PreferencesCard from './settings/PreferencesCard.svelte';
   import RecurringCard from './settings/RecurringCard.svelte';
 
-  type SettingsSection = 'general' | 'categories' | 'rules' | 'budgets' | 'recurring' | 'account';
+  type SettingsSection = 'general' | 'ledgers' | 'categories' | 'rules' | 'budgets' | 'recurring' | 'account';
+
+  const SECTION_IDS: readonly SettingsSection[] = ['general', 'ledgers', 'categories', 'rules', 'budgets', 'recurring', 'account'];
+
+  function asSection(value: string): SettingsSection | null {
+    return (SECTION_IDS as readonly string[]).includes(value) ? (value as SettingsSection) : null;
+  }
 
   interface Props {
     user: AuthUser;
+    /** Section from the link (#/settings?section=ledgers), if any. */
+    section?: string;
+    ledgers: LedgerItem[];
+    onLedgersChanged: () => Promise<void>;
+    onSwitchLedger: (ledgerId: number) => Promise<void>;
     onUserUpdated: (user: AuthUser) => void;
     onAccountDeleted: () => void;
     onUnauthorized: () => void;
   }
 
-  let { user, onUserUpdated, onAccountDeleted, onUnauthorized }: Props = $props();
+  let {
+    user,
+    section = '',
+    ledgers,
+    onLedgersChanged,
+    onSwitchLedger,
+    onUserUpdated,
+    onAccountDeleted,
+    onUnauthorized,
+  }: Props = $props();
 
   const lang = $derived(user.language_code);
 
-  let activeSection = $state<SettingsSection>('general');
+  let activeSection = $state<SettingsSection>(
+    asSection(untrack(() => section)) ?? asSection(rememberedSection) ?? 'general',
+  );
+
+  $effect(() => {
+    const fromLink = asSection(section);
+    if (fromLink) {
+      activeSection = fromLink;
+    }
+  });
+
+  $effect(() => {
+    rememberedSection = activeSection;
+  });
   let loading = $state(true);
   let loadError = $state('');
   let options = $state<SettingsOptions | null>(null);
@@ -51,6 +91,7 @@
 
   const sections = $derived<Array<{ id: SettingsSection; label: string; desc: string }>>([
     { id: 'general', label: t(lang, 'settings.navGeneral'), desc: t(lang, 'settings.navGeneralDesc') },
+    { id: 'ledgers', label: t(lang, 'settings.navLedgers'), desc: t(lang, 'settings.navLedgersDesc') },
     { id: 'categories', label: t(lang, 'settings.navCategories'), desc: t(lang, 'settings.navCategoriesDesc') },
     { id: 'rules', label: t(lang, 'settings.navRules'), desc: t(lang, 'settings.navRulesDesc') },
     { id: 'budgets', label: t(lang, 'settings.navBudgets'), desc: t(lang, 'settings.navBudgetsDesc') },
@@ -201,6 +242,15 @@
           {user}
           {options}
           {onUserUpdated}
+          {onUnauthorized}
+        />
+      {:else if activeSection === 'ledgers'}
+        <LedgersCard
+          {lang}
+          {ledgers}
+          currencies={options.currencies}
+          {onLedgersChanged}
+          {onSwitchLedger}
           {onUnauthorized}
         />
       {:else if activeSection === 'categories'}

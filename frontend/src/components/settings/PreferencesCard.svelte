@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError, updatePreferences } from '../../lib/api';
   import { t } from '../../lib/i18n';
+  import { ledgerLabel } from '../../lib/ledgers';
   import {
     getThemeMode,
     onThemeChange,
@@ -151,6 +152,9 @@
             </option>
           {/each}
         </select>
+        <div class="form-text">
+          {t(lang, 'settings.currencyLedgerHint', { name: ledgerLabel(lang, user.active_ledger_name) })}
+        </div>
       </div>
 
       <div class="mb-3">

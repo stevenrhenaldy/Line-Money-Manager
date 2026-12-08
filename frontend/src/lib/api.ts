@@ -9,6 +9,7 @@ import type {
   CheckLotteryResponse,
   CreateCategoryPayload,
   CreateDebtPayload,
+  CreateLedgerPayload,
   CreateRecurringPayload,
   CreateTransactionPayload,
   DebtItem,
@@ -18,6 +19,8 @@ import type {
   ImportInvoicesResponse,
   InvoiceDrawResponse,
   InvoiceListResponse,
+  LedgerItem,
+  LedgerListResponse,
   LiffAuthResponse,
   MerchantRuleItem,
   MonthlyTransactionsResponse,
@@ -25,6 +28,7 @@ import type {
   ReceiptScanResult,
   RecordDebtPaymentPayload,
   UpdateDebtPayload,
+  UpdateLedgerPayload,
   RecurringTransactionItem,
   SearchTransactionsResponse,
   SettingsOptions,
@@ -556,5 +560,30 @@ export function writeOffDebt(id: number): Promise<DebtItem> {
 export function deleteDebt(id: number): Promise<void> {
   return request<void>(`/api/v1/debts/${id}`, {
     method: 'DELETE',
+  });
+}
+
+export function getLedgers(): Promise<LedgerListResponse> {
+  return request<LedgerListResponse>('/api/v1/ledgers');
+}
+
+export function createLedger(payload: CreateLedgerPayload): Promise<LedgerItem> {
+  return request<LedgerItem>('/api/v1/ledgers', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateLedger(id: number, payload: UpdateLedgerPayload): Promise<LedgerItem> {
+  return request<LedgerItem>(`/api/v1/ledgers/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Makes a ledger the active one for both the app and the LINE bot. */
+export function activateLedger(id: number): Promise<LedgerItem> {
+  return request<LedgerItem>(`/api/v1/ledgers/${id}/activate`, {
+    method: 'POST',
   });
 }

@@ -7,15 +7,19 @@
     toggleTheme,
     type ResolvedTheme,
   } from '../lib/theme';
-  import type { AuthUser } from '../lib/types';
+  import { showLedgerSwitcher } from '../lib/ledgers';
+  import type { AuthUser, LedgerItem } from '../lib/types';
+  import LedgerSwitcher from './ledgers/LedgerSwitcher.svelte';
 
   interface Props {
     user: AuthUser;
     currentRoute: 'dashboard' | 'analytics' | 'debts' | 'new' | 'edit' | 'export' | 'invoices' | 'settings' | 'help';
+    ledgers: LedgerItem[];
+    onSwitchLedger: (ledgerId: number) => Promise<void>;
     onLogout: () => void;
   }
 
-  let { user, currentRoute, onLogout }: Props = $props();
+  let { user, currentRoute, ledgers, onSwitchLedger, onLogout }: Props = $props();
 
   let resolvedTheme = $state<ResolvedTheme>(getResolvedTheme());
   let userMenuOpen = $state(false);
@@ -154,6 +158,10 @@
     </ul>
 
     <div class="d-flex align-items-center gap-2 ms-auto">
+      {#if showLedgerSwitcher(ledgers)}
+        <LedgerSwitcher {lang} {ledgers} onSwitch={onSwitchLedger} />
+      {/if}
+
       <button
         id="theme-toggle-btn"
         type="button"
