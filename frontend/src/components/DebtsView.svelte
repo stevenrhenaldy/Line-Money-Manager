@@ -46,11 +46,12 @@
   let note = $state('');
   let saving = $state(false);
 
-  // Inline payment state
+  // Inline payment & menu state
   let payingDebtId = $state<number | null>(null);
   let paymentAmount = $state('');
   let busyDebtId = $state<number | null>(null);
   let expandedHistoryIds = $state<number[]>([]);
+  let openMenuDebtId = $state<number | null>(null);
 
   const symbol = $derived(data?.currency_symbol || user.currency_symbol || '$');
   const decimals = $derived(data?.currency_decimals ?? user.currency_decimals ?? 0);
@@ -93,6 +94,19 @@
   onMount(() => {
     void loadDebts();
   });
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      openMenuDebtId = null;
+    }
+  }
+
+  function handleWindowClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (openMenuDebtId !== null && (!target || !target.closest('.debt-menu-wrap'))) {
+      openMenuDebtId = null;
+    }
+  }
 
   async function handleCreateDebt(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -137,6 +151,7 @@
 
   async function handlePaymentSubmit(debt: DebtItem, settleAll: boolean): Promise<void> {
     actionFeedback = null;
+    openMenuDebtId = null;
     const amt = settleAll ? undefined : Number(paymentAmount);
     if (!settleAll && (!Number.isFinite(amt) || (amt ?? 0) <= 0)) {
       actionFeedback = { type: 'danger', message: t(lang, 'debts.actionError') };
@@ -165,6 +180,7 @@
 
   async function handleWriteOff(debt: DebtItem): Promise<void> {
     actionFeedback = null;
+    openMenuDebtId = null;
     busyDebtId = debt.id;
     try {
       await writeOffDebt(debt.id);
@@ -185,6 +201,7 @@
 
   async function handleDelete(debt: DebtItem): Promise<void> {
     actionFeedback = null;
+    openMenuDebtId = null;
     busyDebtId = debt.id;
     try {
       await deleteDebt(debt.id);
@@ -205,6 +222,7 @@
 
   async function handleSendReminder(debt: DebtItem): Promise<void> {
     actionFeedback = null;
+    openMenuDebtId = null;
     const text = t(lang, 'debts.reminderText', {
       person: debt.counterparty,
       symbol,
@@ -227,19 +245,14 @@
     }
   }
 
-  function statusLabel(status: string): string {
-    switch (status) {
-      case 'settled':
-        return t(lang, 'debts.statusSettled');
-      case 'partial':
-        return t(lang, 'debts.statusPartial');
-      default:
-        return t(lang, 'debts.statusOpen');
-    }
+  function personInitial(name: string): string {
+    return (name.trim().charAt(0) || '?').toUpperCase();
   }
 </script>
 
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+<svelte:window onkeydown={handleWindowKeydown} onclick={handleWindowClick} />
+
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
   <div>
     <h1 class="h5 fw-semibold mb-0">{t(lang, 'debts.title')}</h1>
     <p class="text-body-secondary small mb-0">{t(lang, 'debts.subtitle')}</p>
@@ -247,7 +260,7 @@
 
   <button
     type="button"
-    class="btn btn-sm"
+    class="btn btn-sm text-nowrap"
     class:btn-primary={!showAddForm}
     class:btn-outline-secondary={showAddForm}
     onclick={() => (showAddForm = !showAddForm)}
@@ -271,20 +284,30 @@
 {#if showAddForm}
   <div class="card card-compact border-0 shadow-sm mb-3">
     <div class="card-body p-3 p-sm-4">
-      <form onsubmit={handleCreateDebt} class="row g-2">
-        <div class="col-12 col-sm-6">
-          <label for="debt-direction" class="form-label small fw-medium mb-1">
-            {t(lang, 'tx.type')}
-          </label>
-          <select
-            id="debt-direction"
-            class="form-select form-select-sm"
-            bind:value={direction}
-            disabled={saving}
-          >
-            <option value="lent">{t(lang, 'debts.directionLent')}</option>
-            <option value="borrowed">{t(lang, 'debts.directionBorrowed')}</option>
-          </select>
+      <form onsubmit={handleCreateDebt} class="row g-3">
+        <div class="col-12">
+          <div class="btn-group w-100" role="group" aria-label={t(lang, 'tx.type')}>
+            <button
+              type="button"
+              class="btn btn-sm"
+              class:btn-success={direction === 'lent'}
+              class:btn-outline-secondary={direction !== 'lent'}
+              onclick={() => (direction = 'lent')}
+              disabled={saving}
+            >
+              {t(lang, 'debts.directionLent')}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              class:btn-danger={direction === 'borrowed'}
+              class:btn-outline-secondary={direction !== 'borrowed'}
+              onclick={() => (direction = 'borrowed')}
+              disabled={saving}
+            >
+              {t(lang, 'debts.directionBorrowed')}
+            </button>
+          </div>
         </div>
 
         <div class="col-12 col-sm-6">
@@ -303,7 +326,7 @@
           />
         </div>
 
-        <div class="col-6 col-sm-4">
+        <div class="col-12 col-sm-6">
           <label for="debt-amount" class="form-label small fw-medium mb-1">
             {t(lang, 'debts.amountLabel')} ({symbol})
           </label>
@@ -319,7 +342,7 @@
           />
         </div>
 
-        <div class="col-6 col-sm-4">
+        <div class="col-6">
           <label for="debt-date" class="form-label small fw-medium mb-1">
             {t(lang, 'debts.dateLabel')}
           </label>
@@ -332,7 +355,7 @@
           />
         </div>
 
-        <div class="col-12 col-sm-4">
+        <div class="col-6">
           <label for="debt-due-date" class="form-label small fw-medium mb-1">
             {t(lang, 'debts.dueDateLabel')}
           </label>
@@ -360,8 +383,8 @@
           />
         </div>
 
-        <div class="col-12 d-flex justify-content-end pt-1">
-          <button type="submit" class="btn btn-primary btn-sm" disabled={saving}>
+        <div class="col-12 d-flex justify-content-end">
+          <button type="submit" class="btn btn-primary btn-sm px-4" disabled={saving}>
             {saving ? t(lang, 'debts.saving') : t(lang, 'debts.save')}
           </button>
         </div>
@@ -428,9 +451,10 @@
     </div>
   </div>
 
-  <div class="card card-compact border-0 shadow-sm mb-3">
-    <div class="card-body p-2 p-sm-3 d-flex flex-column gap-2">
-      <div class="d-flex flex-wrap align-items-center gap-1">
+  <!-- Clean unboxed filter strip -->
+  <div class="d-flex flex-column gap-2 mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex align-items-center gap-1">
         <button
           type="button"
           class="btn btn-sm rounded-pill px-3"
@@ -459,38 +483,38 @@
           {t(lang, 'debts.filterAll')}
         </button>
       </div>
+    </div>
 
-      {#if data.people.length > 0}
-        <div class="d-flex flex-wrap align-items-center gap-1 pt-2 border-top">
+    {#if data.people.length > 0}
+      <div class="d-flex align-items-center gap-1 overflow-x-auto pb-1 debt-people-strip">
+        <button
+          type="button"
+          class="btn btn-sm py-0 px-2 rounded-pill text-nowrap"
+          style="font-size: 0.78rem;"
+          class:btn-secondary={selectedPerson === ''}
+          class:btn-outline-secondary={selectedPerson !== ''}
+          onclick={() => (selectedPerson = '')}
+        >
+          {t(lang, 'debts.allPeople')}
+        </button>
+        {#each data.people as person (person.counterparty)}
           <button
             type="button"
-            class="btn btn-sm py-0 px-2 rounded-pill"
+            class="btn btn-sm py-0 px-2 rounded-pill text-nowrap"
             style="font-size: 0.78rem;"
-            class:btn-primary={selectedPerson === ''}
-            class:btn-outline-secondary={selectedPerson !== ''}
-            onclick={() => (selectedPerson = '')}
+            class:btn-secondary={selectedPerson.toLowerCase() === person.counterparty.toLowerCase()}
+            class:btn-outline-secondary={selectedPerson.toLowerCase() !== person.counterparty.toLowerCase()}
+            onclick={() =>
+              (selectedPerson =
+                selectedPerson.toLowerCase() === person.counterparty.toLowerCase()
+                  ? ''
+                  : person.counterparty)}
           >
-            {t(lang, 'debts.allPeople')}
+            {person.counterparty} {person.net < 0 ? '-' : '+'}{symbol}{formatNumber(Math.abs(person.net), decimals)}
           </button>
-          {#each data.people as person (person.counterparty)}
-            <button
-              type="button"
-              class="btn btn-sm py-0 px-2 rounded-pill"
-              style="font-size: 0.78rem;"
-              class:btn-primary={selectedPerson.toLowerCase() === person.counterparty.toLowerCase()}
-              class:btn-outline-secondary={selectedPerson.toLowerCase() !== person.counterparty.toLowerCase()}
-              onclick={() =>
-                (selectedPerson =
-                  selectedPerson.toLowerCase() === person.counterparty.toLowerCase()
-                    ? ''
-                    : person.counterparty)}
-            >
-              {person.counterparty}: {person.net < 0 ? '-' : '+'}{symbol}{formatNumber(Math.abs(person.net), decimals)}
-            </button>
-          {/each}
-        </div>
-      {/if}
-    </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#if visibleDebts.length === 0}
@@ -505,59 +529,67 @@
         {@const pct = debt.amount > 0 ? Math.min(100, Math.round((debt.paid_amount / debt.amount) * 100)) : 0}
         {@const isOverdue = Boolean(debt.due_date && debt.status !== 'settled' && debt.due_date < today)}
         {@const isBusy = busyDebtId === debt.id}
+        {@const isLent = debt.direction === 'lent'}
         <div class="card card-compact border-0 shadow-sm">
           <div class="card-body p-3">
-            <div class="d-flex align-items-start justify-content-between gap-2">
-              <div class="min-w-0">
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                  <span
-                    class="badge"
-                    class:text-bg-success={debt.direction === 'lent'}
-                    class:text-bg-danger={debt.direction === 'borrowed'}
-                  >
-                    {t(lang, debt.direction === 'lent' ? 'debts.badgeLent' : 'debts.badgeBorrowed')}
-                  </span>
-                  <span class="fw-semibold">{debt.counterparty}</span>
-                  <span class="badge text-bg-secondary-subtle text-secondary-emphasis">
-                    {statusLabel(debt.status)}
-                  </span>
-                  {#if debt.due_date}
-                    <span
-                      class="badge"
-                      class:text-bg-warning={isOverdue}
-                      class:text-bg-light={!isOverdue}
-                      class:text-dark={!isOverdue}
-                    >
-                      {t(lang, isOverdue ? 'debts.overdue' : 'debts.due', { date: debt.due_date })}
-                    </span>
-                  {/if}
+            <!-- Top Row: Avatar + Name/Meta + Amount -->
+            <div class="d-flex align-items-center justify-content-between gap-3">
+              <div class="d-flex align-items-center gap-3 min-w-0">
+                <div
+                  class="debt-avatar rounded-circle d-flex align-items-center justify-content-center fw-semibold flex-shrink-0"
+                  class:debt-avatar-lent={isLent}
+                  class:debt-avatar-borrowed={!isLent}
+                >
+                  {personInitial(debt.counterparty)}
                 </div>
-                <div class="text-body-secondary small mt-1">
-                  {formatDayHeader(debt.date, lang)}
-                  {#if debt.note}
-                    <span> · {debt.note}</span>
-                  {/if}
+                <div class="min-w-0">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="fw-semibold text-truncate">{debt.counterparty}</span>
+                    {#if isOverdue}
+                      <span class="badge text-bg-warning">
+                        {t(lang, 'debts.overdue', { date: debt.due_date ?? '' })}
+                      </span>
+                    {:else if debt.due_date && debt.status !== 'settled'}
+                      <span class="text-body-secondary" style="font-size: 0.75rem;">
+                        {t(lang, 'debts.due', { date: debt.due_date })}
+                      </span>
+                    {/if}
+                  </div>
+                  <div class="text-body-secondary small text-truncate">
+                    <span class:text-success={isLent} class:text-danger={!isLent}>
+                      {t(lang, isLent ? 'debts.badgeLent' : 'debts.badgeBorrowed')}
+                    </span>
+                    <span> · {formatDayHeader(debt.date, lang)}</span>
+                    {#if debt.note}
+                      <span> · {debt.note}</span>
+                    {/if}
+                  </div>
                 </div>
               </div>
 
               <div class="text-end flex-shrink-0">
                 <div
-                  class="fw-bold"
-                  class:text-success={debt.direction === 'lent'}
-                  class:text-danger={debt.direction === 'borrowed'}
+                  class="fw-bold fs-6"
+                  class:text-success={isLent && debt.status !== 'settled'}
+                  class:text-danger={!isLent && debt.status !== 'settled'}
+                  class:text-body-secondary={debt.status === 'settled'}
                 >
                   {symbol}{formatNumber(debt.remaining > 0 ? debt.remaining : debt.amount, decimals)}
                 </div>
                 {#if debt.paid_amount > 0 && debt.remaining > 0}
-                  <div class="text-body-secondary" style="font-size: 0.75rem;">
-                    {t(lang, 'debts.paid')}: {symbol}{formatNumber(debt.paid_amount, decimals)} / {symbol}{formatNumber(debt.amount, decimals)}
+                  <div class="text-body-secondary" style="font-size: 0.72rem;">
+                    {t(lang, 'debts.paid')} {symbol}{formatNumber(debt.paid_amount, decimals)} / {symbol}{formatNumber(debt.amount, decimals)}
+                  </div>
+                {:else if debt.status === 'settled'}
+                  <div class="text-body-secondary" style="font-size: 0.72rem;">
+                    {t(lang, 'debts.statusSettled')}
                   </div>
                 {/if}
               </div>
             </div>
 
             {#if debt.paid_amount > 0 && debt.status !== 'settled'}
-              <div class="progress mt-2" style="height: 5px;">
+              <div class="progress mt-2" style="height: 3px;">
                 <div class="progress-bar" style="width: {pct}%;"></div>
               </div>
             {/if}
@@ -599,43 +631,36 @@
               </form>
             {/if}
 
-            <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
+            <!-- Calm Single-Row Action Bar -->
+            <div class="d-flex align-items-center gap-2 mt-2 pt-2 border-top">
               {#if debt.status !== 'settled'}
                 <button
                   type="button"
-                  class="btn btn-outline-primary btn-sm"
-                  disabled={isBusy}
-                  onclick={() => {
-                    payingDebtId = debt.id;
-                    paymentAmount = String(debt.remaining);
-                  }}
-                >
-                  {t(lang, 'debts.recordPayment')}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-outline-success btn-sm"
+                  class="btn btn-primary btn-sm px-2 py-1"
                   disabled={isBusy}
                   onclick={() => handlePaymentSubmit(debt, true)}
                 >
                   {t(lang, 'debts.markSettled')}
                 </button>
-                {#if debt.direction === 'lent'}
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary btn-sm px-2 py-1"
+                  disabled={isBusy}
+                  onclick={() => {
+                    payingDebtId = payingDebtId === debt.id ? null : debt.id;
+                    paymentAmount = String(debt.remaining);
+                  }}
+                >
+                  {t(lang, 'debts.recordPayment')}
+                </button>
+                {#if isLent}
                   <button
                     type="button"
-                    class="btn btn-outline-secondary btn-sm"
+                    class="btn btn-link btn-sm text-decoration-none px-1"
                     disabled={isBusy}
                     onclick={() => handleSendReminder(debt)}
                   >
                     {t(lang, 'debts.sendReminder')}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-outline-warning btn-sm"
-                    disabled={isBusy}
-                    onclick={() => handleWriteOff(debt)}
-                  >
-                    {t(lang, 'debts.writeOff')}
                   </button>
                 {/if}
               {/if}
@@ -643,21 +668,45 @@
               {#if debt.payments.length > 0}
                 <button
                   type="button"
-                  class="btn btn-link btn-sm text-decoration-none px-1"
+                  class="btn btn-link btn-sm text-body-secondary text-decoration-none px-1"
                   onclick={() => toggleHistory(debt.id)}
                 >
                   {t(lang, 'debts.paymentHistory', { count: debt.payments.length })}
                 </button>
               {/if}
 
-              <button
-                type="button"
-                class="btn btn-outline-danger btn-sm ms-auto"
-                disabled={isBusy}
-                onclick={() => handleDelete(debt)}
-              >
-                {t(lang, 'debts.delete')}
-              </button>
+              <div class="dropdown ms-auto debt-menu-wrap position-relative">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary border-0 px-2 py-1"
+                  aria-label="More actions"
+                  aria-expanded={openMenuDebtId === debt.id}
+                  disabled={isBusy}
+                  onclick={() => (openMenuDebtId = openMenuDebtId === debt.id ? null : debt.id)}
+                >
+                  ⋯
+                </button>
+                {#if openMenuDebtId === debt.id}
+                  <div class="dropdown-menu dropdown-menu-end show shadow-sm" style="right: 0; left: auto; min-width: 11rem;">
+                    {#if isLent && debt.status !== 'settled'}
+                      <button
+                        type="button"
+                        class="dropdown-item small"
+                        onclick={() => handleWriteOff(debt)}
+                      >
+                        {t(lang, 'debts.writeOff')}
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      class="dropdown-item small text-danger"
+                      onclick={() => handleDelete(debt)}
+                    >
+                      {t(lang, 'debts.delete')}
+                    </button>
+                  </div>
+                {/if}
+              </div>
             </div>
 
             {#if expandedHistoryIds.includes(debt.id) && debt.payments.length > 0}
@@ -676,3 +725,29 @@
     </div>
   {/if}
 {/if}
+
+<style>
+  .debt-avatar {
+    width: 38px;
+    height: 38px;
+    font-size: 0.95rem;
+  }
+
+  .debt-avatar-lent {
+    background-color: rgba(25, 135, 84, 0.14);
+    color: #198754;
+  }
+
+  .debt-avatar-borrowed {
+    background-color: rgba(220, 53, 69, 0.14);
+    color: #dc3545;
+  }
+
+  .debt-people-strip {
+    scrollbar-width: none;
+  }
+
+  .debt-people-strip::-webkit-scrollbar {
+    display: none;
+  }
+</style>
