@@ -1,6 +1,12 @@
 import { t } from './i18n';
 import type { LedgerItem } from './types';
 
+/** Matches MaxLedgersPerUser in the backend ledger service. */
+export const MAX_LEDGERS = 20;
+
+/** Matches the ledger name column size in the backend. */
+export const LEDGER_NAME_MAX = 64;
+
 /** Ledgers that can be switched to: everything not archived, in creation order. */
 export function openLedgers(ledgers: LedgerItem[]): LedgerItem[] {
   return ledgers.filter((l) => !l.archived);

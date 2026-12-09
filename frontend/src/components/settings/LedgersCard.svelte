@@ -1,13 +1,10 @@
 <script lang="ts">
   import { ApiError, createLedger, setLineLedger, updateLedger } from '../../lib/api';
   import { t } from '../../lib/i18n';
-  import { ledgerLabel } from '../../lib/ledgers';
-  import type { Currency, LedgerItem } from '../../lib/types';
+  import { LEDGER_NAME_MAX, MAX_LEDGERS, ledgerLabel } from '../../lib/ledgers';
+  import type { CreateLedgerPayload, Currency, LedgerItem } from '../../lib/types';
   import HideCentsCheck from './HideCentsCheck.svelte';
-
-  /** Matches MaxLedgersPerUser in the backend ledger service. */
-  const MAX_LEDGERS = 20;
-  const NAME_MAX = 64;
+  import LedgerAddForm from './LedgerAddForm.svelte';
 
   interface Props {
     lang: string;
@@ -21,11 +18,6 @@
 
   let { lang, ledgers, currencies, onLedgersChanged, onSwitchLedger, onUnauthorized }: Props = $props();
 
-  let newName = $state('');
-  let newCurrencyId = $state<number | ''>('');
-  let newHideCents = $state(false);
-  let adding = $state(false);
-
   let editingId = $state<number | null>(null);
   let editName = $state('');
   let editCurrencyId = $state<number | ''>('');
@@ -36,12 +28,6 @@
   let successMessage = $state('');
 
   const atLimit = $derived(ledgers.length >= MAX_LEDGERS);
-
-  $effect(() => {
-    if (newCurrencyId === '' && currencies.length > 0) {
-      newCurrencyId = currencies[0].id;
-    }
-  });
 
   function currencyText(ledger: LedgerItem): string {
     return ledger.currency_symbol
@@ -70,29 +56,15 @@
     }
   }
 
-  async function handleAdd(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    if (newCurrencyId === '') {
-      return;
-    }
-    adding = true;
-    const ok = await run(
+  function addLedger(payload: CreateLedgerPayload): Promise<boolean> {
+    return run(
       null,
       async () => {
-        await createLedger({
-          name: newName.trim(),
-          currency_id: Number(newCurrencyId),
-          hide_cents: newHideCents,
-        });
+        await createLedger(payload);
         await onLedgersChanged();
       },
       t(lang, 'ledgers.created'),
     );
-    adding = false;
-    if (ok) {
-      newName = '';
-      newHideCents = false;
-    }
   }
 
   function currencyById(id: number | ''): Currency | undefined {
@@ -195,7 +167,7 @@
                   id={`ledger-name-${ledger.id}`}
                   type="text"
                   class="form-control form-control-sm"
-                  maxlength={NAME_MAX}
+                  maxlength={LEDGER_NAME_MAX}
                   placeholder={ledger.currency_code}
                   bind:value={editName}
                   disabled={busyId === ledger.id}
@@ -312,54 +284,6 @@
       {/each}
     </div>
 
-    <form onsubmit={handleAdd} class="row g-2 align-items-end">
-      <div class="col-12 col-sm-5">
-        <label for="ledger-new-name" class="form-label small fw-medium mb-1">{t(lang, 'ledgers.nameLabel')}</label>
-        <input
-          id="ledger-new-name"
-          type="text"
-          class="form-control form-control-sm"
-          maxlength={NAME_MAX}
-          placeholder={t(lang, 'ledgers.namePlaceholder')}
-          bind:value={newName}
-          disabled={adding || atLimit}
-        />
-      </div>
-      <div class="col-12 col-sm-4">
-        <label for="ledger-new-currency" class="form-label small fw-medium mb-1">
-          {t(lang, 'ledgers.currencyLabel')}
-        </label>
-        <select
-          id="ledger-new-currency"
-          class="form-select form-select-sm"
-          bind:value={newCurrencyId}
-          disabled={adding || atLimit}
-        >
-          {#each currencies as currency (currency.id)}
-            <option value={currency.id}>{currency.code} — {currency.name} ({currency.symbol})</option>
-          {/each}
-        </select>
-      </div>
-      <div class="col-12 col-sm-3 d-grid">
-        <button type="submit" class="btn btn-primary btn-sm" disabled={adding || atLimit}>
-          {adding ? t(lang, 'ledgers.adding') : t(lang, 'ledgers.add')}
-        </button>
-      </div>
-      <div class="col-12">
-        <HideCentsCheck
-          {lang}
-          id="ledger-new-hide-cents"
-          currency={currencyById(newCurrencyId)}
-          bind:checked={newHideCents}
-          disabled={adding || atLimit}
-        />
-      </div>
-      <div class="col-12">
-        <div class="form-text small mt-0">
-          {t(lang, 'ledgers.nameHint')}
-          {t(lang, 'ledgers.limitHint', { max: MAX_LEDGERS })}
-        </div>
-      </div>
-    </form>
+    <LedgerAddForm {lang} {currencies} disabled={atLimit} onAdd={addLedger} />
   </div>
 </div>
