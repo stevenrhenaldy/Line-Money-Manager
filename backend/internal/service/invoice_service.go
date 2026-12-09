@@ -133,7 +133,7 @@ func (s *InvoiceService) invoiceLedger(ctx context.Context, user *model.User) (*
 // invoiceCurrency returns the display symbol and decimals of an invoice ledger.
 func invoiceCurrency(ledger *model.Ledger) (string, int) {
 	if ledger != nil && ledger.Currency != nil && ledger.Currency.Symbol != "" {
-		return ledger.Currency.Symbol, int(ledger.Currency.Decimals)
+		return ledger.Currency.Symbol, ledger.ShownDecimals()
 	}
 	return "NT$", 0
 }

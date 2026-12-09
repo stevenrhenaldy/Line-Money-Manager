@@ -76,6 +76,7 @@ type LedgerUpdate struct {
 	Name       string
 	CurrencyID uint64
 	Archived   bool
+	HideCents  bool
 }
 
 // UpdateOwned updates a ledger that belongs to the user and returns the reloaded row.
@@ -86,6 +87,7 @@ func (r *LedgerRepository) UpdateOwned(ctx context.Context, userID, ledgerID uin
 			"name":        u.Name,
 			"currency_id": u.CurrencyID,
 			"archived":    u.Archived,
+			"hide_cents":  u.HideCents,
 			"updated_at":  time.Now(),
 		})
 	if res.Error != nil {

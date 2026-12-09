@@ -101,7 +101,7 @@ func (s *LedgerService) Create(ctx context.Context, userID uint64, req dto.Creat
 	}
 
 	currencyID := req.CurrencyID
-	ledger := &model.Ledger{UserID: userID, Name: name, CurrencyID: &currencyID}
+	ledger := &model.Ledger{UserID: userID, Name: name, CurrencyID: &currencyID, HideCents: req.HideCents}
 	if err := s.ledgers.Create(ctx, ledger); err != nil {
 		return nil, err
 	}
@@ -139,6 +139,7 @@ func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uint64, req
 		Name:       name,
 		CurrencyID: req.CurrencyID,
 		Archived:   req.Archived,
+		HideCents:  req.HideCents,
 	})
 	if err != nil {
 		return nil, err
@@ -217,6 +218,7 @@ func toLedgerItem(ledger *model.Ledger, user *model.User) dto.LedgerItem {
 		DisplayName: ledger.DisplayName(),
 		CurrencyID:  ledger.CurrencyID,
 		Archived:    ledger.Archived,
+		HideCents:   ledger.HideCents,
 	}
 	if user != nil {
 		item.Active = ledger.ID == user.LedgerID()
@@ -225,7 +227,7 @@ func toLedgerItem(ledger *model.Ledger, user *model.User) dto.LedgerItem {
 	if ledger.Currency != nil {
 		item.CurrencyCode = ledger.Currency.Code
 		item.CurrencySymbol = ledger.Currency.Symbol
-		item.CurrencyDecimals = int(ledger.Currency.Decimals)
+		item.CurrencyDecimals = ledger.ShownDecimals()
 	}
 	return item
 }

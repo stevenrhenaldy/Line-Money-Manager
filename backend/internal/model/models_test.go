@@ -62,3 +62,19 @@ func TestUserForLineUsesLineLedger(t *testing.T) {
 		t.Fatal("without a LINE ledger, LINE chat follows the active ledger")
 	}
 }
+
+func TestHideCentsOverridesCurrencyDecimals(t *testing.T) {
+	usd := &Currency{Code: "USD", Symbol: "$", Decimals: 2}
+	ledger := &Ledger{ID: 1, Currency: usd}
+	u := &User{ID: 7, ActiveLedgerID: &ledger.ID, ActiveLedger: ledger}
+	if u.CurrencyDecimals() != 2 || ledger.ShownDecimals() != 2 {
+		t.Fatal("cents shown by default for a currency with cents")
+	}
+	ledger.HideCents = true
+	if u.CurrencyDecimals() != 0 || ledger.ShownDecimals() != 0 {
+		t.Fatal("hiding cents must show whole units")
+	}
+	if (*Ledger)(nil).ShownDecimals() != 2 {
+		t.Fatal("no ledger falls back to 2 decimals")
+	}
+}

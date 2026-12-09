@@ -15,6 +15,7 @@ function ledger(partial: Partial<LedgerItem> & Pick<LedgerItem, 'id'>): LedgerIt
     archived: false,
     active: false,
     line_default: false,
+    hide_cents: false,
     ...partial,
   };
 }

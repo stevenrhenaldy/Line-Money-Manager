@@ -51,11 +51,14 @@ type Language struct {
 }
 
 type Currency struct {
-	ID        uint64    `gorm:"primaryKey" json:"id"`
-	Code      string    `gorm:"size:16;uniqueIndex;not null" json:"code"`
-	Name      string    `gorm:"size:64;not null" json:"name"`
-	Symbol    string    `gorm:"size:16;not null" json:"symbol"`
-	Decimals  int16     `gorm:"type:smallint;not null;default:2" json:"decimals"`
+	ID     uint64 `gorm:"primaryKey" json:"id"`
+	Code   string `gorm:"size:16;uniqueIndex;not null" json:"code"`
+	Name   string `gorm:"size:64;not null" json:"name"`
+	Symbol string `gorm:"size:16;not null" json:"symbol"`
+	// Decimals has no GORM default on purpose: with one, GORM leaves a zero value out of
+	// inserts, so the seeder's upsert would reset whole-unit currencies (TWD, IDR, ...)
+	// to the column default of 2. The column default lives in migration 002.
+	Decimals  int16     `gorm:"type:smallint;not null" json:"decimals"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -80,8 +83,25 @@ type Ledger struct {
 	CurrencyID *uint64   `json:"currency_id"`
 	Currency   *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
 	Archived   bool      `gorm:"not null;default:false" json:"archived"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	// HideCents shows this ledger's amounts in whole units even if its currency has cents.
+	HideCents bool      `gorm:"not null" json:"hide_cents"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ShownDecimals is how many decimal places the ledger's amounts are shown and entered
+// with: none when cents are hidden, else its currency's (2 when it has no currency yet).
+func (l *Ledger) ShownDecimals() int {
+	if l == nil {
+		return 2
+	}
+	if l.HideCents {
+		return 0
+	}
+	if l.Currency != nil {
+		return int(l.Currency.Decimals)
+	}
+	return 2
 }
 
 // DisplayName is the ledger's name, or its currency code when it has none.
@@ -181,6 +201,9 @@ func (u *User) CurrencyCode() string {
 }
 
 func (u *User) CurrencyDecimals() int {
+	if u != nil && u.ActiveLedger != nil && u.ActiveLedger.HideCents {
+		return 0
+	}
 	if c := u.activeCurrency(); c != nil {
 		return int(c.Decimals)
 	}

@@ -625,7 +625,7 @@
   use:fitText={{ text: `${incomeText} ${expenseText} ${balanceText}` }}
 >
   <div class="col-4">
-    <div class="card card-compact summary-card border-0 shadow-sm h-100">
+    <div class="card card-compact summary-card border-0 shadow-sm h-100 text-center">
       <div class="card-body">
         <div class="text-body-secondary small">{t(lang, 'dashboard.income')}</div>
         <div class="fw-bold text-success" data-fit-text>{incomeText}</div>
@@ -634,7 +634,7 @@
   </div>
 
   <div class="col-4">
-    <div class="card card-compact summary-card border-0 shadow-sm h-100">
+    <div class="card card-compact summary-card border-0 shadow-sm h-100 text-center">
       <div class="card-body">
         <div class="text-body-secondary small">{t(lang, 'dashboard.expenses')}</div>
         <div class="fw-bold text-danger" data-fit-text>{expenseText}</div>
@@ -643,7 +643,7 @@
   </div>
 
   <div class="col-4">
-    <div class="card card-compact summary-card border-0 shadow-sm h-100">
+    <div class="card card-compact summary-card border-0 shadow-sm h-100 text-center">
       <div class="card-body">
         <div class="text-body-secondary small">{t(lang, 'dashboard.balance')}</div>
         <div

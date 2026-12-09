@@ -3,6 +3,7 @@
   import { t } from '../../lib/i18n';
   import { ledgerLabel } from '../../lib/ledgers';
   import type { Currency, LedgerItem } from '../../lib/types';
+  import HideCentsCheck from './HideCentsCheck.svelte';
 
   /** Matches MaxLedgersPerUser in the backend ledger service. */
   const MAX_LEDGERS = 20;
@@ -22,11 +23,13 @@
 
   let newName = $state('');
   let newCurrencyId = $state<number | ''>('');
+  let newHideCents = $state(false);
   let adding = $state(false);
 
   let editingId = $state<number | null>(null);
   let editName = $state('');
   let editCurrencyId = $state<number | ''>('');
+  let editHideCents = $state(false);
   let busyId = $state<number | null>(null);
 
   let errorMessage = $state('');
@@ -76,7 +79,11 @@
     const ok = await run(
       null,
       async () => {
-        await createLedger({ name: newName.trim(), currency_id: Number(newCurrencyId) });
+        await createLedger({
+          name: newName.trim(),
+          currency_id: Number(newCurrencyId),
+          hide_cents: newHideCents,
+        });
         await onLedgersChanged();
       },
       t(lang, 'ledgers.created'),
@@ -84,13 +91,19 @@
     adding = false;
     if (ok) {
       newName = '';
+      newHideCents = false;
     }
+  }
+
+  function currencyById(id: number | ''): Currency | undefined {
+    return currencies.find((c) => c.id === id);
   }
 
   function startEdit(ledger: LedgerItem): void {
     editingId = ledger.id;
     editName = ledger.name;
     editCurrencyId = ledger.currency_id ?? '';
+    editHideCents = ledger.hide_cents;
     errorMessage = '';
     successMessage = '';
   }
@@ -106,6 +119,7 @@
           name: editName.trim(),
           currency_id: Number(editCurrencyId),
           archived: ledger.archived,
+          hide_cents: editHideCents,
         });
         await onLedgersChanged();
       },
@@ -124,7 +138,12 @@
     await run(
       ledger.id,
       async () => {
-        await updateLedger(ledger.id, { name: ledger.name, currency_id: currencyId, archived });
+        await updateLedger(ledger.id, {
+          name: ledger.name,
+          currency_id: currencyId,
+          archived,
+          hide_cents: ledger.hide_cents,
+        });
         await onLedgersChanged();
       },
       t(lang, 'ledgers.saved'),
@@ -217,6 +236,15 @@
               </div>
               <div class="col-12">
                 <div class="form-text small mt-0">{t(lang, 'ledgers.currencyChangeHint')}</div>
+              </div>
+              <div class="col-12">
+                <HideCentsCheck
+                  {lang}
+                  id={`ledger-hide-cents-${ledger.id}`}
+                  currency={currencyById(editCurrencyId)}
+                  bind:checked={editHideCents}
+                  disabled={busyId === ledger.id}
+                />
               </div>
             </div>
           {:else}
@@ -316,6 +344,15 @@
         <button type="submit" class="btn btn-primary btn-sm" disabled={adding || atLimit}>
           {adding ? t(lang, 'ledgers.adding') : t(lang, 'ledgers.add')}
         </button>
+      </div>
+      <div class="col-12">
+        <HideCentsCheck
+          {lang}
+          id="ledger-new-hide-cents"
+          currency={currencyById(newCurrencyId)}
+          bind:checked={newHideCents}
+          disabled={adding || atLimit}
+        />
       </div>
       <div class="col-12">
         <div class="form-text small mt-0">

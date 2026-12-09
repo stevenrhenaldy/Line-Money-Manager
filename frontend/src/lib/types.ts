@@ -462,6 +462,8 @@ export interface LedgerItem {
   active: boolean;
   /** The ledger LINE chat saves to. */
   line_default: boolean;
+  /** Amounts are shown in whole units; currency_decimals is then 0. */
+  hide_cents: boolean;
 }
 
 export interface LedgerListResponse {
@@ -471,10 +473,12 @@ export interface LedgerListResponse {
 export interface CreateLedgerPayload {
   name: string;
   currency_id: number;
+  hide_cents: boolean;
 }
 
 export interface UpdateLedgerPayload {
   name: string;
   currency_id: number;
   archived: boolean;
+  hide_cents: boolean;
 }

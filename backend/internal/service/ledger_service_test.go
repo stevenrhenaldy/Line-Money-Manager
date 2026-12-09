@@ -69,7 +69,7 @@ func (f *fakeLedgerStore) UpdateOwned(ctx context.Context, userID, ledgerID uint
 		return nil, gorm.ErrRecordNotFound
 	}
 	currencyID := u.CurrencyID
-	l.Name, l.CurrencyID, l.Archived = u.Name, &currencyID, u.Archived
+	l.Name, l.CurrencyID, l.Archived, l.HideCents = u.Name, &currencyID, u.Archived, u.HideCents
 	return f.FindOwned(ctx, userID, ledgerID)
 }
 
@@ -246,5 +246,27 @@ func TestLedgerService_SetLineDefaultLeavesAppLedger(t *testing.T) {
 
 	if _, err := svc.Update(ctx, 7, 11, dto.UpdateLedgerRequest{CurrencyID: 2, Archived: true}); !errors.Is(err, ErrCannotArchiveLineLedger) {
 		t.Fatalf("archive LINE ledger: err = %v, want ErrCannotArchiveLineLedger", err)
+	}
+}
+
+func TestLedgerService_HideCents(t *testing.T) {
+	svc, store, _ := newLedgerTestService()
+	ctx := context.Background()
+	usd := uint64(1)
+	store.ledgers[10].Currency.Decimals = 2
+	store.ledgers[10].CurrencyID = &usd
+
+	item, err := svc.Update(ctx, 7, 10, dto.UpdateLedgerRequest{CurrencyID: 1, HideCents: true})
+	if err != nil || !item.HideCents || item.CurrencyDecimals != 0 {
+		t.Fatalf("hide cents: item = %+v, err = %v; want hidden with 0 decimals", item, err)
+	}
+	item, err = svc.Update(ctx, 7, 10, dto.UpdateLedgerRequest{CurrencyID: 1, HideCents: false})
+	if err != nil || item.HideCents || item.CurrencyDecimals != 2 {
+		t.Fatalf("show cents: item = %+v, err = %v; want 2 decimals again", item, err)
+	}
+
+	created, err := svc.Create(ctx, 7, dto.CreateLedgerRequest{Name: "Trip", CurrencyID: 2, HideCents: true})
+	if err != nil || !created.HideCents {
+		t.Fatalf("create with hidden cents: item = %+v, err = %v", created, err)
 	}
 }

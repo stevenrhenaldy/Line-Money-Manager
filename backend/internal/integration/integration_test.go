@@ -179,6 +179,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"011_ledgers.sql",
 		"012_line_ledger.sql",
 		"013_whole_unit_currencies.sql",
+		"014_ledger_hide_cents.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -233,6 +234,25 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	}
 	if categoryCount != 11 {
 		t.Fatalf("expected 11 global categories, got %d", categoryCount)
+	}
+
+	// Seeding again (as every server start does) must keep whole-unit currencies at 0
+	// decimals; a zero value must not fall back to the column default of 2.
+	if err := seeders.SeedAll(db); err != nil {
+		t.Fatalf("SeedAll again: %v", err)
+	}
+	decimals := map[string]int16{}
+	var rows []model.Currency
+	if err := db.Where("code IN ?", []string{"TWD", "IDR", "JPY", "KRW", "USD"}).Find(&rows).Error; err != nil {
+		t.Fatalf("load currencies: %v", err)
+	}
+	for _, c := range rows {
+		decimals[c.Code] = c.Decimals
+	}
+	for code, want := range map[string]int16{"TWD": 0, "IDR": 0, "JPY": 0, "KRW": 0, "USD": 2} {
+		if decimals[code] != want {
+			t.Fatalf("%s decimals = %d after seeding, want %d", code, decimals[code], want)
+		}
 	}
 }
 
@@ -1113,6 +1133,30 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 	if mainBudget.Overall == nil || mainBudget.Overall.Limit >= 2000000 {
 		t.Fatalf("main ledger budget = %+v, want the step 11 budget, not Bali's", mainBudget.Overall)
+	}
+
+	// 13f2. Hiding cents on the active ledger shows its amounts in whole units.
+	meDecimals := func() int {
+		t.Helper()
+		r := doJSONRequest(t, router, http.MethodGet, "/api/v1/auth/me", jwt1, nil)
+		var me dto.AuthUserResponse
+		if err := json.Unmarshal(r.Body.Bytes(), &me); err != nil {
+			t.Fatalf("unmarshal /auth/me: %v", err)
+		}
+		return me.CurrencyDecimals
+	}
+	for _, hide := range []bool{true, false} {
+		rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", mainLedgerID), jwt1, dto.UpdateLedgerRequest{CurrencyID: usdID, HideCents: hide})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("set hide_cents=%v status = %d, body = %s", hide, rec.Code, rec.Body.String())
+		}
+		want := 2
+		if hide {
+			want = 0
+		}
+		if got := meDecimals(); got != want {
+			t.Fatalf("hide_cents=%v: /auth/me currency_decimals = %d, want %d", hide, got, want)
+		}
 	}
 
 	// 13g. LINE chat has its own ledger: setting it leaves the app's ledger alone, it cannot

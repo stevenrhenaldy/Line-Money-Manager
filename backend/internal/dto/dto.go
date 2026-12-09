@@ -59,6 +59,8 @@ type LedgerItem struct {
 	Active bool `json:"active"`
 	// LineDefault marks the ledger LINE chat saves to.
 	LineDefault bool `json:"line_default"`
+	// HideCents shows amounts in whole units; CurrencyDecimals is then 0.
+	HideCents bool `json:"hide_cents"`
 }
 
 type LedgerListResponse struct {
@@ -68,12 +70,14 @@ type LedgerListResponse struct {
 type CreateLedgerRequest struct {
 	Name       string `json:"name"`
 	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
+	HideCents  bool   `json:"hide_cents"`
 }
 
 type UpdateLedgerRequest struct {
 	Name       string `json:"name"`
 	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
 	Archived   bool   `json:"archived"`
+	HideCents  bool   `json:"hide_cents"`
 }
 
 type LiffAuthResponse struct {
