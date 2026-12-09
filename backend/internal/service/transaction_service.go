@@ -13,6 +13,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"gorm.io/datatypes"
+	"gorm.io/gorm"
 )
 
 func round2(v float64) float64 {
@@ -26,6 +27,9 @@ func ptrFloat(v float64) *float64 {
 var (
 	ErrForbidden   = errors.New("forbidden")
 	ErrInvalidDate = errors.New("invalid date format, expected YYYY-MM-DD")
+	// ErrLedgerUnavailable is returned when moving a transaction to a ledger that does
+	// not exist, belongs to someone else or is archived.
+	ErrLedgerUnavailable = errors.New("that ledger is not available")
 )
 
 type transactionRepository interface {
@@ -43,6 +47,11 @@ type userFinder interface {
 	FindByID(ctx context.Context, id uint64) (*model.User, error)
 }
 
+// ownedLedgerFinder finds a ledger only if it belongs to the user.
+type ownedLedgerFinder interface {
+	FindOwned(ctx context.Context, userID, ledgerID uint64) (*model.Ledger, error)
+}
+
 type categoryFinder interface {
 	FindCategoryByID(ctx context.Context, id uint64) (*model.Category, error)
 }
@@ -54,6 +63,7 @@ type TransactionService struct {
 	catLister      userCategoryLister
 	receiptScanner receiptScanner
 	merchantRules  merchantRuleStore
+	ledgerFinder   ownedLedgerFinder
 	searchSvc      *SearchService
 }
 
@@ -74,6 +84,11 @@ func (s *TransactionService) SetSearchService(searchSvc *SearchService) {
 }
 
 // SetCategoryFinder wires optional category ownership and type validation into TransactionService.
+// SetLedgerFinder enables moving transactions to another ledger on update.
+func (s *TransactionService) SetLedgerFinder(lf ownedLedgerFinder) {
+	s.ledgerFinder = lf
+}
+
 func (s *TransactionService) SetCategoryFinder(cf categoryFinder) {
 	s.catFinder = cf
 }
@@ -623,6 +638,7 @@ func toTransactionItem(tx model.Transaction, symbol string, decimals int) dto.Tr
 		CurrencySymbol:   symbol,
 		CurrencyDecimals: decimals,
 		Tags:             tx.TagList(),
+		LedgerID:         tx.LedgerID,
 	}
 }
 
@@ -707,15 +723,24 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 		return err
 	}
 
-	catChanged := tx.CategoryID == nil || *tx.CategoryID != req.CategoryID
-	if err := s.txRepo.UpdateFields(ctx, txID, map[string]any{
+	fields := map[string]any{
 		"type":        req.Type,
 		"date":        parsedDate,
 		"category_id": req.CategoryID,
 		"amount":      round2(req.Amount),
 		"note":        req.Note,
 		"tags":        datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),
-	}); err != nil {
+	}
+	if req.LedgerID != nil && *req.LedgerID != tx.LedgerID {
+		if err := s.checkMoveTarget(ctx, userID, *req.LedgerID); err != nil {
+			return err
+		}
+		// The amount moves as is: ledgers never convert between currencies.
+		fields["ledger_id"] = *req.LedgerID
+	}
+
+	catChanged := tx.CategoryID == nil || *tx.CategoryID != req.CategoryID
+	if err := s.txRepo.UpdateFields(ctx, txID, fields); err != nil {
 		return err
 	}
 	if req.Type == model.TypeExpense && catChanged && s.merchantRules != nil {
@@ -731,6 +756,24 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 		if loaded, err := s.txRepo.FindByID(ctx, txID); err == nil {
 			s.searchSvc.IndexTransactionAsync(loaded)
 		}
+	}
+	return nil
+}
+
+// checkMoveTarget allows moving a transaction only to one of the user's open ledgers.
+func (s *TransactionService) checkMoveTarget(ctx context.Context, userID, ledgerID uint64) error {
+	if s.ledgerFinder == nil {
+		return ErrLedgerUnavailable
+	}
+	ledger, err := s.ledgerFinder.FindOwned(ctx, userID, ledgerID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrLedgerUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	if ledger.Archived {
+		return ErrLedgerUnavailable
 	}
 	return nil
 }

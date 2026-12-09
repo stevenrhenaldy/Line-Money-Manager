@@ -587,3 +587,10 @@ export function activateLedger(id: number): Promise<LedgerItem> {
     method: 'POST',
   });
 }
+
+/** Makes a ledger the one LINE chat saves to; the ledger the app shows is unchanged. */
+export function setLineLedger(id: number): Promise<LedgerItem> {
+  return request<LedgerItem>(`/api/v1/ledgers/${id}/line-default`, {
+    method: 'POST',
+  });
+}

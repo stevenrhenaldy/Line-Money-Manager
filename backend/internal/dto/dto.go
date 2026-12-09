@@ -55,7 +55,10 @@ type LedgerItem struct {
 	CurrencySymbol   string  `json:"currency_symbol"`
 	CurrencyDecimals int     `json:"currency_decimals"`
 	Archived         bool    `json:"archived"`
-	Active           bool    `json:"active"`
+	// Active marks the ledger the web app shows and saves to.
+	Active bool `json:"active"`
+	// LineDefault marks the ledger LINE chat saves to.
+	LineDefault bool `json:"line_default"`
 }
 
 type LedgerListResponse struct {
@@ -89,6 +92,7 @@ type TransactionItem struct {
 	CurrencySymbol   string                `json:"currency_symbol"`
 	CurrencyDecimals int                   `json:"currency_decimals"`
 	Tags             []string              `json:"tags"`
+	LedgerID         uint64                `json:"ledger_id"`
 }
 
 type DailyTransactionGroup struct {
@@ -210,6 +214,8 @@ type UpdateTransactionRequest struct {
 	Amount     float64               `json:"amount" binding:"required,gt=0"`
 	Note       string                `json:"note" binding:"required,min=1,max=500"`
 	Tags       []string              `json:"tags,omitempty"`
+	// LedgerID moves the transaction to another of the user's open ledgers when set.
+	LedgerID *uint64 `json:"ledger_id,omitempty" binding:"omitempty,gt=0"`
 }
 
 type CreateTransactionRequest struct {

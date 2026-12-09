@@ -10,28 +10,38 @@
   } from '../lib/api';
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import { showLedgerSwitcher } from '../lib/ledgers';
   import { isInLiffClient, sendTextToChat } from '../lib/liff';
   import {
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
     type AuthUser,
     type Category,
+    type LedgerItem,
     type ReceiptScanResult,
     type TransactionType,
   } from '../lib/types';
+  import LedgerField from './ledgers/LedgerField.svelte';
   import ReceiptScannerCard from './transactions/ReceiptScannerCard.svelte';
 
   interface Props {
     user: AuthUser;
     transactionId?: number;
+    /** The user's ledgers; when editing, the transaction can move to another one. */
+    ledgers?: LedgerItem[];
     onUnauthorized: () => void;
   }
 
-  let { user, transactionId, onUnauthorized }: Props = $props();
+  let { user, transactionId, ledgers = [], onUnauthorized }: Props = $props();
 
   const isEdit = $derived(transactionId !== undefined);
   const lang = $derived(user.language_code);
-  const decimals = $derived(user.currency_decimals ?? 2);
+
+  // Ledger of the transaction being edited, and the one it will be saved to.
+  let originalLedgerId = $state<number | null>(null);
+  let ledgerId = $state<number | null>(null);
+  const selectedLedger = $derived(ledgers.find((l) => l.id === ledgerId));
+  const decimals = $derived(selectedLedger?.currency_decimals ?? user.currency_decimals ?? 2);
 
   let type = $state<TransactionType>(TRANSACTION_TYPE_EXPENSE);
   let date = $state(untrack(() => todayISO(user.timezone)));
@@ -56,7 +66,9 @@
 
   let deleteModalOpen = $state(false);
 
-  const activeCurrencySymbol = $derived(currencySymbol || user.currency_symbol || '$');
+  const activeCurrencySymbol = $derived(
+    selectedLedger?.currency_symbol || currencySymbol || user.currency_symbol || '$',
+  );
 
   let txLoadSeq = 0;
   let catLoadSeq = 0;
@@ -79,6 +91,8 @@
       tags = tx.tags ? [...tx.tags] : [];
       tagInput = '';
       currencySymbol = tx.currency_symbol;
+      originalLedgerId = tx.ledger_id ?? null;
+      ledgerId = originalLedgerId;
     } catch (err) {
       if (seq !== txLoadSeq) {
         return;
@@ -265,6 +279,7 @@
       note: note.trim(),
       tags,
       ...(!isEdit && invoiceNumber ? { invoice_number: invoiceNumber } : {}),
+      ...(isEdit && ledgerId !== null && ledgerId !== originalLedgerId ? { ledger_id: ledgerId } : {}),
       ...(shouldLearnReceipt && scannedSellerTaxID ? { seller_tax_id: scannedSellerTaxID } : {}),
       ...(shouldLearnReceipt && scannedMerchant ? { learn_merchant: scannedMerchant } : {}),
     };
@@ -453,6 +468,10 @@
             />
           </div>
         </div>
+
+        {#if isEdit && ledgerId !== null && originalLedgerId !== null && showLedgerSwitcher(ledgers)}
+          <LedgerField {lang} {ledgers} originalId={originalLedgerId} bind:value={ledgerId} disabled={saving} />
+        {/if}
 
         <div class="mb-3">
           <label for="tx-note" class="form-label fw-medium">{t(lang, 'tx.note')}</label>

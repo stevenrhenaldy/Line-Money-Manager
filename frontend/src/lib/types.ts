@@ -40,6 +40,7 @@ export interface TransactionItem {
   currency_symbol: string;
   currency_decimals: number;
   tags?: string[];
+  ledger_id?: number;
 }
 
 export interface DailyTransactionGroup {
@@ -168,6 +169,8 @@ export interface UpdateTransactionPayload {
   amount: number;
   note: string;
   tags?: string[];
+  /** Moves the transaction to another of the user's open ledgers. */
+  ledger_id?: number;
 }
 
 export interface ExportPayload {
@@ -455,7 +458,10 @@ export interface LedgerItem {
   currency_symbol: string;
   currency_decimals: number;
   archived: boolean;
+  /** The ledger the web app shows and saves to. */
   active: boolean;
+  /** The ledger LINE chat saves to. */
+  line_default: boolean;
 }
 
 export interface LedgerListResponse {

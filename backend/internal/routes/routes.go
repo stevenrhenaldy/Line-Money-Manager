@@ -180,6 +180,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					jsonProtected.POST("/ledgers", deps.LedgerCtrl.Create)
 					jsonProtected.PUT("/ledgers/:id", deps.LedgerCtrl.Update)
 					jsonProtected.POST("/ledgers/:id/activate", deps.LedgerCtrl.Activate)
+					jsonProtected.POST("/ledgers/:id/line-default", deps.LedgerCtrl.SetLineDefault)
 				}
 			}
 

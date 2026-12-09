@@ -23,6 +23,7 @@ var (
 	ErrLedgerLimitReached        = errors.New("ledger limit reached")
 	ErrLedgerArchived            = errors.New("archived ledgers cannot be made active")
 	ErrCannotArchiveActiveLedger = errors.New("the active ledger cannot be archived")
+	ErrCannotArchiveLineLedger   = errors.New("the ledger LINE chat saves to cannot be archived")
 )
 
 type ledgerStore interface {
@@ -36,6 +37,7 @@ type ledgerStore interface {
 type ledgerUserStore interface {
 	FindByID(ctx context.Context, id uint64) (*model.User, error)
 	SetActiveLedger(ctx context.Context, userID, ledgerID uint64) error
+	SetLineLedger(ctx context.Context, userID, ledgerID uint64) error
 	Invalidate(ctx context.Context, userID uint64)
 }
 
@@ -44,8 +46,9 @@ type ledgerCurrencyFinder interface {
 }
 
 // LedgerService manages a user's ledgers: separate books, each in its own currency.
-// Amounts are never converted between ledgers. The active ledger is stored on the user,
-// so the LINE bot and the web app always log to the same one.
+// Amounts are never converted between ledgers. The user has two current ledgers: the
+// active one the web app shows, and the one LINE chat saves to, so a trip ledger can
+// take quick prompts while the app browses another.
 type LedgerService struct {
 	ledgers    ledgerStore
 	users      ledgerUserStore
@@ -75,7 +78,7 @@ func (s *LedgerService) List(ctx context.Context, userID uint64) (*dto.LedgerLis
 	}
 	resp := &dto.LedgerListResponse{Ledgers: make([]dto.LedgerItem, 0, len(items))}
 	for i := range items {
-		resp.Ledgers = append(resp.Ledgers, toLedgerItem(&items[i], user.LedgerID()))
+		resp.Ledgers = append(resp.Ledgers, toLedgerItem(&items[i], user))
 	}
 	return resp, nil
 }
@@ -106,12 +109,12 @@ func (s *LedgerService) Create(ctx context.Context, userID uint64, req dto.Creat
 	if err != nil {
 		return nil, err
 	}
-	item := toLedgerItem(created, 0)
+	item := toLedgerItem(created, nil)
 	return &item, nil
 }
 
 // Update renames a ledger, changes its currency (a relabel: amounts are not converted)
-// or archives it. The active ledger cannot be archived.
+// or archives it. The active ledger and the LINE ledger cannot be archived.
 func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uint64, req dto.UpdateLedgerRequest) (*dto.LedgerItem, error) {
 	name, err := normalizeLedgerName(req.Name)
 	if err != nil {
@@ -124,9 +127,12 @@ func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uint64, req
 	if err != nil {
 		return nil, err
 	}
-	activeID := user.LedgerID()
+	activeID, lineID := user.LedgerID(), user.LineLedgerIDOrActive()
 	if req.Archived && ledgerID == activeID {
 		return nil, ErrCannotArchiveActiveLedger
+	}
+	if req.Archived && ledgerID == lineID {
+		return nil, ErrCannotArchiveLineLedger
 	}
 
 	updated, err := s.ledgers.UpdateOwned(ctx, userID, ledgerID, repository.LedgerUpdate{
@@ -137,17 +143,31 @@ func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uint64, req
 	if err != nil {
 		return nil, err
 	}
-	if ledgerID == activeID {
-		// The cached profile carries the active ledger's name and currency.
+	if ledgerID == activeID || ledgerID == lineID {
+		// The cached profile carries these ledgers' names and currencies.
 		s.users.Invalidate(ctx, userID)
 	}
-	item := toLedgerItem(updated, activeID)
+	item := toLedgerItem(updated, user)
 	return &item, nil
 }
 
-// Activate makes one of the user's unarchived ledgers the active one, for both the
-// web app and the LINE bot.
+// Activate makes one of the user's unarchived ledgers the one the web app shows and
+// saves to. Where LINE chat saves is unchanged.
 func (s *LedgerService) Activate(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error) {
+	return s.setCurrent(ctx, userID, ledgerID, s.users.SetActiveLedger)
+}
+
+// SetLineDefault makes one of the user's unarchived ledgers the one LINE chat saves to.
+// The ledger the web app shows is unchanged.
+func (s *LedgerService) SetLineDefault(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error) {
+	return s.setCurrent(ctx, userID, ledgerID, s.users.SetLineLedger)
+}
+
+func (s *LedgerService) setCurrent(
+	ctx context.Context,
+	userID, ledgerID uint64,
+	set func(ctx context.Context, userID, ledgerID uint64) error,
+) (*dto.LedgerItem, error) {
 	ledger, err := s.ledgers.FindOwned(ctx, userID, ledgerID)
 	if err != nil {
 		return nil, err
@@ -155,10 +175,14 @@ func (s *LedgerService) Activate(ctx context.Context, userID, ledgerID uint64) (
 	if ledger.Archived {
 		return nil, ErrLedgerArchived
 	}
-	if err := s.users.SetActiveLedger(ctx, userID, ledgerID); err != nil {
+	if err := set(ctx, userID, ledgerID); err != nil {
 		return nil, err
 	}
-	item := toLedgerItem(ledger, ledgerID)
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	item := toLedgerItem(ledger, user)
 	return &item, nil
 }
 
@@ -184,14 +208,19 @@ func normalizeLedgerName(raw string) (string, error) {
 	return name, nil
 }
 
-func toLedgerItem(ledger *model.Ledger, activeID uint64) dto.LedgerItem {
+// toLedgerItem maps a ledger for the API; user (may be nil) marks whether it is the
+// active ledger and the LINE ledger.
+func toLedgerItem(ledger *model.Ledger, user *model.User) dto.LedgerItem {
 	item := dto.LedgerItem{
 		ID:          ledger.ID,
 		Name:        ledger.Name,
 		DisplayName: ledger.DisplayName(),
 		CurrencyID:  ledger.CurrencyID,
 		Archived:    ledger.Archived,
-		Active:      ledger.ID == activeID,
+	}
+	if user != nil {
+		item.Active = ledger.ID == user.LedgerID()
+		item.LineDefault = ledger.ID == user.LineLedgerIDOrActive()
 	}
 	if ledger.Currency != nil {
 		item.CurrencyCode = ledger.Currency.Code

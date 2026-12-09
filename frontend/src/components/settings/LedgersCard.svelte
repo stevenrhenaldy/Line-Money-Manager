@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ApiError, createLedger, updateLedger } from '../../lib/api';
+  import { ApiError, createLedger, setLineLedger, updateLedger } from '../../lib/api';
   import { t } from '../../lib/i18n';
   import { ledgerLabel } from '../../lib/ledgers';
   import type { Currency, LedgerItem } from '../../lib/types';
@@ -138,6 +138,17 @@
       t(lang, 'ledgers.switched', { name: ledgerLabel(lang, ledger.display_name) }),
     );
   }
+
+  async function useForLine(ledger: LedgerItem): Promise<void> {
+    await run(
+      ledger.id,
+      async () => {
+        await setLineLedger(ledger.id);
+        await onLedgersChanged();
+      },
+      t(lang, 'ledgers.lineSet', { name: ledgerLabel(lang, ledger.display_name) }),
+    );
+  }
 </script>
 
 <div class="card card-compact border-0 shadow-sm">
@@ -209,20 +220,25 @@
               </div>
             </div>
           {:else}
-            <div class="d-flex align-items-center justify-content-between gap-2">
+            <div
+              class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2"
+            >
               <div class="min-w-0 d-flex align-items-center gap-2 flex-wrap">
                 <span class="fw-medium small text-break" class:text-body-secondary={ledger.archived}>
                   {ledgerLabel(lang, ledger.display_name)}
                 </span>
                 <span class="badge text-bg-secondary-subtle text-secondary-emphasis">{currencyText(ledger)}</span>
                 {#if ledger.active}
-                  <span class="badge text-bg-success">{t(lang, 'ledgers.active')}</span>
+                  <span class="badge text-bg-primary">{t(lang, 'ledgers.active')}</span>
+                {/if}
+                {#if ledger.line_default}
+                  <span class="badge text-bg-success">{t(lang, 'ledgers.lineBadge')}</span>
                 {/if}
                 {#if ledger.archived}
                   <span class="badge text-bg-light border">{t(lang, 'ledgers.archivedBadge')}</span>
                 {/if}
               </div>
-              <div class="d-flex gap-1 flex-shrink-0">
+              <div class="d-flex flex-wrap gap-1 flex-shrink-0">
                 {#if !ledger.active && !ledger.archived}
                   <button
                     type="button"
@@ -233,6 +249,16 @@
                     {t(lang, 'ledgers.use')}
                   </button>
                 {/if}
+                {#if !ledger.line_default && !ledger.archived}
+                  <button
+                    type="button"
+                    class="btn btn-outline-success btn-sm"
+                    disabled={busyId !== null}
+                    onclick={() => useForLine(ledger)}
+                  >
+                    {t(lang, 'ledgers.useForLine')}
+                  </button>
+                {/if}
                 <button
                   type="button"
                   class="btn btn-outline-secondary btn-sm"
@@ -241,7 +267,7 @@
                 >
                   {t(lang, 'ledgers.edit')}
                 </button>
-                {#if !ledger.active}
+                {#if !ledger.active && !ledger.line_default}
                   <button
                     type="button"
                     class="btn btn-outline-secondary btn-sm"

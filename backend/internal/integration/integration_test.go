@@ -177,6 +177,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"009_merchant_category_rules.sql",
 		"010_debts_iou_ledger.sql",
 		"011_ledgers.sql",
+		"012_line_ledger.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -263,8 +264,8 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 		t.Fatalf("expected DisplayName Alice, got %q", found.DisplayName)
 	}
 
-	const cacheKey = "user:v2:line:U_int_1"
-	idCacheKey := fmt.Sprintf("user:v2:id:%d", u.ID)
+	const cacheKey = "user:v3:line:U_int_1"
+	idCacheKey := fmt.Sprintf("user:v3:id:%d", u.ID)
 	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
 	if err != nil {
 		t.Fatalf("redis EXISTS: %v", err)
@@ -473,6 +474,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 
 	authSvc := service.NewAuthService(cfg, userRepo)
 	txSvc := service.NewTransactionService(txRepo, userRepo)
+	txSvc.SetLedgerFinder(ledgerRepo)
 	txSvc.SetCategoryFinder(refRepo)
 	merchantRuleSvc := service.NewMerchantRuleService(merchantRuleRepo, refRepo)
 	txSvc.SetMerchantRuleService(merchantRuleSvc)
@@ -1110,6 +1112,71 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 	if mainBudget.Overall == nil || mainBudget.Overall.Limit >= 2000000 {
 		t.Fatalf("main ledger budget = %+v, want the step 11 budget, not Bali's", mainBudget.Overall)
+	}
+
+	// 13g. LINE chat has its own ledger: setting it leaves the app's ledger alone, it cannot
+	// be archived, and only the owner can set it.
+	lineDefaultPath := fmt.Sprintf("/api/v1/ledgers/%d/line-default", bali.ID)
+	rec = doJSONRequest(t, router, http.MethodPost, lineDefaultPath, jwt2, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("u2 setting u1's LINE ledger: status = %d, want 404", rec.Code)
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, lineDefaultPath, jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("set LINE ledger status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	for _, l := range listLedgers(jwt1).Ledgers {
+		if (l.ID == mainLedgerID) != l.Active || (l.ID == bali.ID) != l.LineDefault {
+			t.Fatalf("ledger %+v: want the app on the main ledger and LINE on Bali", l)
+		}
+	}
+	if got := monthExpense(); got != mainExpense {
+		t.Fatalf("app ledger expense = %v after setting LINE ledger, want unchanged %v", got, mainExpense)
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("archive LINE ledger status = %d, want 400", rec.Code)
+	}
+
+	// 13h. Moving a transaction to another ledger, only to the user's own open ledgers.
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt1, dto.CreateTransactionRequest{
+		Type: model.TypeExpense, Date: today, CategoryID: catID, Amount: 30, Note: "logged in the wrong ledger",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST tx to move status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var toMove model.Transaction
+	if err := json.Unmarshal(rec.Body.Bytes(), &toMove); err != nil {
+		t.Fatalf("unmarshal tx to move: %v", err)
+	}
+	movePath := fmt.Sprintf("/api/v1/transactions/%d", toMove.ID)
+	moveTo := func(ledgerID uint64) *httptest.ResponseRecorder {
+		return doJSONRequest(t, router, http.MethodPut, movePath, jwt1, dto.UpdateTransactionRequest{
+			Type: model.TypeExpense, Date: today, CategoryID: catID, Amount: 30, Note: "logged in the wrong ledger", LedgerID: &ledgerID,
+		})
+	}
+	var u2LedgerID uint64
+	if err := db.Raw("SELECT active_ledger_id FROM users WHERE id = ?", u2.ID).Scan(&u2LedgerID).Error; err != nil || u2LedgerID == 0 {
+		t.Fatalf("find u2 ledger: id=%d err=%v", u2LedgerID, err)
+	}
+	if rec = moveTo(u2LedgerID); rec.Code != http.StatusBadRequest {
+		t.Fatalf("move into u2's ledger: status = %d, want 400", rec.Code)
+	}
+	if rec = moveTo(bali.ID); rec.Code != http.StatusOK {
+		t.Fatalf("move to Bali status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := monthExpense(); got != mainExpense {
+		t.Fatalf("main ledger expense after the move = %v, want %v", got, mainExpense)
+	}
+	rec = doJSONRequest(t, router, http.MethodGet, movePath, jwt1, nil)
+	var moved dto.TransactionItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &moved); err != nil || moved.LedgerID != bali.ID {
+		t.Fatalf("moved tx = %+v (err %v), want ledger %d", moved, err, bali.ID)
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/line-default", mainLedgerID), jwt1, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("LINE back to main status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
 	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})

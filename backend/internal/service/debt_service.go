@@ -92,8 +92,13 @@ func (s *DebtService) List(ctx context.Context, userID uint64, status string) (*
 	if err != nil {
 		return nil, err
 	}
+	return s.ListFor(ctx, user, status)
+}
 
-	allDebts, err := s.repo.ListByLedger(ctx, userID, user.LedgerID(), "")
+// ListFor lists IOUs in the user's active ledger. LINE chat passes the LINE view of the
+// user (model.User.ForLine) so it lists the LINE ledger.
+func (s *DebtService) ListFor(ctx context.Context, user *model.User, status string) (*dto.DebtListResponse, error) {
+	allDebts, err := s.repo.ListByLedger(ctx, user.ID, user.LedgerID(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -252,17 +257,22 @@ func (s *DebtService) Get(ctx context.Context, userID, debtID uint64) (*dto.Debt
 }
 
 func (s *DebtService) Create(ctx context.Context, userID uint64, req dto.CreateDebtRequest) (*dto.DebtItem, error) {
-	fields, err := s.parseDebtFields(ctx, userID, req.Direction, req.Counterparty, req.Amount, req.Date, req.DueDate, req.Note)
+	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	user, err := s.userRepo.FindByID(ctx, userID)
+	return s.CreateFor(ctx, user, req)
+}
+
+// CreateFor adds an IOU to the user's active ledger (the LINE ledger for the LINE view).
+func (s *DebtService) CreateFor(ctx context.Context, user *model.User, req dto.CreateDebtRequest) (*dto.DebtItem, error) {
+	fields, err := s.parseDebtFields(ctx, user.ID, req.Direction, req.Counterparty, req.Amount, req.Date, req.DueDate, req.Note)
 	if err != nil {
 		return nil, err
 	}
 
 	debt := &model.Debt{
-		UserID:          userID,
+		UserID:          user.ID,
 		LedgerID:        user.LedgerID(),
 		Direction:       fields.Direction,
 		Counterparty:    fields.Counterparty,
@@ -418,10 +428,11 @@ func (s *DebtService) Delete(ctx context.Context, userID, debtID uint64) error {
 	return nil
 }
 
-// ApplyBotPayment applies a repayment (full if amount == nil) across open IOUs for a counterparty FIFO.
+// ApplyBotPayment applies a repayment (full if amount == nil) across open IOUs for a
+// counterparty FIFO, in the user's active ledger (the LINE ledger for the LINE view).
 func (s *DebtService) ApplyBotPayment(
 	ctx context.Context,
-	userID uint64,
+	user *model.User,
 	counterparty string,
 	amount *float64,
 ) (appliedTotal float64, settledCount int, remainingOpen float64, displayName string, err error) {
@@ -430,10 +441,7 @@ func (s *DebtService) ApplyBotPayment(
 		return 0, 0, 0, "", ErrInvalidCounterparty
 	}
 
-	user, err := s.userRepo.FindByID(ctx, userID)
-	if err != nil {
-		return 0, 0, 0, display, err
-	}
+	userID := user.ID
 	debts, err := s.repo.FindOpenByCounterparty(ctx, userID, user.LedgerID(), key)
 	if err != nil {
 		return 0, 0, 0, display, err

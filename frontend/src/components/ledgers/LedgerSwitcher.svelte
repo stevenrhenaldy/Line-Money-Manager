@@ -107,7 +107,10 @@
           onclick={() => choose(ledger)}
         >
           <span class="text-truncate">{ledgerLabel(lang, ledger.display_name)}</span>
-          <span class="small flex-shrink-0" class:text-body-secondary={!ledger.active}>
+          <span class="small flex-shrink-0 d-flex align-items-center gap-2" class:text-body-secondary={!ledger.active}>
+            {#if ledger.line_default}
+              <span class="badge text-bg-success">{t(lang, 'ledgers.lineBadge')}</span>
+            {/if}
             {#if switchingId === ledger.id}
               <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
             {:else if ledger.display_name !== ledger.currency_code}

@@ -261,6 +261,7 @@
         <TransactionForm
           {user}
           transactionId={route.id}
+          {ledgers}
           onUnauthorized={handleUnauthorized}
         />
       {:else if route.name === 'export'}

@@ -102,6 +102,7 @@ func main() {
 	txSvc := service.NewTransactionService(txRepo, userRepo)
 	txSvc.SetCategoryFinder(refRepo)
 	txSvc.SetMerchantRuleService(merchantRuleSvc)
+	txSvc.SetLedgerFinder(ledgerRepo)
 	catSvc := service.NewCategoryService(refRepo)
 	searchSvc := service.NewSearchService(cfg, txRepo)
 	if searchSvc.Enabled() {

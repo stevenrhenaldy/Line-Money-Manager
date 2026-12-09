@@ -71,6 +71,20 @@ func (ctrl *LedgerController) Activate(c *gin.Context) {
 	c.JSON(http.StatusOK, item)
 }
 
+// SetLineDefault makes a ledger the one LINE chat saves to.
+func (ctrl *LedgerController) SetLineDefault(c *gin.Context) {
+	ledgerID, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	item, err := ctrl.svc.SetLineDefault(c.Request.Context(), middleware.GetAuthUserID(c), ledgerID)
+	if err != nil {
+		handleLedgerError(c, "set LINE ledger", err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
 func handleLedgerError(c *gin.Context, action string, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
@@ -79,7 +93,8 @@ func handleLedgerError(c *gin.Context, action string, err error) {
 		errors.Is(err, service.ErrInvalidLedgerCurrency),
 		errors.Is(err, service.ErrLedgerLimitReached),
 		errors.Is(err, service.ErrLedgerArchived),
-		errors.Is(err, service.ErrCannotArchiveActiveLedger):
+		errors.Is(err, service.ErrCannotArchiveActiveLedger),
+		errors.Is(err, service.ErrCannotArchiveLineLedger):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		logError(c, "ledger", action, err)

@@ -305,7 +305,8 @@ func parseIDParam(c *gin.Context) (uint64, bool) {
 func handleTransactionError(c *gin.Context, op string, err error) {
 	switch {
 	case errors.Is(err, service.ErrInvalidDate),
-		errors.Is(err, service.ErrInvalidCategoryType):
+		errors.Is(err, service.ErrInvalidCategoryType),
+		errors.Is(err, service.ErrLedgerUnavailable):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrForbidden):
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})

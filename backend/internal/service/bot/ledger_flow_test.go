@@ -29,14 +29,15 @@ func TestBuildLedgerSwitchMessage(t *testing.T) {
 		{ID: 1, DisplayName: "TWD", Active: true},
 		{ID: 2, DisplayName: "Bali trip with the whole family"},
 		{ID: 3, DisplayName: ""},
+		{ID: 4, DisplayName: "JPY", LineDefault: true},
 	}
-	msg := buildLedgerSwitchMessage("en", "TWD", ledgers)
-	if !strings.Contains(msg.Text, "TWD") {
+	msg := buildLedgerSwitchMessage("en", "JPY", ledgers)
+	if !strings.Contains(msg.Text, "JPY") {
 		t.Fatalf("text %q should name the current ledger", msg.Text)
 	}
 	items := msg.QuickReply.Items
-	if len(items) != 2 {
-		t.Fatalf("got %d quick replies, want 2 (the active ledger is left out)", len(items))
+	if len(items) != 3 {
+		t.Fatalf("got %d quick replies, want 3 (only the LINE ledger is left out, not the app's)", len(items))
 	}
 
 	first := items[0].Action.(*messaging_api.PostbackAction)
@@ -47,11 +48,11 @@ func TestBuildLedgerSwitchMessage(t *testing.T) {
 	if err := json.Unmarshal([]byte(first.Data), &data); err != nil {
 		t.Fatalf("postback data: %v", err)
 	}
-	if data["action"] != ledgerSwitchAction || data[ledgerSwitchIDField] != float64(2) {
+	if data["action"] != ledgerSwitchAction || data[ledgerSwitchIDField] != float64(1) {
 		t.Fatalf("postback data = %v", data)
 	}
 
-	unnamed := items[1].Action.(*messaging_api.PostbackAction)
+	unnamed := items[2].Action.(*messaging_api.PostbackAction)
 	if unnamed.Label != "Main" {
 		t.Fatalf("unnamed ledger label = %q, want the localized default", unnamed.Label)
 	}

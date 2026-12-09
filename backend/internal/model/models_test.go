@@ -43,3 +43,22 @@ func TestLedgerDisplayName(t *testing.T) {
 		}
 	}
 }
+
+func TestUserForLineUsesLineLedger(t *testing.T) {
+	twd := &Ledger{ID: 1, Currency: &Currency{Code: "TWD", Symbol: "NT$"}}
+	idr := &Ledger{ID: 2, Name: "Bali", Currency: &Currency{Code: "IDR", Symbol: "Rp"}}
+	u := &User{ID: 7, ActiveLedgerID: &twd.ID, ActiveLedger: twd, LineLedgerID: &idr.ID, LineLedger: idr}
+
+	line := u.ForLine()
+	if line.LedgerID() != 2 || line.CurrencySymbol() != "Rp" {
+		t.Fatalf("LINE view = ledger %d %q, want 2 Rp", line.LedgerID(), line.CurrencySymbol())
+	}
+	if u.LedgerID() != 1 || u.CurrencySymbol() != "NT$" {
+		t.Fatal("ForLine must not change the original user")
+	}
+
+	noLine := &User{ID: 8, ActiveLedgerID: &twd.ID, ActiveLedger: twd}
+	if noLine.ForLine() != noLine || noLine.LineLedgerIDOrActive() != 1 {
+		t.Fatal("without a LINE ledger, LINE chat follows the active ledger")
+	}
+}

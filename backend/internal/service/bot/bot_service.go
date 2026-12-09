@@ -90,17 +90,19 @@ type MerchantRuleStore interface {
 	LearnBestEffort(ctx context.Context, userID uint64, rawPattern string, categoryID uint64)
 }
 
-// DebtStore provides IOU ledger operations for LINE bot quick prompts.
+// DebtStore provides IOU ledger operations for LINE bot quick prompts. Methods taking a
+// user work in that user's active ledger, which for LINE chat is the LINE ledger.
 type DebtStore interface {
-	List(ctx context.Context, userID uint64, status string) (*dto.DebtListResponse, error)
-	Create(ctx context.Context, userID uint64, req dto.CreateDebtRequest) (*dto.DebtItem, error)
+	ListFor(ctx context.Context, user *model.User, status string) (*dto.DebtListResponse, error)
+	CreateFor(ctx context.Context, user *model.User, req dto.CreateDebtRequest) (*dto.DebtItem, error)
 	Delete(ctx context.Context, userID, debtID uint64) error
-	ApplyBotPayment(ctx context.Context, userID uint64, counterparty string, amount *float64) (float64, int, float64, string, error)
+	ApplyBotPayment(ctx context.Context, user *model.User, counterparty string, amount *float64) (float64, int, float64, string, error)
 }
 
-// BudgetChecker evaluates whether a newly created expense approaches or exceeds a budget.
+// BudgetChecker evaluates whether a newly created expense approaches or exceeds a budget
+// of the user's active ledger.
 type BudgetChecker interface {
-	CheckExpenseBudgetWarning(ctx context.Context, userID uint64, categoryID *uint64, txDate time.Time, langCode, currencySymbol string, decimals int) string
+	CheckExpenseBudgetWarning(ctx context.Context, user *model.User, categoryID *uint64, txDate time.Time, langCode string) string
 }
 
 type Service struct {
@@ -183,15 +185,7 @@ func (s *Service) expenseBudgetWarning(ctx context.Context, user *model.User, tx
 	if s.budgetChecker == nil || tx == nil || tx.Type != model.TypeExpense || tx.Date == nil {
 		return ""
 	}
-	return s.budgetChecker.CheckExpenseBudgetWarning(
-		ctx,
-		user.ID,
-		tx.CategoryID,
-		*tx.Date,
-		langCode,
-		user.CurrencySymbol(),
-		user.CurrencyDecimals(),
-	)
+	return s.budgetChecker.CheckExpenseBudgetWarning(ctx, user, tx.CategoryID, *tx.Date, langCode)
 }
 
 func (s *Service) semaphore() chan struct{} {
@@ -398,10 +392,12 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		return err
 	}
 
-	user, err := s.userRepo.FindByLineID(ctx, lineUserID)
+	found, err := s.userRepo.FindByLineID(ctx, lineUserID)
 	if err != nil {
 		return err
 	}
+	// LINE chat reads and writes the LINE ledger, not the ledger the app is showing.
+	user := found.ForLine()
 
 	// Onboarding: Language
 	if langRaw, ok := data["language"]; ok {
@@ -690,10 +686,12 @@ func (s *Service) handleMessage(ctx context.Context, e webhook.MessageEvent) err
 		return nil
 	}
 
-	user, err := s.userRepo.FindByLineID(ctx, lineUserID)
+	found, err := s.userRepo.FindByLineID(ctx, lineUserID)
 	if err != nil {
 		return err
 	}
+	// LINE chat reads and writes the LINE ledger, not the ledger the app is showing.
+	user := found.ForLine()
 	if user.OnboardingStep != model.OnboardingCompleted {
 		return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, nil)
 	}
@@ -749,7 +747,7 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 
 	if s.debtStore != nil {
 		if isDebtListCommand(text) {
-			summary, err := s.debtStore.List(ctx, user.ID, "open")
+			summary, err := s.debtStore.ListFor(ctx, user, "open")
 			if err != nil {
 				return err
 			}
@@ -757,7 +755,7 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 		}
 
 		if settleCmd, ok := ParseDebtSettleCommand(text); ok {
-			applied, settledCount, remainingOpen, person, err := s.debtStore.ApplyBotPayment(ctx, user.ID, settleCmd.Counterparty, settleCmd.Amount)
+			applied, settledCount, remainingOpen, person, err := s.debtStore.ApplyBotPayment(ctx, user, settleCmd.Counterparty, settleCmd.Amount)
 			if err != nil {
 				if errors.Is(err, service.ErrNoOpenDebtForPerson) {
 					return s.reply(replyToken, &messaging_api.TextMessage{
@@ -779,7 +777,7 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 		}
 
 		if debtEntry, ok := ParseDebtQuickEntry(text); ok {
-			created, err := s.debtStore.Create(ctx, user.ID, dto.CreateDebtRequest{
+			created, err := s.debtStore.CreateFor(ctx, user, dto.CreateDebtRequest{
 				Direction:    debtEntry.Direction,
 				Counterparty: debtEntry.Counterparty,
 				Amount:       debtEntry.Amount,

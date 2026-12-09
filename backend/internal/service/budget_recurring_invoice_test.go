@@ -359,7 +359,7 @@ func TestBudgetService_CheckExpenseBudgetWarning(t *testing.T) {
 				&fakeUserRepo{user: newTestUser(tc.lang, "NT$", 0, "UTC")},
 				nil,
 			)
-			got := svc.CheckExpenseBudgetWarning(context.Background(), 7, tc.catID, txDate, tc.lang, "NT$", 0)
+			got := svc.CheckExpenseBudgetWarning(context.Background(), newTestUser(tc.lang, "NT$", 0, "UTC"), tc.catID, txDate, tc.lang)
 			if tc.wantEmpty {
 				if got != "" {
 					t.Fatalf("expected empty warning, got %q", got)

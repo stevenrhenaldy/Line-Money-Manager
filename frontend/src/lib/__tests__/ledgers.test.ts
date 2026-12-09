@@ -14,6 +14,7 @@ function ledger(partial: Partial<LedgerItem> & Pick<LedgerItem, 'id'>): LedgerIt
     currency_decimals: 0,
     archived: false,
     active: false,
+    line_default: false,
     ...partial,
   };
 }

@@ -23,13 +23,14 @@ func NewUserRepository(db *gorm.DB, cache *database.Cache) *UserRepository {
 	return &UserRepository{db: db, cache: cache}
 }
 
-// Cache keys carry a version so entries cached before users had ledgers are never read.
+// Cache keys carry a version so entries cached with an older User shape (before
+// ledgers, before the LINE ledger) are never read.
 func userLineCacheKey(lineUserID string) string {
-	return fmt.Sprintf("user:v2:line:%s", lineUserID)
+	return fmt.Sprintf("user:v3:line:%s", lineUserID)
 }
 
 func userIDCacheKey(id uint64) string {
-	return fmt.Sprintf("user:v2:id:%d", id)
+	return fmt.Sprintf("user:v3:id:%d", id)
 }
 
 // loadUser reads a user with their language and currencies, giving them an active
@@ -41,6 +42,7 @@ func (r *UserRepository) loadUser(ctx context.Context, where string, arg any) (*
 			Preload("Language").
 			Preload("Currency").
 			Preload("ActiveLedger.Currency").
+			Preload("LineLedger.Currency").
 			Where(where, arg).
 			First(&u).Error
 		return &u, err
@@ -94,7 +96,11 @@ func (r *UserRepository) EnsureActiveLedger(ctx context.Context, userID uint64) 
 		if err != nil {
 			return err
 		}
-		return tx.Model(&model.User{}).Where("id = ?", userID).Update("active_ledger_id", ledger.ID).Error
+		updates := map[string]any{"active_ledger_id": ledger.ID}
+		if user.LineLedgerID == nil {
+			updates["line_ledger_id"] = ledger.ID
+		}
+		return tx.Model(&model.User{}).Where("id = ?", userID).Updates(updates).Error
 	})
 	if err != nil {
 		return err
@@ -108,6 +114,17 @@ func (r *UserRepository) EnsureActiveLedger(ctx context.Context, userID uint64) 
 func (r *UserRepository) SetActiveLedger(ctx context.Context, userID, ledgerID uint64) error {
 	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).
 		Updates(map[string]any{"active_ledger_id": ledgerID, "updated_at": time.Now()}).Error; err != nil {
+		return err
+	}
+	r.Invalidate(ctx, userID)
+	return nil
+}
+
+// SetLineLedger sets the ledger LINE chat saves to. The caller must have checked that
+// the ledger belongs to the user and is not archived.
+func (r *UserRepository) SetLineLedger(ctx context.Context, userID, ledgerID uint64) error {
+	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).
+		Updates(map[string]any{"line_ledger_id": ledgerID, "updated_at": time.Now()}).Error; err != nil {
 		return err
 	}
 	r.Invalidate(ctx, userID)

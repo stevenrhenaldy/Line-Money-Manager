@@ -23,10 +23,11 @@ const (
 	ledgerSwitchIDField = "ledger_id"
 )
 
-// LedgerStore lists and switches the user's ledgers (separate books, one currency each).
+// LedgerStore lists the user's ledgers (separate books, one currency each) and sets
+// the one LINE chat saves to.
 type LedgerStore interface {
 	List(ctx context.Context, userID uint64) (*dto.LedgerListResponse, error)
-	Activate(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error)
+	SetLineDefault(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error)
 }
 
 // SetLedgerService enables the "ledger" command and ledger names in save confirmations.
@@ -66,7 +67,9 @@ func (s *Service) openLedgers(ctx context.Context, userID uint64) ([]dto.LedgerI
 	return open, nil
 }
 
-// handleLedgerCommand replies with the current ledger and quick replies to switch.
+// handleLedgerCommand replies with the ledger LINE chat saves to and quick replies to
+// switch it. The user is the LINE view (see model.User.ForLine), so its active ledger is
+// the LINE ledger.
 func (s *Service) handleLedgerCommand(ctx context.Context, replyToken string, user *model.User) error {
 	langCode := user.LanguageCode()
 	ledgers, err := s.openLedgers(ctx, user.ID)
@@ -83,7 +86,7 @@ func (s *Service) handleLedgerCommand(ctx context.Context, replyToken string, us
 func buildLedgerSwitchMessage(langCode, current string, ledgers []dto.LedgerItem) *messaging_api.TextMessage {
 	items := make([]messaging_api.QuickReplyItem, 0, maxQuickReplyItems)
 	for _, l := range ledgers {
-		if l.Active {
+		if l.LineDefault {
 			continue
 		}
 		if len(items) == maxQuickReplyItems {
@@ -104,15 +107,16 @@ func buildLedgerSwitchMessage(langCode, current string, ledgers []dto.LedgerItem
 	}
 }
 
-// handleLedgerSwitch activates the ledger picked from the quick replies. The ledger
-// service checks that it belongs to the user and is not archived.
+// handleLedgerSwitch makes the ledger picked from the quick replies the one LINE chat
+// saves to; the ledger the web app shows is unchanged. The ledger service checks that
+// it belongs to the user and is not archived.
 func (s *Service) handleLedgerSwitch(ctx context.Context, replyToken string, user *model.User, data map[string]any) error {
 	langCode := user.LanguageCode()
 	idFloat, ok := data[ledgerSwitchIDField].(float64)
 	if !ok || idFloat <= 0 {
 		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "ledger_not_found")})
 	}
-	item, err := s.ledgerStore.Activate(ctx, user.ID, uint64(idFloat))
+	item, err := s.ledgerStore.SetLineDefault(ctx, user.ID, uint64(idFloat))
 	if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, service.ErrLedgerArchived) {
 		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "ledger_not_found")})
 	}

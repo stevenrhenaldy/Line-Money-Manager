@@ -76,6 +76,7 @@ func (f *fakeLedgerStore) UpdateOwned(ctx context.Context, userID, ledgerID uint
 type fakeLedgerUsers struct {
 	user        *model.User
 	activated   uint64
+	lineSet     uint64
 	invalidated bool
 }
 
@@ -86,6 +87,12 @@ func (f *fakeLedgerUsers) FindByID(_ context.Context, _ uint64) (*model.User, er
 func (f *fakeLedgerUsers) SetActiveLedger(_ context.Context, _, ledgerID uint64) error {
 	f.activated = ledgerID
 	f.user.ActiveLedgerID = &ledgerID
+	return nil
+}
+
+func (f *fakeLedgerUsers) SetLineLedger(_ context.Context, _, ledgerID uint64) error {
+	f.lineSet = ledgerID
+	f.user.LineLedgerID = &ledgerID
 	return nil
 }
 
@@ -110,7 +117,7 @@ func newLedgerTestService() (*LedgerService, *fakeLedgerStore, *fakeLedgerUsers)
 		model.Ledger{ID: 12, UserID: 7, Name: "Old", CurrencyID: &idr, Archived: true},
 		model.Ledger{ID: 20, UserID: 8, Name: "Someone else", CurrencyID: &twd},
 	)
-	users := &fakeLedgerUsers{user: &model.User{ID: 7, ActiveLedgerID: ptrUint64(10)}}
+	users := &fakeLedgerUsers{user: &model.User{ID: 7, ActiveLedgerID: ptrUint64(10), LineLedgerID: ptrUint64(10)}}
 	return newLedgerServiceWithDeps(store, users, fakeCurrencyFinder{}), store, users
 }
 
@@ -208,5 +215,36 @@ func TestLedgerService_Activate(t *testing.T) {
 	}
 	if users.activated != 11 {
 		t.Fatalf("failed activations changed the active ledger to %d", users.activated)
+	}
+}
+
+func TestLedgerService_SetLineDefaultLeavesAppLedger(t *testing.T) {
+	svc, _, users := newLedgerTestService()
+	ctx := context.Background()
+
+	item, err := svc.SetLineDefault(ctx, 7, 11)
+	if err != nil || !item.LineDefault || item.Active {
+		t.Fatalf("set LINE ledger: item = %+v, err = %v", item, err)
+	}
+	if users.lineSet != 11 || users.activated != 0 {
+		t.Fatalf("LINE ledger = %d, app ledger changed to %d; want 11 and unchanged", users.lineSet, users.activated)
+	}
+	if _, err := svc.SetLineDefault(ctx, 7, 12); !errors.Is(err, ErrLedgerArchived) {
+		t.Fatalf("archived: err = %v, want ErrLedgerArchived", err)
+	}
+	if _, err := svc.SetLineDefault(ctx, 7, 20); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("another user's ledger: err = %v, want not found", err)
+	}
+
+	resp, err := svc.List(ctx, 7)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if !resp.Ledgers[0].Active || resp.Ledgers[0].LineDefault || !resp.Ledgers[1].LineDefault {
+		t.Fatalf("list = %+v, want app on 10 and LINE on 11", resp.Ledgers)
+	}
+
+	if _, err := svc.Update(ctx, 7, 11, dto.UpdateLedgerRequest{CurrencyID: 2, Archived: true}); !errors.Is(err, ErrCannotArchiveLineLedger) {
+		t.Fatalf("archive LINE ledger: err = %v, want ErrCannotArchiveLineLedger", err)
 	}
 }

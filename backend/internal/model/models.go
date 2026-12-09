@@ -108,10 +108,16 @@ type User struct {
 	Language    *Language `gorm:"foreignKey:LanguageID" json:"language,omitempty"`
 	// CurrencyID is the currency picked at onboarding, used for new ledgers.
 	// Amounts are shown in the active ledger's currency (see CurrencySymbol).
-	CurrencyID     *uint64   `json:"currency_id"`
-	Currency       *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
-	ActiveLedgerID *uint64   `json:"active_ledger_id"`
-	ActiveLedger   *Ledger   `gorm:"foreignKey:ActiveLedgerID" json:"active_ledger,omitempty"`
+	CurrencyID *uint64   `json:"currency_id"`
+	Currency   *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
+	// ActiveLedgerID is the ledger the web app shows and saves to.
+	ActiveLedgerID *uint64 `json:"active_ledger_id"`
+	ActiveLedger   *Ledger `gorm:"foreignKey:ActiveLedgerID" json:"active_ledger,omitempty"`
+	// LineLedgerID is the ledger LINE chat saves to, chosen separately so browsing
+	// another ledger in the app does not move where quick prompts go. NULL follows
+	// the active ledger.
+	LineLedgerID   *uint64   `json:"line_ledger_id"`
+	LineLedger     *Ledger   `gorm:"foreignKey:LineLedgerID" json:"line_ledger,omitempty"`
 	Timezone       string    `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
 	CarrierCode    string    `gorm:"size:16;not null;default:''" json:"carrier_code"`
 	OnboardingStep int16     `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
@@ -125,6 +131,28 @@ func (u *User) LedgerID() uint64 {
 		return *u.ActiveLedgerID
 	}
 	return 0
+}
+
+// LineLedgerIDOrActive returns the ledger LINE chat saves to: the LINE ledger if set,
+// else the active ledger.
+func (u *User) LineLedgerIDOrActive() uint64 {
+	if u != nil && u.LineLedgerID != nil {
+		return *u.LineLedgerID
+	}
+	return u.LedgerID()
+}
+
+// ForLine returns a copy of the user whose active ledger is the LINE ledger, so code
+// serving LINE chat reads and writes that ledger and shows its currency. It returns the
+// user itself when no separate LINE ledger is loaded.
+func (u *User) ForLine() *User {
+	if u == nil || u.LineLedgerID == nil || u.LineLedger == nil {
+		return u
+	}
+	c := *u
+	c.ActiveLedgerID = u.LineLedgerID
+	c.ActiveLedger = u.LineLedger
+	return &c
 }
 
 // activeCurrency is the active ledger's currency, falling back to the onboarding currency.

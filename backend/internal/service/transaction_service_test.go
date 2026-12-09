@@ -22,6 +22,7 @@ type fakeTxRepo struct {
 	catAggRows    []repository.CategoryAggregateRow
 	catAggErr     error
 	findByIDTx    *model.Transaction
+	updatedFields map[string]any
 	calledYear    int
 	calledMonth   int
 	calledUserID  uint64
@@ -49,7 +50,10 @@ func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID, ledgerID ui
 	}
 	return f.monthlyItems, nil
 }
-func (f *fakeTxRepo) UpdateFields(_ context.Context, _ uint64, _ map[string]any) error { return nil }
+func (f *fakeTxRepo) UpdateFields(_ context.Context, _ uint64, fields map[string]any) error {
+	f.updatedFields = fields
+	return nil
+}
 func (f *fakeTxRepo) DeleteByID(_ context.Context, _ uint64) (int64, error)             { return 0, nil }
 func (f *fakeTxRepo) SearchCompleted(_ context.Context, _, _ uint64, _ string, _ *model.TransactionType, _ *uint64, _ int) ([]model.Transaction, error) {
 	return nil, nil
@@ -499,5 +503,61 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 		Date:       "2026-03-01",
 	}); err != nil {
 		t.Fatalf("UpdateOwned with global category failed: %v", err)
+	}
+}
+
+type fakeOwnedLedgers map[uint64]*model.Ledger
+
+func (f fakeOwnedLedgers) FindOwned(_ context.Context, userID, ledgerID uint64) (*model.Ledger, error) {
+	l, ok := f[ledgerID]
+	if !ok || l.UserID != userID {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return l, nil
+}
+
+func TestTransactionService_UpdateOwnedMovesToAnotherLedger(t *testing.T) {
+	ownerID := uint64(1)
+	txRepo := &fakeTxRepo{findByIDTx: &model.Transaction{ID: 10, UserID: ownerID, LedgerID: 100, Type: model.TypeExpense}}
+	svc := &TransactionService{txRepo: txRepo, userRepo: &fakeUserRepo{user: &model.User{ID: ownerID}}}
+	svc.SetCategoryFinder(&fakeTxCategoryFinder{categories: map[uint64]*model.Category{
+		1: {ID: 1, Type: model.TypeExpense, Name: "food"},
+	}})
+	svc.SetLedgerFinder(fakeOwnedLedgers{
+		100: {ID: 100, UserID: ownerID},
+		101: {ID: 101, UserID: ownerID},
+		102: {ID: 102, UserID: ownerID, Archived: true},
+		200: {ID: 200, UserID: 2},
+	})
+	ctx := context.Background()
+	req := func(ledgerID uint64) dto.UpdateTransactionRequest {
+		return dto.UpdateTransactionRequest{
+			Type: model.TypeExpense, CategoryID: 1, Amount: 50, Date: "2026-03-01", Note: "lunch", LedgerID: &ledgerID,
+		}
+	}
+
+	if err := svc.UpdateOwned(ctx, ownerID, 10, req(101)); err != nil {
+		t.Fatalf("move to own ledger: %v", err)
+	}
+	if txRepo.updatedFields["ledger_id"] != uint64(101) {
+		t.Fatalf("updated fields = %v, want ledger_id 101", txRepo.updatedFields)
+	}
+
+	for _, target := range []uint64{102, 200, 999} {
+		txRepo.updatedFields = nil
+		if err := svc.UpdateOwned(ctx, ownerID, 10, req(target)); !errors.Is(err, ErrLedgerUnavailable) {
+			t.Fatalf("move to ledger %d: err = %v, want ErrLedgerUnavailable", target, err)
+		}
+		if txRepo.updatedFields != nil {
+			t.Fatalf("move to ledger %d must not save anything", target)
+		}
+	}
+
+	txRepo.updatedFields = nil
+	if err := svc.UpdateOwned(ctx, ownerID, 10, req(100)); err != nil {
+		t.Fatalf("same ledger: %v", err)
+	}
+	if _, moved := txRepo.updatedFields["ledger_id"]; moved {
+		t.Fatal("keeping the same ledger should not write ledger_id")
 	}
 }

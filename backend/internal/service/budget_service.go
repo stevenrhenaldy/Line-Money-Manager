@@ -89,6 +89,12 @@ func (s *BudgetService) GetStatus(ctx context.Context, userID uint64, year, mont
 	if err != nil {
 		return nil, err
 	}
+	return s.statusFor(ctx, user, year, month)
+}
+
+// statusFor reports budget use in the user's active ledger (the LINE ledger for the LINE
+// view of the user, see model.User.ForLine).
+func (s *BudgetService) statusFor(ctx context.Context, user *model.User, year, month int) (*dto.BudgetStatusResponse, error) {
 	if year == 0 || month == 0 {
 		now := user.Now()
 		if year == 0 {
@@ -99,12 +105,12 @@ func (s *BudgetService) GetStatus(ctx context.Context, userID uint64, year, mont
 		}
 	}
 
-	budgets, err := s.budgetRepo.ListByLedger(ctx, userID, user.LedgerID())
+	budgets, err := s.budgetRepo.ListByLedger(ctx, user.ID, user.LedgerID())
 	if err != nil {
 		return nil, err
 	}
 
-	txs, err := s.txRepo.ListCompletedByMonth(ctx, userID, user.LedgerID(), year, month)
+	txs, err := s.txRepo.ListCompletedByMonth(ctx, user.ID, user.LedgerID(), year, month)
 	if err != nil {
 		return nil, err
 	}
@@ -188,16 +194,16 @@ func (s *BudgetService) Delete(ctx context.Context, userID, id uint64) error {
 
 // CheckExpenseBudgetWarning evaluates whether a newly recorded expense causes a matching
 // category budget or the overall monthly budget to reach >=80% or >=100%, returning a
-// localized warning string for the LINE Bot reply (or "" when below threshold).
+// localized warning string for the LINE Bot reply (or "" when below threshold). It checks
+// the budgets of the user's active ledger, which for the LINE view is the LINE ledger.
 func (s *BudgetService) CheckExpenseBudgetWarning(
 	ctx context.Context,
-	userID uint64,
+	user *model.User,
 	categoryID *uint64,
 	txDate time.Time,
-	langCode, currencySymbol string,
-	decimals int,
+	langCode string,
 ) string {
-	status, err := s.GetStatus(ctx, userID, txDate.Year(), int(txDate.Month()))
+	status, err := s.statusFor(ctx, user, txDate.Year(), int(txDate.Month()))
 	if err != nil || status == nil {
 		return ""
 	}
@@ -231,6 +237,7 @@ func (s *BudgetService) CheckExpenseBudgetWarning(
 		return ""
 	}
 
+	currencySymbol, decimals := status.CurrencySymbol, status.CurrencyDecimals
 	spentStr := money.Format(triggered.Spent, decimals)
 	limitStr := money.Format(triggered.Limit, decimals)
 
