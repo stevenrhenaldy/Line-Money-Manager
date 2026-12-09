@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fitText } from '../../lib/fitText';
   import { formatNumber } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import type { AnalyticsSummary } from '../../lib/types';
@@ -24,7 +25,12 @@
   }
 </script>
 
-<div class="row g-3 mb-3">
+<div
+  class="row g-3 mb-3"
+  use:fitText={{
+    text: `${symbol} ${summary.income} ${summary.expense} ${summary.daily_avg_expense} ${decimals}`,
+  }}
+>
   <div class="col-6 col-md-3">
     <div class="card card-compact border-0 shadow-sm h-100">
       <div class="card-body p-3">
@@ -59,7 +65,7 @@
     <div class="card card-compact border-0 shadow-sm h-100">
       <div class="card-body p-3">
         <div class="text-body-secondary small mb-1">{t(lang, 'dashboard.income')}</div>
-        <div class="fs-5 fw-bold text-success text-truncate">
+        <div class="fs-5 fw-bold text-success" data-fit-text>
           {symbol}{formatNumber(summary.income, decimals)}
         </div>
         {#if summary.income_mom_pct !== null}
@@ -84,7 +90,7 @@
     <div class="card card-compact border-0 shadow-sm h-100">
       <div class="card-body p-3">
         <div class="text-body-secondary small mb-1">{t(lang, 'dashboard.expenses')}</div>
-        <div class="fs-5 fw-bold text-danger text-truncate">
+        <div class="fs-5 fw-bold text-danger" data-fit-text>
           {symbol}{formatNumber(summary.expense, decimals)}
         </div>
         {#if summary.expense_mom_pct !== null}
@@ -109,7 +115,7 @@
     <div class="card card-compact border-0 shadow-sm h-100">
       <div class="card-body p-3">
         <div class="text-body-secondary small mb-1">{t(lang, 'analytics.dailyAvgSpend')}</div>
-        <div class="fs-5 fw-bold text-body text-truncate">
+        <div class="fs-5 fw-bold text-body" data-fit-text>
           {symbol}{formatNumber(summary.daily_avg_expense, decimals)}
         </div>
         <div class="mt-1 text-body-secondary" style="font-size: 0.72rem;">

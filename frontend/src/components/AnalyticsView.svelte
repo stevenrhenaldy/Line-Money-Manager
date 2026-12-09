@@ -6,7 +6,7 @@
     getTransactionAnalytics,
     getTransactionTrends,
   } from '../lib/api';
-  import { formatMonthYear, formatNumber, todayISO } from '../lib/format';
+  import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
   import type {
     AnalyticsResponse,
@@ -20,6 +20,7 @@
   import DailySpendingSection from './analytics/DailySpendingSection.svelte';
   import ShareAnalyticsModal from './analytics/ShareAnalyticsModal.svelte';
   import BudgetStatusCard from './BudgetStatusCard.svelte';
+  import MonthNav from './MonthNav.svelte';
   import SpendingBreakdown, { type BreakdownEntry } from './SpendingBreakdown.svelte';
   import TrendChart from './TrendChart.svelte';
 
@@ -57,7 +58,6 @@
   let shareModalOpen = $state(false);
 
   const lang = $derived(user.language_code);
-  const monthLabel = $derived(formatMonthYear(year, month, lang));
   const symbol = $derived(
     analyticsData?.currency_symbol || trendsData?.currency_symbol || user.currency_symbol || '$',
   );
@@ -131,24 +131,6 @@
     void loadTrends(trendMonths);
   });
 
-  function prevMonth(): void {
-    if (month === 1) {
-      month = 12;
-      year -= 1;
-    } else {
-      month -= 1;
-    }
-  }
-
-  function nextMonth(): void {
-    if (month === 12) {
-      month = 1;
-      year += 1;
-    } else {
-      month += 1;
-    }
-  }
-
   function mapBreakdown(items: CategoryBreakdownItem[] | undefined): BreakdownEntry[] {
     if (!items || items.length === 0) {
       return [];
@@ -187,27 +169,7 @@
   </div>
 
   <div class="d-flex align-items-center gap-2 flex-wrap">
-    <div class="btn-group" role="group" aria-label={t(lang, 'dashboard.monthNav')}>
-      <button
-        type="button"
-        class="btn btn-outline-secondary btn-sm px-3"
-        aria-label={t(lang, 'analytics.prevMonth')}
-        onclick={prevMonth}
-      >
-        &lt;
-      </button>
-      <span class="btn month-label border btn-sm fw-semibold px-3 pe-none">
-        {monthLabel}
-      </span>
-      <button
-        type="button"
-        class="btn btn-outline-secondary btn-sm px-3"
-        aria-label={t(lang, 'analytics.nextMonth')}
-        onclick={nextMonth}
-      >
-        &gt;
-      </button>
-    </div>
+    <MonthNav {lang} timezone={user.timezone} bind:year bind:month />
 
     <button
       id="share-analytics-btn"

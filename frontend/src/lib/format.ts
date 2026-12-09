@@ -43,6 +43,13 @@ export function formatMonthYear(year: number, month: number, langCode = 'en'): s
   }).format(date);
 }
 
+/** Short month name (e.g. "Jan", "1月", "Jan") for the month picker. */
+export function formatMonthShort(month: number, langCode = 'en'): string {
+  return new Intl.DateTimeFormat(resolveLocale(langCode), { month: 'short' }).format(
+    new Date(2000, month - 1, 1),
+  );
+}
+
 export function capitalize(s: string): string {
   const trimmed = s.trim();
   if (!trimmed) {

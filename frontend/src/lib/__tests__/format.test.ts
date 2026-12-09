@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import {
   capitalize,
   formatDayHeader,
+  formatMonthShort,
   formatMonthYear,
   formatNumber,
   todayISO,
@@ -54,6 +55,15 @@ describe('formatMonthYear', () => {
     assert.equal(formatMonthYear(2026, 1, 'en'), 'January 2026');
     assert.match(formatMonthYear(2026, 1, 'zh-TW'), /2026/);
     assert.match(formatMonthYear(2026, 1, 'id'), /2026/);
+  });
+});
+
+describe('formatMonthShort', () => {
+  it('gives a short month name for the picker in each locale', () => {
+    assert.equal(formatMonthShort(1, 'en'), 'Jan');
+    assert.equal(formatMonthShort(12, 'en'), 'Dec');
+    assert.match(formatMonthShort(3, 'zh-TW'), /3/);
+    assert.ok(formatMonthShort(8, 'id').length > 0);
   });
 });
 

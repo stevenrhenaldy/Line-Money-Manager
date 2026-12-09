@@ -28,10 +28,12 @@
     type TransactionItem,
     type TransactionType,
   } from '../lib/types';
+  import { fitText } from '../lib/fitText';
   import BudgetStatusCard from './BudgetStatusCard.svelte';
   import CarrierBarcodeCard from './CarrierBarcodeCard.svelte';
   import BulkActionBar from './dashboard/BulkActionBar.svelte';
   import DashboardFilterBar from './dashboard/DashboardFilterBar.svelte';
+  import MonthNav from './MonthNav.svelte';
   import TransactionDayList from './dashboard/TransactionDayList.svelte';
   import SpendingBreakdown from './SpendingBreakdown.svelte';
 
@@ -102,6 +104,18 @@
 
   const lang = $derived(user.language_code);
   const monthLabel = $derived(formatMonthYear(year, month, lang));
+
+  /** Formats a summary amount, or dots while amounts are hidden. */
+  function summaryAmount(value: number): string {
+    if (hideAmounts) {
+      return '••••••';
+    }
+    return `${value < 0 ? '-' : ''}${currencySymbol}${formatNumber(Math.abs(value), decimals)}`;
+  }
+
+  const incomeText = $derived(summaryAmount(data?.summary.income ?? 0));
+  const expenseText = $derived(summaryAmount(data?.summary.expense ?? 0));
+  const balanceText = $derived(summaryAmount(data?.summary.balance ?? 0));
   const currencySymbol = $derived(
     data?.summary.currency_symbol || user.currency_symbol || '$',
   );
@@ -484,24 +498,6 @@
     };
   });
 
-  function prevMonth(): void {
-    if (month === 1) {
-      month = 12;
-      year -= 1;
-    } else {
-      month -= 1;
-    }
-  }
-
-  function nextMonth(): void {
-    if (month === 12) {
-      month = 1;
-      year += 1;
-    } else {
-      month += 1;
-    }
-  }
-
   function openTransaction(id: number): void {
     window.location.hash = `#/transactions/${id}`;
   }
@@ -575,27 +571,7 @@
 </script>
 
 <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-  <div class="btn-group" role="group" aria-label={t(lang, 'dashboard.monthNav')}>
-    <button
-      type="button"
-      class="btn btn-outline-secondary btn-sm px-3"
-      aria-label={t(lang, 'dashboard.prevMonth')}
-      onclick={prevMonth}
-    >
-      &lt;
-    </button>
-    <span class="btn month-label border btn-sm fw-semibold px-3 pe-none text-nowrap">
-      {monthLabel}
-    </span>
-    <button
-      type="button"
-      class="btn btn-outline-secondary btn-sm px-3"
-      aria-label={t(lang, 'dashboard.nextMonth')}
-      onclick={nextMonth}
-    >
-      &gt;
-    </button>
-  </div>
+  <MonthNav {lang} timezone={user.timezone} bind:year bind:month />
 
   <div class="d-flex align-items-center gap-2">
     <button
@@ -644,14 +620,15 @@
   </div>
 </div>
 
-<div class="row g-2 mb-3">
+<div
+  class="row g-2 mb-3"
+  use:fitText={{ text: `${incomeText} ${expenseText} ${balanceText}` }}
+>
   <div class="col-4">
     <div class="card card-compact summary-card border-0 shadow-sm h-100">
       <div class="card-body">
         <div class="text-body-secondary small">{t(lang, 'dashboard.income')}</div>
-        <div class="fw-bold text-success text-truncate">
-          {hideAmounts ? '••••••' : `${currencySymbol}${formatNumber(data?.summary.income ?? 0, decimals)}`}
-        </div>
+        <div class="fw-bold text-success" data-fit-text>{incomeText}</div>
       </div>
     </div>
   </div>
@@ -660,9 +637,7 @@
     <div class="card card-compact summary-card border-0 shadow-sm h-100">
       <div class="card-body">
         <div class="text-body-secondary small">{t(lang, 'dashboard.expenses')}</div>
-        <div class="fw-bold text-danger text-truncate">
-          {hideAmounts ? '••••••' : `${currencySymbol}${formatNumber(data?.summary.expense ?? 0, decimals)}`}
-        </div>
+        <div class="fw-bold text-danger" data-fit-text>{expenseText}</div>
       </div>
     </div>
   </div>
@@ -672,16 +647,12 @@
       <div class="card-body">
         <div class="text-body-secondary small">{t(lang, 'dashboard.balance')}</div>
         <div
-          class="fw-bold text-truncate"
+          class="fw-bold"
           class:text-primary={(data?.summary.balance ?? 0) >= 0}
           class:text-danger={(data?.summary.balance ?? 0) < 0}
+          data-fit-text
         >
-          {hideAmounts
-            ? '••••••'
-            : `${(data?.summary.balance ?? 0) < 0 ? '-' : ''}${currencySymbol}${formatNumber(
-                Math.abs(data?.summary.balance ?? 0),
-                decimals,
-              )}`}
+          {balanceText}
         </div>
       </div>
     </div>
