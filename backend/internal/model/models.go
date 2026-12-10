@@ -42,6 +42,13 @@ const (
 	FrequencyMonthly = "monthly"
 )
 
+// Chat menu choices for LINE. Auto follows the web app theme.
+const (
+	ChatMenuAuto  = "auto"
+	ChatMenuLight = "light"
+	ChatMenuDark  = "dark"
+)
+
 type Language struct {
 	ID        uint64    `gorm:"primaryKey" json:"id"`
 	Code      string    `gorm:"size:16;uniqueIndex;not null" json:"code"`
@@ -136,13 +143,19 @@ type User struct {
 	// LineLedgerID is the ledger LINE chat saves to, chosen separately so browsing
 	// another ledger in the app does not move where quick prompts go. NULL follows
 	// the active ledger.
-	LineLedgerID   *uint64   `json:"line_ledger_id"`
-	LineLedger     *Ledger   `gorm:"foreignKey:LineLedgerID" json:"line_ledger,omitempty"`
-	Timezone       string    `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
-	CarrierCode    string    `gorm:"size:16;not null;default:''" json:"carrier_code"`
-	OnboardingStep int16     `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	LineLedgerID   *uint64 `json:"line_ledger_id"`
+	LineLedger     *Ledger `gorm:"foreignKey:LineLedgerID" json:"line_ledger,omitempty"`
+	Timezone       string  `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
+	CarrierCode    string  `gorm:"size:16;not null;default:''" json:"carrier_code"`
+	OnboardingStep int16   `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
+	// ChatMenuTheme is the LINE chat menu the user picked: auto (follow the web app), light or dark.
+	ChatMenuTheme string `gorm:"size:8;not null;default:'auto'" json:"chat_menu_theme"`
+	// ChatMenuAppTheme is the web app theme last reported (light or dark), used when ChatMenuTheme is auto.
+	ChatMenuAppTheme string `gorm:"size:8;not null;default:''" json:"-"`
+	// RichMenuID is the rich menu last linked to the user in LINE, to skip relinking the same menu.
+	RichMenuID string    `gorm:"size:64;not null;default:''" json:"-"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // LedgerID returns the active ledger's ID, or 0 if the user has none yet.

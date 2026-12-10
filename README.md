@@ -93,14 +93,19 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    ```
    By default, `AUTO_MIGRATE=true` runs embedded SQL migrations and idempotent reference seeding (`SeedAll`) automatically on server startup.
 
-3. **Create & upload the LINE Rich Menu:**
+3. **Create & upload the LINE Rich Menus (light and dark):**
    ```bash
    docker compose exec app /app/cli richmenu:sync
    ```
-   Copy the printed `richMenuId` into `LINE_RICH_MENU_ID` in `.env`, then restart `app`:
+   Put both printed IDs in `.env` as `LINE_RICH_MENU_ID` (light) and `LINE_RICH_MENU_DARK_ID` (dark), then restart `app`:
    ```bash
    docker compose up -d app
    ```
+   Optionally, move existing users to the new menu:
+   ```bash
+   docker compose exec app /app/cli richmenu:relink
+   ```
+   Users choose Follow app, Light or Dark in Settings.
 
 4. **(Optional) Backfill Meilisearch & sync Taiwan e-invoice winning numbers:**
    ```bash

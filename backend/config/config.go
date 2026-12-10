@@ -22,12 +22,12 @@ type Config struct {
 	JWTTTL             time.Duration
 	MetricsToken       string
 
-	DBHost     string
-	DBPort     string
-	DBUser     string
-	DBPassword string
-	DBName     string
-	DBSSLMode  string
+	DBHost      string
+	DBPort      string
+	DBUser      string
+	DBPassword  string
+	DBName      string
+	DBSSLMode   string
 	AutoMigrate bool
 
 	RedisAddr     string
@@ -42,7 +42,9 @@ type Config struct {
 	LineChannelID          string
 	LineLiffID             string
 	LineLiffURL            string
-	LineRichMenuID         string
+	// LineRichMenuID is the light (default) chat menu. LineRichMenuDarkID is the dark one.
+	LineRichMenuID     string
+	LineRichMenuDarkID string
 
 	SMTPHost     string
 	SMTPPort     int
@@ -73,10 +75,10 @@ func Load() *Config {
 		JWTTTL:             time.Duration(jwtHours) * time.Hour,
 		MetricsToken:       getEnv("METRICS_TOKEN", ""),
 
-		DBHost:     getEnv("DB_HOST", "localhost"),
-		DBPort:     getEnv("DB_PORT", "5432"),
-		DBUser:     getEnv("DB_USER", "postgres"),
-		DBPassword: getEnv("DB_PASSWORD", "postgres"),
+		DBHost:      getEnv("DB_HOST", "localhost"),
+		DBPort:      getEnv("DB_PORT", "5432"),
+		DBUser:      getEnv("DB_USER", "postgres"),
+		DBPassword:  getEnv("DB_PASSWORD", "postgres"),
 		DBName:      getEnv("DB_NAME", "money_manager"),
 		DBSSLMode:   getEnv("DB_SSLMODE", "disable"),
 		AutoMigrate: getEnvBool("AUTO_MIGRATE", false),
@@ -94,6 +96,7 @@ func Load() *Config {
 		LineLiffID:             getEnv("LINE_LIFF_ID", ""),
 		LineLiffURL:            getEnv("LINE_LIFF_URL", ""),
 		LineRichMenuID:         getEnv("LINE_RICH_MENU_ID", ""),
+		LineRichMenuDarkID:     getEnv("LINE_RICH_MENU_DARK_ID", ""),
 
 		SMTPHost:     getEnv("SMTP_HOST", "smtp.gmail.com"),
 		SMTPPort:     getEnvInt("SMTP_PORT", 587),

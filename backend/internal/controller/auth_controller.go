@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -39,6 +41,7 @@ type AuthController struct {
 	authService *service.AuthService
 	userRepo    *repository.UserRepository
 	refRepo     *repository.ReferenceRepository
+	richMenu    *richmenu.Linker
 }
 
 func NewAuthController(
@@ -53,6 +56,11 @@ func NewAuthController(
 		userRepo:    userRepo,
 		refRepo:     refRepo,
 	}
+}
+
+// SetRichMenuLinker wires the optional LINE chat menu linker used by the chat menu endpoint.
+func (ctrl *AuthController) SetRichMenuLinker(linker *richmenu.Linker) {
+	ctrl.richMenu = linker
 }
 
 func (ctrl *AuthController) GetConfig(c *gin.Context) {
@@ -241,6 +249,61 @@ func (ctrl *AuthController) UpdateCarrierCode(c *gin.Context) {
 		logError(c, "auth", "reload user", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load updated user profile"})
 		return
+	}
+
+	c.JSON(http.StatusOK, toAuthUserResponse(updated))
+}
+
+func (ctrl *AuthController) UpdateChatMenu(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	if userID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	var req dto.UpdateChatMenuRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	if req.Preference == "" && req.AppTheme == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nothing to update"})
+		return
+	}
+
+	ctx := c.Request.Context()
+	user, err := ctrl.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		logError(c, "auth", "load user", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load user profile"})
+		return
+	}
+
+	fields := map[string]any{}
+	if req.Preference != "" {
+		fields["chat_menu_theme"] = req.Preference
+	}
+	if req.AppTheme != "" {
+		fields["chat_menu_app_theme"] = req.AppTheme
+	}
+	if err := ctrl.userRepo.UpdateFields(ctx, user.LineUserID, fields); err != nil {
+		logError(c, "auth", "update chat menu", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update chat menu"})
+		return
+	}
+
+	updated, err := ctrl.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		logError(c, "auth", "reload user", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load updated user profile"})
+		return
+	}
+
+	if err := ctrl.richMenu.Apply(ctx, updated, false); err != nil {
+		slog.Warn("rich menu link failed", "user_id", userID, "error", err)
 	}
 
 	c.JSON(http.StatusOK, toAuthUserResponse(updated))

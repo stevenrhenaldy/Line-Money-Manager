@@ -15,6 +15,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
 
@@ -38,6 +39,8 @@ func main() {
 		runSeed(cfg)
 	case "richmenu:sync":
 		runRichMenuSync(cfg)
+	case "richmenu:relink":
+		runRichMenuRelink(cfg)
 	case "search:reindex":
 		runSearchReindex(cfg)
 	case "invoices:sync":
@@ -53,7 +56,8 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "Commands:")
 	fmt.Fprintln(os.Stderr, "  migrate [up|status]  Apply pending SQL migrations (default: up) or show status")
 	fmt.Fprintln(os.Stderr, "  seed                 Seed reference data (languages, currencies, categories)")
-	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create LINE Rich Menu and upload assets/richmenu/Menu V2.png")
+	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create the light and dark LINE Rich Menus from assets/richmenu/menu-*.png")
+	fmt.Fprintln(os.Stderr, "  richmenu:relink      Relink every onboarded user to their chosen LINE Rich Menu")
 	fmt.Fprintln(os.Stderr, "  search:reindex       Backfill all completed transactions into Meilisearch")
 	fmt.Fprintln(os.Stderr, "  invoices:sync        Fetch and upsert Taiwan e-invoice winning numbers from MOF RSS")
 }
@@ -142,28 +146,84 @@ func runRichMenuSync(cfg *config.Config) {
 		os.Exit(1)
 	}
 
-	req := buildRichMenuV2Request(cfg.LineLiffURL)
-
-	res, err := api.CreateRichMenu(req)
+	lightID, err := createRichMenu(api, blobAPI, "Money Manager Menu Light", cfg.LineLiffURL, "assets/richmenu/menu-light.png")
 	if err != nil {
-		slog.Error("create rich menu failed", "error", err)
+		slog.Error("create light rich menu failed", "error", err)
+		os.Exit(1)
+	}
+	darkID, err := createRichMenu(api, blobAPI, "Money Manager Menu Dark", cfg.LineLiffURL, "assets/richmenu/menu-dark.png")
+	if err != nil {
+		slog.Error("create dark rich menu failed", "error", err)
 		os.Exit(1)
 	}
 
-	const imagePath = "assets/richmenu/Menu V2.png"
+	fmt.Printf("LINE_RICH_MENU_ID=%s\n", lightID)
+	fmt.Printf("LINE_RICH_MENU_DARK_ID=%s\n", darkID)
+}
+
+// createRichMenu creates one rich menu and uploads its image, returning the rich menu ID.
+func createRichMenu(api *messaging_api.MessagingApiAPI, blobAPI *messaging_api.MessagingApiBlobAPI, name, liffURL, imagePath string) (string, error) {
 	imgFile, err := os.Open(imagePath)
 	if err != nil {
-		slog.Error("open rich menu image failed", "path", imagePath, "error", err)
-		os.Exit(1)
+		return "", fmt.Errorf("open %s: %w", imagePath, err)
 	}
 	defer imgFile.Close()
 
+	res, err := api.CreateRichMenu(buildRichMenuRequest(name, liffURL))
+	if err != nil {
+		return "", fmt.Errorf("create rich menu: %w", err)
+	}
 	if _, err := blobAPI.SetRichMenuImage(res.RichMenuId, "image/png", imgFile); err != nil {
-		slog.Error("upload rich menu image failed", "error", err)
+		return "", fmt.Errorf("upload rich menu image: %w", err)
+	}
+	return res.RichMenuId, nil
+}
+
+func runRichMenuRelink(cfg *config.Config) {
+	if cfg.LineChannelAccessToken == "" {
+		slog.Error("LINE_CHANNEL_ACCESS_TOKEN is required")
+		os.Exit(1)
+	}
+	if cfg.LineRichMenuID == "" {
+		slog.Error("LINE_RICH_MENU_ID is required")
 		os.Exit(1)
 	}
 
-	fmt.Printf("richMenuId: %s\n", res.RichMenuId)
+	api, err := messaging_api.NewMessagingApiAPI(cfg.LineChannelAccessToken)
+	if err != nil {
+		slog.Error("init messaging api failed", "error", err)
+		os.Exit(1)
+	}
+
+	db, err := database.NewPostgres(cfg)
+	if err != nil {
+		slog.Error("postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		defer sqlDB.Close()
+	}
+
+	ctx := context.Background()
+	userRepo := repository.NewUserRepository(db, nil)
+	users, err := userRepo.ListOnboarded(ctx)
+	if err != nil {
+		slog.Error("list onboarded users failed", "error", err)
+		os.Exit(1)
+	}
+
+	linker := richmenu.NewLinker(api, userRepo, cfg.LineRichMenuID, cfg.LineRichMenuDarkID)
+	linked, failed := 0, 0
+	for i := range users {
+		if err := linker.Apply(ctx, &users[i], true); err != nil {
+			failed++
+			slog.Warn("rich menu relink failed", "line_user_id", users[i].LineUserID, "error", err)
+			continue
+		}
+		linked++
+	}
+
+	fmt.Printf("Relinked rich menus: %d linked, %d failed (of %d users)\n", linked, failed, len(users))
 }
 
 func runSearchReindex(cfg *config.Config) {
@@ -225,44 +285,52 @@ func runInvoicesSync(cfg *config.Config) {
 	fmt.Printf("Synced %d Taiwan e-invoice draw(s)\n", count)
 }
 
-
-func buildRichMenuV2Request(liffURL string) *messaging_api.RichMenuRequest {
+// buildRichMenuRequest describes the chat menu: four tap areas over the image's top band
+// and a full-width dashboard bar underneath.
+func buildRichMenuRequest(name, liffURL string) *messaging_api.RichMenuRequest {
 	settingsURL := strings.TrimRight(liffURL, "/") + "/#/settings"
 	return &messaging_api.RichMenuRequest{
 		Size: &messaging_api.RichMenuSize{
 			Width:  2500,
-			Height: 625,
+			Height: 843,
 		},
 		Selected:    true,
-		Name:        "Money Manager Menu V2",
+		Name:        name,
 		ChatBarText: "Menu",
 		Areas: []messaging_api.RichMenuArea{
 			{
-				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 0, Width: 625, Height: 625},
+				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 0, Width: 636, Height: 648},
 				Action: &messaging_api.PostbackAction{
 					Label: "Income",
 					Data:  `{"action":"income"}`,
 				},
 			},
 			{
-				Bounds: &messaging_api.RichMenuBounds{X: 625, Y: 0, Width: 625, Height: 625},
+				Bounds: &messaging_api.RichMenuBounds{X: 636, Y: 0, Width: 614, Height: 648},
 				Action: &messaging_api.PostbackAction{
 					Label: "Expense",
 					Data:  `{"action":"expense"}`,
 				},
 			},
 			{
-				Bounds: &messaging_api.RichMenuBounds{X: 1250, Y: 0, Width: 625, Height: 625},
+				Bounds: &messaging_api.RichMenuBounds{X: 1250, Y: 0, Width: 616, Height: 648},
 				Action: &messaging_api.PostbackAction{
 					Label: "Report",
 					Data:  `{"action":"report"}`,
 				},
 			},
 			{
-				Bounds: &messaging_api.RichMenuBounds{X: 1875, Y: 0, Width: 625, Height: 625},
+				Bounds: &messaging_api.RichMenuBounds{X: 1866, Y: 0, Width: 634, Height: 648},
 				Action: &messaging_api.UriAction{
 					Label: "Settings",
 					Uri:   settingsURL,
+				},
+			},
+			{
+				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 648, Width: 2500, Height: 195},
+				Action: &messaging_api.UriAction{
+					Label: "Dashboard",
+					Uri:   liffURL,
 				},
 			},
 		},

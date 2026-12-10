@@ -28,11 +28,12 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
-	"gorm.io/datatypes"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
@@ -119,6 +120,7 @@ type Service struct {
 	merchantRules  MerchantRuleStore
 	debtStore      DebtStore
 	ledgerStore    LedgerStore
+	richMenu       *richmenu.Linker
 	draftMu        sync.Mutex
 	receiptDrafts  map[string]ReceiptDraft
 	sem            chan struct{}
@@ -134,6 +136,7 @@ func NewService(
 	userRepo *repository.UserRepository,
 	txRepo *repository.TransactionRepository,
 	refRepo *repository.ReferenceRepository,
+	richMenu *richmenu.Linker,
 ) *Service {
 	return &Service{
 		cfg:           cfg,
@@ -141,6 +144,7 @@ func NewService(
 		userRepo:      userRepo,
 		txRepo:        txRepo,
 		refRepo:       refRepo,
+		richMenu:      richMenu,
 		receiptDrafts: make(map[string]ReceiptDraft),
 		sem:           make(chan struct{}, maxConcurrentWebhookBatches),
 	}
@@ -331,8 +335,9 @@ func (s *Service) handleFollow(ctx context.Context, e webhook.FollowEvent) error
 		Text: i18n.T(user.LanguageCode(), "welcome", displayName),
 	}
 	if user.OnboardingStep == model.OnboardingCompleted {
-		if s.api != nil && s.cfg.LineRichMenuID != "" {
-			_, _ = s.api.LinkRichMenuIdToUser(lineUserID, s.cfg.LineRichMenuID)
+		// Always relink on follow and onboarding: LINE may have dropped an earlier link.
+		if err := s.richMenu.Apply(ctx, user, true); err != nil {
+			slog.Warn("rich menu link failed", "line_user_id", lineUserID, "error", err)
 		}
 		return s.reply(
 			e.ReplyToken,
@@ -471,8 +476,8 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		}); err != nil {
 			return err
 		}
-		if s.api != nil && s.cfg.LineRichMenuID != "" {
-			_, _ = s.api.LinkRichMenuIdToUser(lineUserID, s.cfg.LineRichMenuID)
+		if err := s.richMenu.Apply(ctx, user, true); err != nil {
+			slog.Warn("rich menu link failed", "line_user_id", lineUserID, "error", err)
 		}
 		langCode := user.LanguageCode()
 		return s.reply(

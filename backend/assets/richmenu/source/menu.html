@@ -1,0 +1,100 @@
+<!doctype html>
+<!--
+  Source of the LINE rich menu images (menu-light.png and menu-dark.png).
+
+  To regenerate: open this file in Chrome as menu.html#light or menu.html#dark,
+  set the viewport to 1250 x 422 at device scale factor 2 (DevTools device
+  toolbar), capture a screenshot and crop it to 2500 x 843 from the top left.
+  The font comes from the frontend's node_modules, so run `npm install` in
+  frontend/ first.
+
+  Tap areas in cmd/cli/main.go (buildRichMenuRequest) follow this layout: four
+  cards split at the middle of each gap (x = 0, 636, 1250, 1866, 2500) and the
+  bar below y = 648. Keep them in step if the layout changes.
+
+  Colours mirror the lmm-light and lmm-dark themes in frontend/src/app.css.
+-->
+<html>
+<head>
+<meta charset="utf-8" />
+<title>LINE rich menu</title>
+<style>
+  @font-face {
+    font-family: 'Plus Jakarta Sans';
+    src: url('../../../../frontend/node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+    font-weight: 200 800;
+  }
+  html, body { margin: 0; padding: 0; }
+
+  /* 1250 x 421.5 CSS px at scale 2 = LINE's 2500 x 843 menu: the app's page
+     colour behind four of its cards, then a full-width primary button. */
+  .menu {
+    width: 1250px; height: 421.5px; box-sizing: border-box; padding: 16px; gap: 12px;
+    display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr 76px;
+    font-family: 'Plus Jakarta Sans', sans-serif; background: var(--page);
+  }
+  .tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    background: var(--card); border-radius: 24px;
+  }
+  .icon {
+    width: 104px; height: 104px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--tone-bg);
+  }
+  .icon svg {
+    width: 54px; height: 54px; fill: none; stroke: var(--tone);
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .label { font-size: 34px; font-weight: 600; color: var(--text); letter-spacing: -0.2px; }
+  .bar {
+    grid-column: 1 / -1; border-radius: 20px; background: var(--primary); color: var(--primary-text);
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    font-size: 30px; font-weight: 700;
+  }
+  .bar svg {
+    width: 30px; height: 30px; fill: none; stroke: currentColor;
+    stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  .light { --page: #f3f6f4; --card: #ffffff; --text: #17201b; --primary: #06c755; --primary-text: #ffffff; }
+  .light .income   { --tone: #0a9e4b; --tone-bg: #e7f5ed; }
+  .light .expense  { --tone: #e5484d; --tone-bg: #fceded; }
+  .light .report   { --tone: #2f80ed; --tone-bg: #e8f1fd; }
+  .light .settings { --tone: #17201b; --tone-bg: #f3f6f4; }
+
+  .dark { --page: #111111; --card: #1c1c1c; --text: #f5f5f5; --primary: #4cc764; --primary-text: #000000; }
+  .dark .income   { --tone: #4cc764; --tone-bg: #1f3a26; }
+  .dark .expense  { --tone: #ff6b6f; --tone-bg: #3d2324; }
+  .dark .report   { --tone: #5b8def; --tone-bg: #1e2a44; }
+  .dark .settings { --tone: #f5f5f5; --tone-bg: #2c2c2c; }
+</style>
+</head>
+<body>
+<div class="menu light" id="menu">
+  <div class="tile income">
+    <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></div>
+    <div class="label">Income</div>
+  </div>
+  <div class="tile expense">
+    <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/></svg></div>
+    <div class="label">Expense</div>
+  </div>
+  <div class="tile report">
+    <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V6"/><path d="M17 16V9"/></svg></div>
+    <div class="label">Report</div>
+  </div>
+  <div class="tile settings">
+    <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 6h8"/><path d="M16 6h4"/><circle cx="14" cy="6" r="2"/><path d="M4 12h2"/><path d="M10 12h10"/><circle cx="8" cy="12" r="2"/><path d="M4 18h11"/><path d="M19 18h1"/><circle cx="17" cy="18" r="2"/></svg></div>
+    <div class="label">Settings</div>
+  </div>
+  <div class="bar">Open Dashboard<svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></div>
+</div>
+<script>
+  function applyTheme() {
+    document.getElementById('menu').className = 'menu ' + (location.hash === '#dark' ? 'dark' : 'light');
+  }
+  applyTheme();
+  window.addEventListener('hashchange', applyTheme);
+</script>
+</body>
+</html>

@@ -13,6 +13,7 @@
     loginWithLiff,
   } from './lib/api';
   import { t } from './lib/i18n';
+  import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
   import { closeLiffWindow, getLiffIdToken } from './lib/liff';
   import type { AuthUser, LedgerItem } from './lib/types';
 
@@ -149,6 +150,7 @@
         try {
           user = await getMe();
           authStatus = 'authenticated';
+          syncChatMenuTheme(user);
           return;
         } catch {
           clearAuthToken();
@@ -164,6 +166,7 @@
       const session = await loginWithLiff(idToken);
       user = session.user;
       authStatus = 'authenticated';
+      syncChatMenuTheme(user);
     } catch (err) {
       clearAuthToken();
       user = null;
@@ -195,9 +198,11 @@
     window.addEventListener('hashchange', onHashChange);
 
     void authenticate();
+    const stopChatMenuSync = startChatMenuSync(() => user);
 
     return () => {
       window.removeEventListener('hashchange', onHashChange);
+      stopChatMenuSync();
     };
   });
 </script>

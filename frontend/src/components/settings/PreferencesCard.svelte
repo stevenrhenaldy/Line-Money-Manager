@@ -1,15 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ApiError, updatePreferences } from '../../lib/api';
+  import { ApiError, updateChatMenu, updatePreferences } from '../../lib/api';
+  import { rememberReportedTheme } from '../../lib/chatMenu';
   import { t } from '../../lib/i18n';
   import { ledgerLabel } from '../../lib/ledgers';
   import {
+    getResolvedTheme,
     getThemeMode,
     onThemeChange,
     setThemeMode,
     type ThemeMode,
   } from '../../lib/theme';
-  import type { AuthUser, SettingsOptions } from '../../lib/types';
+  import type { AuthUser, ChatMenuTheme, SettingsOptions } from '../../lib/types';
 
   interface Props {
     user: AuthUser;
@@ -26,6 +28,8 @@
   let selectedCurrencyId = $state<number>(0);
   let selectedTimezone = $state<string>('');
   let selectedTheme = $state<ThemeMode>(getThemeMode());
+  let selectedChatMenu = $state<ChatMenuTheme>('auto');
+  let savingChatMenu = $state(false);
   let savingPrefs = $state(false);
   let prefsSuccess = $state('');
   let prefsError = $state('');
@@ -50,6 +54,8 @@
     } else {
       selectedTimezone = user.timezone || options.timezones[0] || 'UTC';
     }
+
+    selectedChatMenu = user.chat_menu_theme ?? 'auto';
   });
 
   onMount(() => {
@@ -63,6 +69,31 @@
     const mode = (event.currentTarget as HTMLSelectElement).value as ThemeMode;
     selectedTheme = mode;
     setThemeMode(mode);
+  }
+
+  async function handleChatMenuChange(event: Event): Promise<void> {
+    const next = (event.currentTarget as HTMLSelectElement).value as ChatMenuTheme;
+    const previous = selectedChatMenu;
+    const resolved = getResolvedTheme();
+    selectedChatMenu = next;
+    prefsSuccess = '';
+    prefsError = '';
+
+    savingChatMenu = true;
+    try {
+      const updatedUser = await updateChatMenu({ preference: next, app_theme: resolved });
+      rememberReportedTheme(resolved);
+      onUserUpdated(updatedUser);
+    } catch (err) {
+      selectedChatMenu = previous;
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      prefsError = err instanceof Error ? err.message : t(lang, 'settings.saveError');
+    } finally {
+      savingChatMenu = false;
+    }
   }
 
   async function handleSavePreferences(event: SubmitEvent): Promise<void> {
@@ -173,7 +204,7 @@
         </select>
       </div>
 
-      <div class="mb-6">
+      <div class="mb-4">
         <label for="pref-theme" class="block text-sm font-medium mb-1.5">
           {t(lang, 'theme.label')}
         </label>
@@ -187,6 +218,24 @@
           <option value="light">{t(lang, 'theme.light')}</option>
           <option value="dark">{t(lang, 'theme.dark')}</option>
         </select>
+      </div>
+
+      <div class="mb-6">
+        <label for="pref-chat-menu" class="block text-sm font-medium mb-1.5">
+          {t(lang, 'chatMenu.label')}
+        </label>
+        <select
+          id="pref-chat-menu"
+          class="select w-full"
+          value={selectedChatMenu}
+          disabled={savingChatMenu}
+          onchange={handleChatMenuChange}
+        >
+          <option value="auto">{t(lang, 'chatMenu.auto')}</option>
+          <option value="light">{t(lang, 'chatMenu.light')}</option>
+          <option value="dark">{t(lang, 'chatMenu.dark')}</option>
+        </select>
+        <p class="text-xs text-base-content/60 mt-1.5">{t(lang, 'chatMenu.hint')}</p>
       </div>
 
       <div class="grid">

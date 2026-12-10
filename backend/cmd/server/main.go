@@ -21,6 +21,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
+	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
 	"github.com/gin-gonic/gin"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
@@ -120,6 +121,10 @@ func main() {
 			return err
 		})
 	}
+	var richMenuLinker *richmenu.Linker
+	if lineAPI != nil {
+		richMenuLinker = richmenu.NewLinker(lineAPI, userRepo, cfg.LineRichMenuID, cfg.LineRichMenuDarkID)
+	}
 	txSvc.SetSearchService(searchSvc)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
@@ -139,7 +144,7 @@ func main() {
 	receiptScanner := receipt.NewScanner(cfg.GeminiAPIKey, cfg.GeminiModel)
 	txSvc.SetReceiptScanner(receiptScanner)
 	txSvc.SetCategoryLister(refRepo)
-	botSvc := bot.NewService(cfg, lineAPI, userRepo, txRepo, refRepo)
+	botSvc := bot.NewService(cfg, lineAPI, userRepo, txRepo, refRepo, richMenuLinker)
 	botSvc.SetSearchService(searchSvc)
 	botSvc.SetBlobAPI(blobAPI)
 	botSvc.SetCache(cache)
@@ -150,6 +155,7 @@ func main() {
 	botSvc.SetLedgerService(ledgerSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
+	authCtrl.SetRichMenuLinker(richMenuLinker)
 	txCtrl := controller.NewTransactionController(txSvc)
 	catCtrl := controller.NewCategoryController(catSvc)
 	exportCtrl := controller.NewExportController(exportSvc)

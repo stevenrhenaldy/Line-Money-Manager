@@ -1,4 +1,4 @@
-.PHONY: up down backend-run backend-migrate backend-seed backend-richmenu backend-reindex frontend-dev frontend-check frontend-test frontend-build test-unit test-integration backup backup-restore
+.PHONY: up down backend-run backend-migrate backend-seed backend-richmenu backend-richmenu-relink backend-reindex frontend-dev frontend-check frontend-test frontend-build test-unit test-integration backup backup-restore
 
 up:
 	docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis meilisearch
@@ -17,6 +17,9 @@ backend-seed:
 
 backend-richmenu:
 	cd backend && go run ./cmd/cli richmenu:sync
+
+backend-richmenu-relink:
+	cd backend && go run ./cmd/cli richmenu:relink
 
 backend-reindex:
 	cd backend && go run ./cmd/cli search:reindex

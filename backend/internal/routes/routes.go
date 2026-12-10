@@ -27,16 +27,16 @@ const (
 )
 
 type Dependencies struct {
-	Config        *config.Config
-	DB            *gorm.DB
-	Cache         *database.Cache
-	UserChecker   middleware.UserExistenceChecker
-	SearchService *service.SearchService
-	AuthCtrl      *controller.AuthController
-	TxCtrl        *controller.TransactionController
-	CatCtrl       *controller.CategoryController
-	ExportCtrl    *controller.ExportController
-	WebhookCtrl   *controller.WebhookController
+	Config           *config.Config
+	DB               *gorm.DB
+	Cache            *database.Cache
+	UserChecker      middleware.UserExistenceChecker
+	SearchService    *service.SearchService
+	AuthCtrl         *controller.AuthController
+	TxCtrl           *controller.TransactionController
+	CatCtrl          *controller.CategoryController
+	ExportCtrl       *controller.ExportController
+	WebhookCtrl      *controller.WebhookController
 	BudgetCtrl       *controller.BudgetController
 	RecurringCtrl    *controller.RecurringController
 	InvoiceCtrl      *controller.InvoiceController
@@ -91,6 +91,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				jsonProtected.GET("/auth/me", deps.AuthCtrl.Me)
 				jsonProtected.PUT("/auth/me", deps.AuthCtrl.UpdatePreferences)
 				jsonProtected.PUT("/auth/me/carrier-code", deps.AuthCtrl.UpdateCarrierCode)
+				jsonProtected.PUT("/auth/me/chat-menu", deps.AuthCtrl.UpdateChatMenu)
 				jsonProtected.DELETE(
 					"/auth/me",
 					middleware.RateLimit(deps.Cache, "auth_delete_me", 5, 15*time.Minute, middleware.KeyByUserOrIP),

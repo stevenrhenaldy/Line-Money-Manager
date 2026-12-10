@@ -3,6 +3,7 @@ import type {
   AppConfig,
   AuthUser,
   BudgetStatusResponse,
+  ChatMenuTheme,
   BulkActionResponse,
   Category,
   CheckLotteryPayload,
@@ -175,6 +176,16 @@ export function updateCarrierCode(carrierCode: string): Promise<AuthUser> {
   return request<AuthUser>('/api/v1/auth/me/carrier-code', {
     method: 'PUT',
     body: JSON.stringify({ carrier_code: carrierCode }),
+  });
+}
+
+export function updateChatMenu(body: {
+  preference?: ChatMenuTheme;
+  app_theme?: 'light' | 'dark';
+}): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/me/chat-menu', {
+    method: 'PUT',
+    body: JSON.stringify(body),
   });
 }
 

@@ -180,6 +180,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"012_line_ledger.sql",
 		"013_whole_unit_currencies.sql",
 		"014_ledger_hide_cents.sql",
+		"015_user_chat_menu.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -510,7 +511,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	invoiceSvc.SetMerchantRuleService(merchantRuleSvc)
 	invoiceSvc.SetLedgerFinder(ledgerRepo)
 	ledgerSvc := service.NewLedgerService(ledgerRepo, userRepo, refRepo)
-	botSvc := bot.NewService(cfg, nil, userRepo, txRepo, refRepo)
+	botSvc := bot.NewService(cfg, nil, userRepo, txRepo, refRepo, nil)
 	botSvc.SetMerchantRuleService(merchantRuleSvc)
 	botSvc.SetDebtService(debtSvc)
 
@@ -904,6 +905,31 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"carrier_code":""`) {
 		t.Fatalf("PUT carrier-code clear status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// 13c-2. LINE chat menu choice: empty update rejected, preference and app theme saved
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me/chat-menu", jwt1, dto.UpdateChatMenuRequest{})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "nothing to update") {
+		t.Fatalf("PUT chat-menu empty expected 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me/chat-menu", jwt1, dto.UpdateChatMenuRequest{
+		Preference: "dark",
+		AppTheme:   "light",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"chat_menu_theme":"dark"`) {
+		t.Fatalf("PUT chat-menu dark status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me/chat-menu", jwt1, dto.UpdateChatMenuRequest{
+		Preference: "sepia",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT chat-menu invalid expected 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPut, "/api/v1/auth/me/chat-menu", jwt1, dto.UpdateChatMenuRequest{
+		Preference: "auto",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"chat_menu_theme":"auto"`) {
+		t.Fatalf("PUT chat-menu auto status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
 	// 13d. Smart Merchant-to-Category rules CRUD, IDOR isolation, and auto-learn on recategorize

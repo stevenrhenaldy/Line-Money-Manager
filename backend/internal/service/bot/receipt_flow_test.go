@@ -226,7 +226,7 @@ func TestReceiptPostbackSerialization(t *testing.T) {
 
 func TestReceiptDraftLifecycleAndIDOR(t *testing.T) {
 	ctx := context.Background()
-	svc := NewService(nil, nil, nil, nil, nil)
+	svc := NewService(nil, nil, nil, nil, nil, nil)
 
 	const ownerID uint64 = 101
 	const otherUserID uint64 = 202
@@ -343,7 +343,7 @@ func TestReceiptCategoryMatchingFallback(t *testing.T) {
 
 func TestConsumeReceiptDraftConcurrent(t *testing.T) {
 	ctx := context.Background()
-	svc := NewService(nil, nil, nil, nil, nil)
+	svc := NewService(nil, nil, nil, nil, nil, nil)
 
 	const ownerID uint64 = 777
 	draft := ReceiptDraft{
@@ -392,7 +392,7 @@ func TestConsumeReceiptDraftConcurrent(t *testing.T) {
 }
 
 func TestServiceEnqueueEventsAndShutdown(t *testing.T) {
-	svc := NewService(nil, nil, nil, nil, nil)
+	svc := NewService(nil, nil, nil, nil, nil, nil)
 
 	if !svc.EnqueueEvents(nil) {
 		t.Fatalf("expected empty event slice to return true before shutdown")

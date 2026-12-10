@@ -21,6 +21,7 @@ type AuthUserResponse struct {
 	LanguageCode     string `json:"language_code"`
 	Timezone         string `json:"timezone"`
 	CarrierCode      string `json:"carrier_code"`
+	ChatMenuTheme    string `json:"chat_menu_theme"`
 	ActiveLedgerID   uint64 `json:"active_ledger_id"`
 	// ActiveLedgerName is the ledger's name or currency code; "" means "use a localized default".
 	ActiveLedgerName string `json:"active_ledger_name"`
@@ -39,6 +40,7 @@ func NewAuthUserResponse(user *model.User) AuthUserResponse {
 		LanguageCode:     user.LanguageCode(),
 		Timezone:         user.Timezone,
 		CarrierCode:      user.CarrierCode,
+		ChatMenuTheme:    user.ChatMenuTheme,
 		ActiveLedgerID:   user.LedgerID(),
 		ActiveLedgerName: user.ActiveLedger.DisplayName(),
 	}
@@ -276,6 +278,13 @@ type UpdatePreferencesRequest struct {
 
 type UpdateCarrierCodeRequest struct {
 	CarrierCode string `json:"carrier_code" binding:"max=16"`
+}
+
+// UpdateChatMenuRequest changes the LINE chat menu choice and/or reports the web app theme.
+// Both fields are optional; at least one must be set.
+type UpdateChatMenuRequest struct {
+	Preference string `json:"preference" binding:"omitempty,oneof=auto light dark"`
+	AppTheme   string `json:"app_theme" binding:"omitempty,oneof=light dark"`
 }
 
 type SettingsOptionsResponse struct {

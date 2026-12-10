@@ -206,6 +206,18 @@ func (r *UserRepository) lookupUserIDByLineID(ctx context.Context, lineUserID st
 // UpdateFields updates user columns. Amounts are shown in the active ledger's
 // currency, so setting "currency_id" also changes the active ledger's currency
 // (as changing the currency did before ledgers existed).
+// ListOnboarded returns every user who finished onboarding, for bulk jobs such as relinking rich menus.
+func (r *UserRepository) ListOnboarded(ctx context.Context) ([]model.User, error) {
+	var users []model.User
+	if err := r.db.WithContext(ctx).
+		Where("onboarding_step = ?", model.OnboardingCompleted).
+		Order("id ASC").
+		Find(&users).Error; err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
 func (r *UserRepository) UpdateFields(ctx context.Context, lineUserID string, fields map[string]any) error {
 	userID := r.lookupUserIDByLineID(ctx, lineUserID)
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

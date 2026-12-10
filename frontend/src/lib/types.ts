@@ -7,6 +7,9 @@ export interface AppConfig {
   liff_id: string;
 }
 
+/** LINE chat menu: follow the app's theme, or always light/dark. */
+export type ChatMenuTheme = 'auto' | 'light' | 'dark';
+
 export interface AuthUser {
   id: number;
   line_user_id: string;
@@ -22,6 +25,8 @@ export interface AuthUser {
   active_ledger_id: number;
   /** Ledger name or currency code; empty means "show the localized default name". */
   active_ledger_name: string;
+  /** LINE chat menu: follow the app's theme, or always light/dark. */
+  chat_menu_theme?: ChatMenuTheme;
 }
 
 export interface LiffAuthResponse {
