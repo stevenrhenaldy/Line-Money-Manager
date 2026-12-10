@@ -42,10 +42,10 @@ func TestBuildReceiptConfirmationFlex_QRAndAI(t *testing.T) {
 
 	for _, want := range []string{
 		i18n.T("en", "receipt_source_qr"),
-		"#dcfce7",
-		"#15803d",
+		flexToneSuccess.bg,
+		flexToneSuccess.text,
 		i18n.T("en", "receipt_confirm_title"),
-		"NT$ 245",
+		"NT$245",
 		"2026-12-01",
 		"Food",
 		"7-ELEVEN - Coffee, Sandwich",
@@ -58,7 +58,7 @@ func TestBuildReceiptConfirmationFlex_QRAndAI(t *testing.T) {
 			t.Errorf("QR flex JSON missing %q:\n%s", want, jsonStr)
 		}
 	}
-	if strings.Contains(jsonStr, "#fef2f2") {
+	if strings.Contains(jsonStr, flexToneError.bg) {
 		t.Errorf("non-duplicate QR flex should not render duplicate warning box")
 	}
 
@@ -82,10 +82,10 @@ func TestBuildReceiptConfirmationFlex_QRAndAI(t *testing.T) {
 
 	for _, want := range []string{
 		i18n.T("zh-TW", "receipt_source_ai"),
-		"#dbeafe",
-		"#1d4ed8",
+		flexToneInfo.bg,
+		flexToneInfo.text,
 		i18n.T("zh-TW", "receipt_confirm_title"),
-		"$ 18.50",
+		"$18.50",
 		"2026-12-02",
 		"交通",
 		"Uber Ride",
@@ -124,7 +124,7 @@ func TestBuildReceiptConfirmationFlex_DuplicateWarningBanner(t *testing.T) {
 		if !strings.Contains(jsonStr, wantWarn) {
 			t.Errorf("[%s] flex JSON missing duplicate warning %q:\n%s", lang, wantWarn, jsonStr)
 		}
-		if !strings.Contains(jsonStr, "#fef2f2") || !strings.Contains(jsonStr, "#ef4444") {
+		if !strings.Contains(jsonStr, flexToneError.bg) || !strings.Contains(jsonStr, flexToneError.text) {
 			t.Errorf("[%s] flex JSON missing warning banner colors:\n%s", lang, jsonStr)
 		}
 	}
@@ -145,12 +145,22 @@ func TestReceiptPostbackSerialization(t *testing.T) {
 	msg := buildReceiptConfirmationFlex("en", draft, "$", 2)
 	flexMsg := msg.(*messaging_api.FlexMessage)
 	bubble := flexMsg.Contents.(*messaging_api.FlexBubble)
-	if bubble.Footer == nil || len(bubble.Footer.Contents) != 3 {
-		t.Fatalf("expected 3 footer buttons, got %+v", bubble.Footer)
+	// Footer: full-width Confirm, then a row holding Change category and Cancel.
+	if bubble.Footer == nil || len(bubble.Footer.Contents) != 2 {
+		t.Fatalf("expected confirm button plus a button row, got %+v", bubble.Footer)
+	}
+	buttonRow, ok := bubble.Footer.Contents[1].(*messaging_api.FlexBox)
+	if !ok || len(buttonRow.Contents) != 2 {
+		t.Fatalf("expected footer[1] to be a row of 2 buttons, got %+v", bubble.Footer.Contents[1])
+	}
+	buttons := []messaging_api.FlexComponentInterface{
+		bubble.Footer.Contents[0],
+		buttonRow.Contents[0],
+		buttonRow.Contents[1],
 	}
 
 	wantActions := []string{"receipt_confirm", "receipt_change_cat", "receipt_cancel"}
-	for i, comp := range bubble.Footer.Contents {
+	for i, comp := range buttons {
 		btn, ok := comp.(*messaging_api.FlexButton)
 		if !ok {
 			t.Fatalf("footer[%d] expected *FlexButton, got %T", i, comp)

@@ -3,6 +3,7 @@ package bot
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -180,67 +181,64 @@ func buildReceiptFlex(langCode string, tx *model.Transaction, currencySymbol str
 		catName = i18n.CategoryLabel(langCode, tx.Category.Name)
 	}
 	typeKey := "type_expense"
+	tone := flexToneError
+	amountColor := flexError
 	if tx.Type == model.TypeIncome {
 		typeKey = "type_income"
+		tone = flexToneSuccess
+		amountColor = flexSuccess
 	}
 	typeLabel := i18n.T(langCode, typeKey)
-
-	row := func(label, value string) messaging_api.FlexComponentInterface {
-		return &messaging_api.FlexBox{
-			Layout:  messaging_api.FlexBoxLAYOUT_BASELINE,
-			Spacing: "sm",
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexText{Text: label, Color: "#aaaaaa", Size: "sm", Flex: 2},
-				&messaging_api.FlexText{Text: value, Color: "#666666", Size: "sm", Flex: 4, Wrap: true},
-			},
-		}
+	badgeText := typeLabel
+	if catName != "" {
+		badgeText = typeLabel + " · " + catName
 	}
 
-	body := &messaging_api.FlexBox{
-		Layout: messaging_api.FlexBoxLAYOUT_VERTICAL,
-		Contents: []messaging_api.FlexComponentInterface{
-			&messaging_api.FlexText{Text: typeLabel, Weight: messaging_api.FlexTextWEIGHT_BOLD, Size: "xl"},
-			&messaging_api.FlexBox{
-				Layout:  messaging_api.FlexBoxLAYOUT_VERTICAL,
-				Margin:  "lg",
-				Spacing: "sm",
-				Contents: []messaging_api.FlexComponentInterface{
-					row(i18n.T(langCode, "label_date"), dateStr),
-					row(i18n.T(langCode, "label_category"), catName),
-					row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, money.Format(tx.Amount, decimals))),
-					row(i18n.T(langCode, "label_note"), tx.Note),
-				},
-			},
+	bodyContents := []messaging_api.FlexComponentInterface{
+		flexBadge(badgeText, tone),
+		&messaging_api.FlexText{
+			Text:       formatFlexAmount(currencySymbol, tx.Amount, decimals),
+			Size:       "xxl",
+			Weight:     messaging_api.FlexTextWEIGHT_BOLD,
+			Color:      amountColor,
+			Align:      messaging_api.FlexTextALIGN_CENTER,
+			Margin:     "md",
+			AdjustMode: messaging_api.FlexTextADJUST_MODE_SHRINK_TO_FIT,
 		},
+	}
+	if strings.TrimSpace(tx.Note) != "" {
+		bodyContents = append(bodyContents, &messaging_api.FlexText{
+			Text:   tx.Note,
+			Size:   "md",
+			Color:  flexText,
+			Align:  messaging_api.FlexTextALIGN_CENTER,
+			Wrap:   true,
+			Margin: "sm",
+		})
+	}
+	if dateStr != "" {
+		bodyContents = append(bodyContents, &messaging_api.FlexText{
+			Text:   dateStr,
+			Size:   "sm",
+			Color:  flexMuted,
+			Align:  messaging_api.FlexTextALIGN_CENTER,
+			Margin: "xs",
+		})
 	}
 	if len(budgetWarning) > 0 && strings.TrimSpace(budgetWarning[0]) != "" {
 		warn := strings.TrimSpace(budgetWarning[0])
-		bgColor := "#fffbeb"
-		borderColor := "#f59e0b"
-		textColor := "#b45309"
+		alertTone := flexToneWarning
 		if strings.HasPrefix(warn, "🚨") {
-			bgColor = "#fef2f2"
-			borderColor = "#ef4444"
-			textColor = "#b91c1c"
+			alertTone = flexToneError
 		}
-		body.Contents = append(body.Contents, &messaging_api.FlexBox{
-			Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
-			Margin:          "lg",
-			BackgroundColor: bgColor,
-			BorderColor:     borderColor,
-			BorderWidth:     "1px",
-			CornerRadius:    "md",
-			PaddingAll:      "md",
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexText{
-					Text:   warn,
-					Color:  textColor,
-					Size:   "xs",
-					Weight: messaging_api.FlexTextWEIGHT_BOLD,
-					Wrap:   true,
-				},
-			},
-		})
+		alert := flexAlert(warn, alertTone)
+		alert.Margin = "lg"
+		bodyContents = append(bodyContents, alert)
+	}
+
+	body := &messaging_api.FlexBox{
+		Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+		Contents: bodyContents,
 	}
 	if liffURL != "" {
 		body.Action = &messaging_api.UriAction{Label: i18n.T(langCode, "open_dashboard"), Uri: liffURL}
@@ -250,36 +248,23 @@ func buildReceiptFlex(langCode string, tx *model.Transaction, currencySymbol str
 		"action": "undo",
 		"tx_id":  tx.ID,
 	})
-	footerContents := []messaging_api.FlexComponentInterface{
-		&messaging_api.FlexButton{
-			Style:  messaging_api.FlexButtonSTYLE_SECONDARY,
-			Height: "sm",
-			Action: &messaging_api.PostbackAction{
-				Label: i18n.T(langCode, "btn_undo"),
-				Data:  string(undoBytes),
-			},
-		},
-	}
+	undo := flexSecondaryButton(&messaging_api.PostbackAction{
+		Label: i18n.T(langCode, "btn_undo"),
+		Data:  string(undoBytes),
+	})
+	footer := flexFooterButtons(undo)
 	if liffURL != "" {
-		footerContents = append(footerContents, &messaging_api.FlexButton{
-			Style:  messaging_api.FlexButtonSTYLE_LINK,
-			Height: "sm",
-			Action: &messaging_api.UriAction{
-				Label: i18n.T(langCode, "open_dashboard"),
-				Uri:   liffURL,
-			},
-		})
+		footer = flexFooterButtons(undo, flexPrimaryButton(&messaging_api.UriAction{
+			Label: i18n.T(langCode, "open_dashboard"),
+			Uri:   liffURL,
+		}))
 	}
 
 	return &messaging_api.FlexMessage{
 		AltText: typeLabel,
 		Contents: &messaging_api.FlexBubble{
-			Body: body,
-			Footer: &messaging_api.FlexBox{
-				Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
-				Spacing:  "sm",
-				Contents: footerContents,
-			},
+			Body:   body,
+			Footer: footer,
 		},
 	}
 }
@@ -288,6 +273,16 @@ type CategoryBreakdown struct {
 	Name    string
 	Amount  float64
 	Percent float64
+}
+
+// flexSegmentWeight converts a category percentage into a Flex weight for the
+// stacked bar, so segments are proportional with a minimum of 1.
+func flexSegmentWeight(percent float64) int32 {
+	w := int32(math.Round(percent * 10))
+	if w < 1 {
+		w = 1
+	}
+	return w
 }
 
 func buildMonthlyReportFlex(
@@ -301,43 +296,63 @@ func buildMonthlyReportFlex(
 ) messaging_api.MessageInterface {
 	title := i18n.T(langCode, "report_title", fmt.Sprintf("%04d-%02d", year, month))
 
-	summaryRow := func(label, value, color string) messaging_api.FlexComponentInterface {
+	statTile := func(label, value, color string) messaging_api.FlexComponentInterface {
 		return &messaging_api.FlexBox{
-			Layout:  messaging_api.FlexBoxLAYOUT_BASELINE,
-			Spacing: "sm",
+			Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Flex:            1,
+			BackgroundColor: flexSurface,
+			CornerRadius:    "lg",
+			PaddingAll:      "md",
+			Spacing:         "xs",
 			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexText{Text: label, Color: "#aaaaaa", Size: "sm", Flex: 2},
 				&messaging_api.FlexText{
-					Text:   value,
-					Color:  color,
-					Size:   "sm",
-					Flex:   4,
-					Weight: messaging_api.FlexTextWEIGHT_BOLD,
-					Align:  messaging_api.FlexTextALIGN_END,
+					Text:  label,
+					Size:  "xxs",
+					Color: flexMuted,
+					Align: messaging_api.FlexTextALIGN_CENTER,
+					Wrap:  true,
+				},
+				&messaging_api.FlexText{
+					Text:       value,
+					Size:       "sm",
+					Weight:     messaging_api.FlexTextWEIGHT_BOLD,
+					Color:      color,
+					Align:      messaging_api.FlexTextALIGN_CENTER,
+					AdjustMode: messaging_api.FlexTextADJUST_MODE_SHRINK_TO_FIT,
 				},
 			},
 		}
 	}
 
+	balanceColor := flexSuccess
+	if balance < 0 {
+		balanceColor = flexError
+	}
+
 	contents := []messaging_api.FlexComponentInterface{
-		&messaging_api.FlexText{Text: title, Weight: messaging_api.FlexTextWEIGHT_BOLD, Size: "lg", Wrap: true},
+		&messaging_api.FlexText{
+			Text:   title,
+			Weight: messaging_api.FlexTextWEIGHT_BOLD,
+			Size:   "lg",
+			Color:  flexText,
+			Wrap:   true,
+		},
 		&messaging_api.FlexBox{
-			Layout:  messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Layout:  messaging_api.FlexBoxLAYOUT_HORIZONTAL,
 			Margin:  "lg",
 			Spacing: "sm",
 			Contents: []messaging_api.FlexComponentInterface{
-				summaryRow(i18n.T(langCode, "report_income"), fmt.Sprintf("%s %s", currencySymbol, money.Format(income, decimals)), "#16a34a"),
-				summaryRow(i18n.T(langCode, "report_expense"), fmt.Sprintf("%s %s", currencySymbol, money.Format(expense, decimals)), "#dc2626"),
-				summaryRow(i18n.T(langCode, "report_balance"), fmt.Sprintf("%s %s", currencySymbol, money.Format(balance, decimals)), "#111111"),
+				statTile(i18n.T(langCode, "report_income"), formatFlexAmount(currencySymbol, income, decimals), flexSuccess),
+				statTile(i18n.T(langCode, "report_expense"), formatFlexAmount(currencySymbol, expense, decimals), flexError),
+				statTile(i18n.T(langCode, "report_balance"), formatFlexAmount(currencySymbol, balance, decimals), balanceColor),
 			},
 		},
-		&messaging_api.FlexSeparator{Margin: "lg"},
 		&messaging_api.FlexText{
 			Text:   i18n.T(langCode, "report_top_categories"),
 			Weight: messaging_api.FlexTextWEIGHT_BOLD,
 			Size:   "sm",
-			Margin: "lg",
-			Color:  "#333333",
+			Color:  flexText,
+			Margin: "xl",
 		},
 	}
 
@@ -345,32 +360,82 @@ func buildMonthlyReportFlex(
 		contents = append(contents, &messaging_api.FlexText{
 			Text:   i18n.T(langCode, "report_no_expenses"),
 			Size:   "sm",
-			Color:  "#888888",
+			Color:  flexMuted,
 			Wrap:   true,
-			Margin: "sm",
+			Margin: "md",
 		})
 	} else {
 		limit := len(topCategories)
 		if limit > 5 {
 			limit = 5
 		}
-		catRows := make([]messaging_api.FlexComponentInterface, 0, limit)
+
+		segments := make([]messaging_api.FlexComponentInterface, 0, limit)
+		rows := make([]messaging_api.FlexComponentInterface, 0, limit)
 		for i := 0; i < limit; i++ {
 			cat := topCategories[i]
-			line := fmt.Sprintf("%s — %s %s (%.0f%%)", cat.Name, currencySymbol, money.Format(cat.Amount, decimals), cat.Percent)
-			catRows = append(catRows, &messaging_api.FlexText{
-				Text:  line,
-				Size:  "sm",
-				Color: "#555555",
-				Wrap:  true,
+			color := flexCategoryColor(i)
+			segments = append(segments, &messaging_api.FlexBox{
+				Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
+				Flex:            flexSegmentWeight(cat.Percent),
+				BackgroundColor: color,
+				Contents:        []messaging_api.FlexComponentInterface{&messaging_api.FlexFiller{Flex: 1}},
+			})
+			rows = append(rows, &messaging_api.FlexBox{
+				Layout:     messaging_api.FlexBoxLAYOUT_HORIZONTAL,
+				AlignItems: messaging_api.FlexBoxALIGN_ITEMS_CENTER,
+				Contents: []messaging_api.FlexComponentInterface{
+					&messaging_api.FlexBox{
+						Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
+						Width:           "8px",
+						Height:          "8px",
+						CornerRadius:    "xxl",
+						BackgroundColor: color,
+						Flex:            0,
+						Contents:        []messaging_api.FlexComponentInterface{&messaging_api.FlexFiller{Flex: 1}},
+					},
+					&messaging_api.FlexText{
+						Text:   cat.Name,
+						Size:   "sm",
+						Color:  flexText,
+						Wrap:   true,
+						Flex:   4,
+						Margin: "md",
+					},
+					&messaging_api.FlexText{
+						Text:   formatFlexAmount(currencySymbol, cat.Amount, decimals),
+						Size:   "sm",
+						Weight: messaging_api.FlexTextWEIGHT_BOLD,
+						Color:  flexText,
+						Align:  messaging_api.FlexTextALIGN_END,
+						Flex:   4,
+					},
+					&messaging_api.FlexText{
+						Text:   fmt.Sprintf("%.1f%%", cat.Percent),
+						Size:   "xs",
+						Color:  flexMuted,
+						Align:  messaging_api.FlexTextALIGN_END,
+						Flex:   2,
+						Margin: "md",
+					},
+				},
 			})
 		}
-		contents = append(contents, &messaging_api.FlexBox{
-			Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
-			Margin:   "sm",
-			Spacing:  "xs",
-			Contents: catRows,
-		})
+		contents = append(contents,
+			&messaging_api.FlexBox{
+				Layout:       messaging_api.FlexBoxLAYOUT_HORIZONTAL,
+				Height:       "8px",
+				CornerRadius: "xs",
+				Margin:       "md",
+				Contents:     segments,
+			},
+			&messaging_api.FlexBox{
+				Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+				Margin:   "md",
+				Spacing:  "sm",
+				Contents: rows,
+			},
+		)
 	}
 
 	bubble := &messaging_api.FlexBubble{
@@ -380,19 +445,10 @@ func buildMonthlyReportFlex(
 		},
 	}
 	if liffURL != "" {
-		bubble.Footer = &messaging_api.FlexBox{
-			Layout: messaging_api.FlexBoxLAYOUT_VERTICAL,
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexButton{
-					Style:  messaging_api.FlexButtonSTYLE_LINK,
-					Height: "sm",
-					Action: &messaging_api.UriAction{
-						Label: i18n.T(langCode, "open_dashboard"),
-						Uri:   liffURL,
-					},
-				},
-			},
-		}
+		bubble.Footer = flexFooterButtons(flexPrimaryButton(&messaging_api.UriAction{
+			Label: i18n.T(langCode, "open_dashboard"),
+			Uri:   liffURL,
+		}))
 	}
 
 	return &messaging_api.FlexMessage{
@@ -404,28 +460,19 @@ func buildMonthlyReportFlex(
 func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currencySymbol string, decimals int) messaging_api.MessageInterface {
 	isQR := draft.Source == receipt.SourceTaiwanQR || strings.Contains(strings.ToLower(draft.Source), "qr")
 	sourceLabel := i18n.T(langCode, "receipt_source_ai")
-	badgeBg := "#dbeafe"
-	badgeColor := "#1d4ed8"
+	tone := flexToneInfo
 	if isQR {
 		sourceLabel = i18n.T(langCode, "receipt_source_qr")
-		badgeBg = "#dcfce7"
-		badgeColor = "#15803d"
+		tone = flexToneSuccess
 	}
 
 	title := i18n.T(langCode, "receipt_confirm_title")
 
-	row := func(label, value string) messaging_api.FlexComponentInterface {
+	orDash := func(value string) string {
 		if strings.TrimSpace(value) == "" {
-			value = "-"
+			return "-"
 		}
-		return &messaging_api.FlexBox{
-			Layout:  messaging_api.FlexBoxLAYOUT_BASELINE,
-			Spacing: "sm",
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexText{Text: label, Color: "#aaaaaa", Size: "sm", Flex: 2},
-				&messaging_api.FlexText{Text: value, Color: "#333333", Size: "sm", Flex: 4, Wrap: true},
-			},
-		}
+		return value
 	}
 
 	catLabel := "-"
@@ -434,40 +481,38 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 	}
 
 	detailRows := []messaging_api.FlexComponentInterface{
-		row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, money.Format(draft.Amount, decimals))),
-		row(i18n.T(langCode, "label_date"), draft.Date),
-		row(i18n.T(langCode, "label_category"), catLabel),
-		row(i18n.T(langCode, "label_note"), draft.Note),
+		flexDetailRow(i18n.T(langCode, "label_date"), orDash(draft.Date)),
+		flexDetailRow(i18n.T(langCode, "label_category"), orDash(catLabel)),
+		flexDetailRow(i18n.T(langCode, "label_note"), orDash(draft.Note)),
 	}
 	if strings.TrimSpace(draft.InvoiceNumber) != "" {
-		detailRows = append(detailRows, row(invoiceLabel(langCode), draft.InvoiceNumber))
+		detailRows = append(detailRows, flexDetailRow(invoiceLabel(langCode), orDash(draft.InvoiceNumber)))
 	}
 
-	bodyContents := make([]messaging_api.FlexComponentInterface, 0, 2)
+	bodyContents := make([]messaging_api.FlexComponentInterface, 0, 3)
 	if strings.TrimSpace(draft.DuplicateOfDate) != "" {
-		bodyContents = append(bodyContents, &messaging_api.FlexBox{
-			Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
-			BackgroundColor: "#fef2f2",
-			BorderColor:     "#ef4444",
-			BorderWidth:     "1px",
-			CornerRadius:    "md",
-			PaddingAll:      "md",
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexText{
-					Text:   i18n.T(langCode, "receipt_duplicate_warn", draft.InvoiceNumber, draft.DuplicateOfDate),
-					Color:  "#b91c1c",
-					Size:   "xs",
-					Weight: messaging_api.FlexTextWEIGHT_BOLD,
-					Wrap:   true,
-				},
-			},
-		})
+		bodyContents = append(bodyContents, flexAlert(
+			i18n.T(langCode, "receipt_duplicate_warn", draft.InvoiceNumber, draft.DuplicateOfDate),
+			flexToneError,
+		))
 	}
-	bodyContents = append(bodyContents, &messaging_api.FlexBox{
-		Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
-		Spacing:  "sm",
-		Contents: detailRows,
-	})
+	bodyContents = append(bodyContents,
+		&messaging_api.FlexText{
+			Text:       formatFlexAmount(currencySymbol, draft.Amount, decimals),
+			Size:       "xxl",
+			Weight:     messaging_api.FlexTextWEIGHT_BOLD,
+			Color:      flexError,
+			Align:      messaging_api.FlexTextALIGN_CENTER,
+			Margin:     "md",
+			AdjustMode: messaging_api.FlexTextADJUST_MODE_SHRINK_TO_FIT,
+		},
+		&messaging_api.FlexBox{
+			Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Margin:   "lg",
+			Spacing:  "sm",
+			Contents: detailRows,
+		},
+	)
 
 	confirmData, _ := json.Marshal(map[string]any{
 		"action":   "receipt_confirm",
@@ -482,6 +527,24 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 		"draft_id": draft.ID,
 	})
 
+	confirmBtn := flexPrimaryButton(&messaging_api.PostbackAction{
+		Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_confirm_btn"), 20, false),
+		Data:  string(confirmData),
+	})
+	changeBtn := flexSecondaryButton(&messaging_api.PostbackAction{
+		Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_change_cat_btn"), 20, false),
+		Data:  string(changeCatData),
+	})
+	cancelBtn := &messaging_api.FlexButton{
+		Style:  messaging_api.FlexButtonSTYLE_LINK,
+		Color:  flexMuted,
+		Height: "sm",
+		Action: &messaging_api.PostbackAction{
+			Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_cancel_btn"), 20, false),
+			Data:  string(cancelData),
+		},
+	}
+
 	return &messaging_api.FlexMessage{
 		AltText: fmt.Sprintf("%s: %s %s", title, currencySymbol, money.Format(draft.Amount, decimals)),
 		Contents: &messaging_api.FlexBubble{
@@ -490,64 +553,28 @@ func buildReceiptConfirmationFlex(langCode string, draft *ReceiptDraft, currency
 				Spacing:       "sm",
 				PaddingBottom: "none",
 				Contents: []messaging_api.FlexComponentInterface{
-					&messaging_api.FlexBox{
-						Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
-						BackgroundColor: badgeBg,
-						CornerRadius:    "md",
-						PaddingAll:      "xs",
-						PaddingStart:    "md",
-						PaddingEnd:      "md",
-						Contents: []messaging_api.FlexComponentInterface{
-							&messaging_api.FlexText{
-								Text:   sourceLabel,
-								Color:  badgeColor,
-								Size:   "xs",
-								Weight: messaging_api.FlexTextWEIGHT_BOLD,
-								Align:  messaging_api.FlexTextALIGN_CENTER,
-							},
-						},
-					},
+					flexBadge(sourceLabel, tone),
 					&messaging_api.FlexText{
 						Text:   title,
 						Weight: messaging_api.FlexTextWEIGHT_BOLD,
 						Size:   "lg",
+						Color:  flexText,
+						Align:  messaging_api.FlexTextALIGN_CENTER,
 						Wrap:   true,
+						Margin: "md",
 					},
 				},
 			},
 			Body: &messaging_api.FlexBox{
 				Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
-				Spacing:  "md",
 				Contents: bodyContents,
 			},
 			Footer: &messaging_api.FlexBox{
 				Layout:  messaging_api.FlexBoxLAYOUT_VERTICAL,
 				Spacing: "sm",
 				Contents: []messaging_api.FlexComponentInterface{
-					&messaging_api.FlexButton{
-						Style:  messaging_api.FlexButtonSTYLE_PRIMARY,
-						Height: "sm",
-						Action: &messaging_api.PostbackAction{
-							Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_confirm_btn"), 20, false),
-							Data:  string(confirmData),
-						},
-					},
-					&messaging_api.FlexButton{
-						Style:  messaging_api.FlexButtonSTYLE_SECONDARY,
-						Height: "sm",
-						Action: &messaging_api.PostbackAction{
-							Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_change_cat_btn"), 20, false),
-							Data:  string(changeCatData),
-						},
-					},
-					&messaging_api.FlexButton{
-						Style:  messaging_api.FlexButtonSTYLE_LINK,
-						Height: "sm",
-						Action: &messaging_api.PostbackAction{
-							Label: textutil.TruncateRunes(i18n.T(langCode, "receipt_cancel_btn"), 20, false),
-							Data:  string(cancelData),
-						},
-					},
+					confirmBtn,
+					flexFooterButtons(changeBtn, cancelBtn),
 				},
 			},
 		},
@@ -602,83 +629,78 @@ func buildDebtConfirmationFlex(
 	liffURL string,
 ) messaging_api.MessageInterface {
 	dirLabel := i18n.T(langCode, "debt_lent")
-	dirColor := "#198754"
+	tone := flexToneSuccess
+	amountColor := flexSuccess
 	if debt.Direction == model.DebtDirectionBorrowed {
 		dirLabel = i18n.T(langCode, "debt_borrowed")
-		dirColor = "#dc3545"
+		tone = flexToneError
+		amountColor = flexError
 	}
 
-	row := func(label, value string) messaging_api.FlexComponentInterface {
-		return &messaging_api.FlexBox{
-			Layout:  messaging_api.FlexBoxLAYOUT_BASELINE,
-			Spacing: "sm",
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexText{Text: label, Color: "#aaaaaa", Size: "sm", Flex: 2},
-				&messaging_api.FlexText{Text: value, Wrap: true, Color: "#444444", Size: "sm", Flex: 5},
-			},
-		}
-	}
-
-	rows := []messaging_api.FlexComponentInterface{
-		row(i18n.T(langCode, "debt_label_person"), debt.Counterparty),
-		row(i18n.T(langCode, "label_amount"), fmt.Sprintf("%s %s", currencySymbol, money.Format(debt.Amount, decimals))),
-		row(i18n.T(langCode, "label_date"), strings.ReplaceAll(debt.Date, "-", "/")),
+	bodyContents := []messaging_api.FlexComponentInterface{
+		flexBadge(dirLabel, tone),
+		&messaging_api.FlexText{
+			Text:       formatFlexAmount(currencySymbol, debt.Amount, decimals),
+			Size:       "xxl",
+			Weight:     messaging_api.FlexTextWEIGHT_BOLD,
+			Color:      amountColor,
+			Align:      messaging_api.FlexTextALIGN_CENTER,
+			Margin:     "md",
+			AdjustMode: messaging_api.FlexTextADJUST_MODE_SHRINK_TO_FIT,
+		},
+		&messaging_api.FlexText{
+			Text:   debt.Counterparty,
+			Size:   "md",
+			Weight: messaging_api.FlexTextWEIGHT_BOLD,
+			Color:  flexText,
+			Align:  messaging_api.FlexTextALIGN_CENTER,
+			Wrap:   true,
+			Margin: "sm",
+		},
+		&messaging_api.FlexText{
+			Text:   strings.ReplaceAll(debt.Date, "-", "/"),
+			Size:   "sm",
+			Color:  flexMuted,
+			Align:  messaging_api.FlexTextALIGN_CENTER,
+			Margin: "xs",
+		},
 	}
 	if strings.TrimSpace(debt.Note) != "" {
-		rows = append(rows, row(i18n.T(langCode, "label_note"), debt.Note))
+		bodyContents = append(bodyContents, &messaging_api.FlexText{
+			Text:   debt.Note,
+			Size:   "sm",
+			Color:  flexMuted,
+			Align:  messaging_api.FlexTextALIGN_CENTER,
+			Wrap:   true,
+			Margin: "xs",
+		})
 	}
 
 	undoBytes, _ := json.Marshal(map[string]any{
 		"action":  "undo_debt",
 		"debt_id": debt.ID,
 	})
-	footerContents := []messaging_api.FlexComponentInterface{
-		&messaging_api.FlexButton{
-			Style:  messaging_api.FlexButtonSTYLE_SECONDARY,
-			Height: "sm",
-			Action: &messaging_api.PostbackAction{
-				Label: textutil.TruncateRunes(i18n.T(langCode, "btn_undo"), 20, false),
-				Data:  string(undoBytes),
-			},
-		},
-	}
+	undo := flexSecondaryButton(&messaging_api.PostbackAction{
+		Label: textutil.TruncateRunes(i18n.T(langCode, "btn_undo"), 20, false),
+		Data:  string(undoBytes),
+	})
+	footer := flexFooterButtons(undo)
 	if liffURL != "" {
 		debtsURL := strings.TrimRight(liffURL, "/") + "/#/debts"
-		footerContents = append(footerContents, &messaging_api.FlexButton{
-			Style:  messaging_api.FlexButtonSTYLE_LINK,
-			Height: "sm",
-			Action: &messaging_api.UriAction{
-				Label: textutil.TruncateRunes(i18n.T(langCode, "debt_open_debts"), 20, false),
-				Uri:   debtsURL,
-			},
-		})
+		footer = flexFooterButtons(undo, flexPrimaryButton(&messaging_api.UriAction{
+			Label: textutil.TruncateRunes(i18n.T(langCode, "debt_open_debts"), 20, false),
+			Uri:   debtsURL,
+		}))
 	}
 
 	return &messaging_api.FlexMessage{
 		AltText: dirLabel,
 		Contents: &messaging_api.FlexBubble{
 			Body: &messaging_api.FlexBox{
-				Layout: messaging_api.FlexBoxLAYOUT_VERTICAL,
-				Contents: []messaging_api.FlexComponentInterface{
-					&messaging_api.FlexText{
-						Text:   dirLabel,
-						Weight: "bold",
-						Size:   "xl",
-						Color:  dirColor,
-					},
-					&messaging_api.FlexBox{
-						Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
-						Margin:   "lg",
-						Spacing:  "sm",
-						Contents: rows,
-					},
-				},
-			},
-			Footer: &messaging_api.FlexBox{
 				Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
-				Spacing:  "sm",
-				Contents: footerContents,
+				Contents: bodyContents,
 			},
+			Footer: footer,
 		},
 	}
 }
@@ -692,97 +714,91 @@ func buildDebtSummaryFlex(
 	sym := summary.CurrencySymbol
 	dec := summary.CurrencyDecimals
 
-	row := func(label, value, color string) messaging_api.FlexComponentInterface {
-		return &messaging_api.FlexBox{
-			Layout:  messaging_api.FlexBoxLAYOUT_BASELINE,
-			Spacing: "sm",
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexText{Text: label, Color: "#aaaaaa", Size: "sm", Flex: 3},
-				&messaging_api.FlexText{Text: value, Align: "end", Weight: "bold", Color: color, Size: "sm", Flex: 4},
-			},
-		}
-	}
-
-	netPrefix := ""
-	netColor := "#198754"
+	netPrefix := "+"
+	netColor := flexSuccess
 	if summary.NetBalance < 0 {
 		netPrefix = "-"
-		netColor = "#dc3545"
-	}
-	netAbs := summary.NetBalance
-	if netAbs < 0 {
-		netAbs = -netAbs
+		netColor = flexError
 	}
 
-	rows := []messaging_api.FlexComponentInterface{
-		row(i18n.T(langCode, "debt_owed_to_you"), "+"+sym+money.Format(summary.TotalOwedToYou, dec), "#198754"),
-		row(i18n.T(langCode, "debt_you_owe"), "-"+sym+money.Format(summary.TotalYouOwe, dec), "#dc3545"),
-		row(i18n.T(langCode, "debt_net_balance"), netPrefix+sym+money.Format(netAbs, dec), netColor),
+	tileRows := []messaging_api.FlexComponentInterface{
+		flexAmountRow(i18n.T(langCode, "debt_owed_to_you"), "+"+formatFlexAmount(sym, summary.TotalOwedToYou, dec), flexSuccess),
+		flexAmountRow(i18n.T(langCode, "debt_you_owe"), "-"+formatFlexAmount(sym, summary.TotalYouOwe, dec), flexError),
+		flexAmountRow(i18n.T(langCode, "debt_net_balance"), netPrefix+formatFlexAmount(sym, math.Abs(summary.NetBalance), dec), netColor),
+	}
+
+	bodyContents := []messaging_api.FlexComponentInterface{
+		&messaging_api.FlexText{
+			Text:   title,
+			Weight: messaging_api.FlexTextWEIGHT_BOLD,
+			Size:   "lg",
+			Color:  flexText,
+			Wrap:   true,
+		},
+		&messaging_api.FlexBox{
+			Layout:          messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Margin:          "lg",
+			Spacing:         "sm",
+			BackgroundColor: flexSurface,
+			CornerRadius:    "lg",
+			PaddingAll:      "md",
+			Contents:        tileRows,
+		},
 	}
 
 	if len(summary.People) > 0 {
-		rows = append(rows, &messaging_api.FlexSeparator{Margin: "md"})
+		bodyContents = append(bodyContents, &messaging_api.FlexSeparator{Margin: "lg", Color: flexBorder})
 		limit := len(summary.People)
 		if limit > 5 {
 			limit = 5
 		}
+		personRows := make([]messaging_api.FlexComponentInterface, 0, limit)
 		for i := 0; i < limit; i++ {
 			p := summary.People[i]
 			pPrefix := "+"
-			pColor := "#198754"
-			pAbs := p.Net
+			pColor := flexSuccess
 			if p.Net < 0 {
 				pPrefix = "-"
-				pColor = "#dc3545"
-				pAbs = -p.Net
+				pColor = flexError
 			}
-			rows = append(rows, row(p.Counterparty, pPrefix+sym+money.Format(pAbs, dec), pColor))
+			personRows = append(personRows, flexAmountRowWithLabel(
+				p.Counterparty,
+				flexText,
+				pPrefix+formatFlexAmount(sym, math.Abs(p.Net), dec),
+				pColor,
+			))
 		}
+		bodyContents = append(bodyContents, &messaging_api.FlexBox{
+			Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Spacing:  "sm",
+			Contents: personRows,
+		})
 	} else {
-		rows = append(rows, &messaging_api.FlexText{
+		bodyContents = append(bodyContents, &messaging_api.FlexText{
 			Text:   i18n.T(langCode, "debt_none_open"),
 			Size:   "xs",
-			Color:  "#888888",
+			Color:  flexMuted,
 			Margin: "md",
 			Wrap:   true,
 		})
 	}
 
-	var footer *messaging_api.FlexBox
+	bubble := &messaging_api.FlexBubble{
+		Body: &messaging_api.FlexBox{
+			Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
+			Contents: bodyContents,
+		},
+	}
 	if liffURL != "" {
 		debtsURL := strings.TrimRight(liffURL, "/") + "/#/debts"
-		footer = &messaging_api.FlexBox{
-			Layout:  messaging_api.FlexBoxLAYOUT_VERTICAL,
-			Spacing: "sm",
-			Contents: []messaging_api.FlexComponentInterface{
-				&messaging_api.FlexButton{
-					Style:  messaging_api.FlexButtonSTYLE_LINK,
-					Height: "sm",
-					Action: &messaging_api.UriAction{
-						Label: textutil.TruncateRunes(i18n.T(langCode, "debt_open_debts"), 20, false),
-						Uri:   debtsURL,
-					},
-				},
-			},
-		}
+		bubble.Footer = flexFooterButtons(flexPrimaryButton(&messaging_api.UriAction{
+			Label: textutil.TruncateRunes(i18n.T(langCode, "debt_open_debts"), 20, false),
+			Uri:   debtsURL,
+		}))
 	}
 
 	return &messaging_api.FlexMessage{
-		AltText: title,
-		Contents: &messaging_api.FlexBubble{
-			Body: &messaging_api.FlexBox{
-				Layout: messaging_api.FlexBoxLAYOUT_VERTICAL,
-				Contents: []messaging_api.FlexComponentInterface{
-					&messaging_api.FlexText{Text: title, Weight: "bold", Size: "lg", Color: "#0d6efd"},
-					&messaging_api.FlexBox{
-						Layout:   messaging_api.FlexBoxLAYOUT_VERTICAL,
-						Margin:   "lg",
-						Spacing:  "sm",
-						Contents: rows,
-					},
-				},
-			},
-			Footer: footer,
-		},
+		AltText:  title,
+		Contents: bubble,
 	}
 }
