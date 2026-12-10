@@ -6,11 +6,79 @@ const CARD_WIDTH = 800;
 const CARD_HEIGHT = 480;
 const CARD_RADIUS = 16;
 const TOP_BAR_HEIGHT = 6;
-const CATEGORY_PALETTE = ['#0d6efd', '#dc3545', '#fd7e14'] as const;
+const FOOTER_LOGO_SIZE = 20;
+const FOOTER_LOGO_GAP = 6;
+/** App logo drawn beside "Line Money Manager" in the card footer (served from public/). */
+export const SHARE_CARD_LOGO_URL = '/icon/money_manager_trans_v1.png';
 const FONT_FAMILY =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "Helvetica Neue", Arial, sans-serif';
+  '"Plus Jakarta Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "Helvetica Neue", Arial, sans-serif';
 
-interface CardThemePalette {
+/**
+ * Hex copies of the daisyUI theme tokens in app.css ("lmm-light" / "lmm-dark").
+ * Canvas and LINE Flex messages cannot use CSS variables, so the card keeps its
+ * own copy; analyticsCard.test.ts checks these stay in step with app.css.
+ */
+export const SHARE_CARD_THEME_TOKENS = {
+  light: {
+    base100: '#ffffff',
+    base200: '#f3f6f4',
+    base300: '#e3e9e5',
+    baseContent: '#17201b',
+    primary: '#06c755',
+    neutral: '#17201b',
+    info: '#2f80ed',
+    success: '#0a9e4b',
+    warning: '#f2a516',
+    error: '#e5484d',
+  },
+  dark: {
+    base100: '#1b211e',
+    base200: '#131815',
+    base300: '#2a332e',
+    baseContent: '#e8efea',
+    primary: '#06c755',
+    neutral: '#2a332e',
+    info: '#5aa2ff',
+    success: '#2fd477',
+    warning: '#f5b83d',
+    error: '#ff6b6f',
+  },
+} as const;
+
+type ThemeName = keyof typeof SHARE_CARD_THEME_TOKENS;
+
+/**
+ * Category colours in the same order as the Spending Breakdown
+ * (lib/chartColors.ts): primary, info, error, warning, two fixed hues, then a
+ * muted grey (base-content at 45% over base-100, pre-mixed for canvas).
+ */
+export const SHARE_CARD_CATEGORY_COLORS: Record<ThemeName, readonly string[]> = {
+  light: [
+    SHARE_CARD_THEME_TOKENS.light.primary,
+    SHARE_CARD_THEME_TOKENS.light.info,
+    SHARE_CARD_THEME_TOKENS.light.error,
+    SHARE_CARD_THEME_TOKENS.light.warning,
+    '#8e6ad8',
+    '#14b8a6',
+    '#979b98',
+  ],
+  dark: [
+    SHARE_CARD_THEME_TOKENS.dark.primary,
+    SHARE_CARD_THEME_TOKENS.dark.info,
+    SHARE_CARD_THEME_TOKENS.dark.error,
+    SHARE_CARD_THEME_TOKENS.dark.warning,
+    '#8e6ad8',
+    '#14b8a6',
+    '#777e7a',
+  ],
+};
+
+function shareCardCategoryColor(theme: ThemeName, idx: number): string {
+  const colors = SHARE_CARD_CATEGORY_COLORS[theme];
+  return colors[idx % colors.length];
+}
+
+export interface CardThemePalette {
   cardBg: string;
   cardBorder: string;
   kpiBg: string;
@@ -20,46 +88,62 @@ interface CardThemePalette {
   textMuted: string;
   divider: string;
   trackBg: string;
-  incomeColor: string;
+  accentBar: string;
+  /** Income and a positive balance. The darker "success" green keeps text readable on white. */
+  positiveColor: string;
   expenseColor: string;
-  balancePositiveColor: string;
   pillPositiveBg: string;
   pillNegativeBg: string;
 }
 
-const LIGHT_PALETTE: CardThemePalette = {
-  cardBg: '#ffffff',
-  cardBorder: '#e2e8f0',
-  kpiBg: '#f8fafc',
-  kpiBorder: '#e2e8f0',
-  textPrimary: '#0f172a',
-  textSecondary: '#334155',
-  textMuted: '#64748b',
-  divider: '#e2e8f0',
-  trackBg: '#e9ecef',
-  incomeColor: '#198754',
-  expenseColor: '#dc3545',
-  balancePositiveColor: '#0d6efd',
-  pillPositiveBg: '#d1e7dd',
-  pillNegativeBg: '#f8d7da',
+/** Muted text colours are base-content at 80% / 60% over base-100, pre-mixed. */
+export const SHARE_CARD_PALETTES: Record<ThemeName, CardThemePalette> = {
+  light: {
+    cardBg: SHARE_CARD_THEME_TOKENS.light.base100,
+    cardBorder: SHARE_CARD_THEME_TOKENS.light.base300,
+    kpiBg: SHARE_CARD_THEME_TOKENS.light.base200,
+    kpiBorder: SHARE_CARD_THEME_TOKENS.light.base300,
+    textPrimary: SHARE_CARD_THEME_TOKENS.light.baseContent,
+    textSecondary: '#454d49',
+    textMuted: '#747976',
+    divider: SHARE_CARD_THEME_TOKENS.light.base300,
+    trackBg: SHARE_CARD_THEME_TOKENS.light.base300,
+    accentBar: SHARE_CARD_THEME_TOKENS.light.primary,
+    positiveColor: SHARE_CARD_THEME_TOKENS.light.success,
+    expenseColor: SHARE_CARD_THEME_TOKENS.light.error,
+    pillPositiveBg: '#daf0e4',
+    pillNegativeBg: '#fbe4e4',
+  },
+  dark: {
+    cardBg: SHARE_CARD_THEME_TOKENS.dark.base100,
+    cardBorder: SHARE_CARD_THEME_TOKENS.dark.base300,
+    kpiBg: SHARE_CARD_THEME_TOKENS.dark.base200,
+    kpiBorder: SHARE_CARD_THEME_TOKENS.dark.base300,
+    textPrimary: SHARE_CARD_THEME_TOKENS.dark.baseContent,
+    textSecondary: '#bfc6c1',
+    textMuted: '#969d98',
+    divider: SHARE_CARD_THEME_TOKENS.dark.base300,
+    trackBg: SHARE_CARD_THEME_TOKENS.dark.base300,
+    accentBar: SHARE_CARD_THEME_TOKENS.dark.primary,
+    positiveColor: SHARE_CARD_THEME_TOKENS.dark.success,
+    expenseColor: SHARE_CARD_THEME_TOKENS.dark.error,
+    pillPositiveBg: 'rgba(47, 212, 119, 0.16)',
+    pillNegativeBg: 'rgba(255, 107, 111, 0.16)',
+  },
 };
 
-const DARK_PALETTE: CardThemePalette = {
-  cardBg: '#1e2228',
-  cardBorder: '#343a40',
-  kpiBg: '#262b33',
-  kpiBorder: '#343a40',
-  textPrimary: '#f8fafc',
-  textSecondary: '#cbd5e1',
-  textMuted: '#94a3b8',
-  divider: '#343a40',
-  trackBg: '#313742',
-  incomeColor: '#2fb380',
-  expenseColor: '#ea868f',
-  balancePositiveColor: '#6ea8fe',
-  pillPositiveBg: 'rgba(47, 179, 128, 0.18)',
-  pillNegativeBg: 'rgba(234, 134, 143, 0.18)',
-};
+/**
+ * Loads the footer logo for renderAnalyticsCardDataUrl. Resolves to null when
+ * the image cannot be loaded, so the card is still drawn with the text alone.
+ */
+export function loadShareCardLogo(src: string = SHARE_CARD_LOGO_URL): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
 
 function formatCurrencyAmount(
   amount: number,
@@ -137,13 +221,15 @@ function fitFontText(
 
 /**
  * Renders a 2x retina monthly analytics summary card onto an HTML5 Canvas
- * and returns a PNG data URL.
+ * and returns a PNG data URL. Pass the image from loadShareCardLogo to draw
+ * the app logo in the footer; without it the footer shows the app name only.
  */
 export function renderAnalyticsCardDataUrl(
   analytics: AnalyticsResponse,
   lang: string,
   displayName: string,
   theme: 'light' | 'dark',
+  logo: CanvasImageSource | null = null,
 ): string {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_WIDTH * 2;
@@ -156,7 +242,7 @@ export function renderAnalyticsCardDataUrl(
 
   ctx.scale(2, 2);
 
-  const palette = theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
+  const palette = SHARE_CARD_PALETTES[theme];
   const padX = 36;
   const contentWidth = CARD_WIDTH - padX * 2;
   const monthLabel = formatMonthYear(analytics.year, analytics.month, lang);
@@ -164,7 +250,7 @@ export function renderAnalyticsCardDataUrl(
   const symbol = analytics.currency_symbol;
   const decimals = analytics.currency_decimals;
 
-  // Clip to rounded card bounds and fill card background + top accent gradient
+  // Clip to rounded card bounds and fill card background + top accent bar
   ctx.save();
   drawRoundedRectPath(ctx, 0.5, 0.5, CARD_WIDTH - 1, CARD_HEIGHT - 1, CARD_RADIUS);
   ctx.clip();
@@ -172,10 +258,7 @@ export function renderAnalyticsCardDataUrl(
   ctx.fillStyle = palette.cardBg;
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
 
-  const accentGradient = ctx.createLinearGradient(0, 0, CARD_WIDTH, 0);
-  accentGradient.addColorStop(0, '#198754');
-  accentGradient.addColorStop(1, '#0d6efd');
-  ctx.fillStyle = accentGradient;
+  ctx.fillStyle = palette.accentBar;
   ctx.fillRect(0, 0, CARD_WIDTH, TOP_BAR_HEIGHT);
   ctx.restore();
 
@@ -203,21 +286,20 @@ export function renderAnalyticsCardDataUrl(
     ctx.fillStyle = isPositive ? palette.pillPositiveBg : palette.pillNegativeBg;
     ctx.fill();
 
-    ctx.fillStyle = isPositive ? palette.incomeColor : palette.expenseColor;
+    ctx.fillStyle = isPositive ? palette.positiveColor : palette.expenseColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(pillText, pillX + pillWidth / 2, pillY + pillHeight / 2 + 0.5);
   }
 
-  // Header: Title & account name on left
+  // Header: month & account name on left (the app name sits in the footer)
   const headerMaxWidth = pillWidth > 0 ? contentWidth - pillWidth - 16 : contentWidth;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  const headerTitle = `${t(lang, 'app.title')} • ${monthLabel}`;
-  ctx.font = `700 20px ${FONT_FAMILY}`;
+  ctx.font = `700 22px ${FONT_FAMILY}`;
   ctx.fillStyle = palette.textPrimary;
-  ctx.fillText(truncateText(ctx, headerTitle, headerMaxWidth), padX, 46);
+  ctx.fillText(truncateText(ctx, monthLabel, headerMaxWidth), padX, 46);
 
   ctx.font = `500 14px ${FONT_FAMILY}`;
   ctx.fillStyle = palette.textMuted;
@@ -242,7 +324,7 @@ export function renderAnalyticsCardDataUrl(
     {
       label: t(lang, 'dashboard.income'),
       value: formatCurrencyAmount(analytics.summary.income, symbol, decimals),
-      color: palette.incomeColor,
+      color: palette.positiveColor,
     },
     {
       label: t(lang, 'dashboard.expenses'),
@@ -252,7 +334,7 @@ export function renderAnalyticsCardDataUrl(
     {
       label: t(lang, 'analytics.netBalance'),
       value: formatCurrencyAmount(netBalance, symbol, decimals, true),
-      color: netBalance >= 0 ? palette.balancePositiveColor : palette.expenseColor,
+      color: netBalance >= 0 ? palette.positiveColor : palette.expenseColor,
     },
   ];
 
@@ -294,7 +376,7 @@ export function renderAnalyticsCardDataUrl(
   } else {
     topCategories.forEach((cat, idx) => {
       const rowY = 262 + idx * 50;
-      const dotColor = CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length];
+      const dotColor = shareCardCategoryColor(theme, idx);
       const catLabel = translateCategory(lang, cat.category_name);
       const amountLabel = formatCurrencyAmount(cat.amount, symbol, decimals);
       const pctLabel = `${cat.percentage.toFixed(1)}%`;
@@ -357,19 +439,30 @@ export function renderAnalyticsCardDataUrl(
   const footerLeft = `${txCountText} • ${dailyAvgLabel}: ${dailyAvgValue}`;
   const footerRight = t(lang, 'analytics.generatedBy');
 
-  ctx.font = `500 12px ${FONT_FAMILY}`;
-  const footerRightWidth = ctx.measureText(footerRight).width;
+  const footerBaseline = 452;
+  ctx.font = `600 12px ${FONT_FAMILY}`;
+  const footerTextWidth = ctx.measureText(footerRight).width;
+  const footerRightWidth = logo ? footerTextWidth + FOOTER_LOGO_GAP + FOOTER_LOGO_SIZE : footerTextWidth;
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = palette.textMuted;
-  ctx.fillText(footerRight, CARD_WIDTH - padX, 452);
+  ctx.fillStyle = palette.textSecondary;
+  ctx.fillText(footerRight, CARD_WIDTH - padX, footerBaseline);
+
+  if (logo) {
+    const logoX = CARD_WIDTH - padX - footerTextWidth - FOOTER_LOGO_GAP - FOOTER_LOGO_SIZE;
+    // Centre the logo on the text's x-height rather than its baseline.
+    const logoY = footerBaseline - 4 - FOOTER_LOGO_SIZE / 2;
+    ctx.drawImage(logo, logoX, logoY, FOOTER_LOGO_SIZE, FOOTER_LOGO_SIZE);
+  }
+
+  ctx.font = `500 12px ${FONT_FAMILY}`;
 
   ctx.textAlign = 'left';
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
     truncateText(ctx, footerLeft, contentWidth - footerRightWidth - 16),
     padX,
-    452,
+    footerBaseline,
   );
 
   return canvas.toDataURL('image/png');
@@ -392,7 +485,9 @@ export function buildAnalyticsFlexPayload(
   const incomeText = formatCurrencyAmount(analytics.summary.income, symbol, decimals);
   const expenseText = formatCurrencyAmount(analytics.summary.expense, symbol, decimals);
   const balanceText = formatCurrencyAmount(analytics.summary.balance, symbol, decimals, true);
-  const balanceColor = analytics.summary.balance >= 0 ? '#0d6efd' : '#dc3545';
+  const tokens = SHARE_CARD_THEME_TOKENS.light;
+  const palette = SHARE_CARD_PALETTES.light;
+  const balanceColor = analytics.summary.balance >= 0 ? tokens.success : tokens.error;
 
   const savingsRateText =
     analytics.summary.savings_rate !== null
@@ -404,7 +499,7 @@ export function buildAnalyticsFlexPayload(
   const headerContents: Record<string, unknown>[] = [
     {
       type: 'text',
-      text: `${t(lang, 'app.title')} • ${monthLabel}`,
+      text: monthLabel,
       weight: 'bold',
       size: 'md',
       color: '#ffffff',
@@ -414,7 +509,7 @@ export function buildAnalyticsFlexPayload(
       type: 'text',
       text: accountName,
       size: 'xs',
-      color: '#cbd5e1',
+      color: SHARE_CARD_PALETTES.dark.textSecondary,
       margin: 'xs',
       wrap: true,
     },
@@ -426,7 +521,10 @@ export function buildAnalyticsFlexPayload(
       text: savingsRateText,
       size: 'xs',
       weight: 'bold',
-      color: analytics.summary.savings_rate! >= 0 ? '#6ee7b7' : '#fca5a5',
+      color:
+        analytics.summary.savings_rate! >= 0
+          ? SHARE_CARD_THEME_TOKENS.dark.success
+          : SHARE_CARD_THEME_TOKENS.dark.error,
       margin: 'sm',
       wrap: true,
     });
@@ -446,14 +544,14 @@ export function buildAnalyticsFlexPayload(
               width: '8px',
               height: '8px',
               cornerRadius: '4px',
-              backgroundColor: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length],
+              backgroundColor: shareCardCategoryColor('light', idx),
               contents: [],
             },
             {
               type: 'text',
               text: translateCategory(lang, cat.category_name),
               size: 'sm',
-              color: '#334155',
+              color: palette.textSecondary,
               margin: 'sm',
               flex: 1,
               wrap: true,
@@ -463,7 +561,7 @@ export function buildAnalyticsFlexPayload(
               text: `${formatCurrencyAmount(cat.amount, symbol, decimals)} (${cat.percentage.toFixed(1)}%)`,
               size: 'sm',
               weight: 'bold',
-              color: '#0f172a',
+              color: palette.textPrimary,
               align: 'end',
               flex: 0,
             },
@@ -474,7 +572,7 @@ export function buildAnalyticsFlexPayload(
             type: 'text',
             text: t(lang, 'analytics.noExpenses'),
             size: 'xs',
-            color: '#64748b',
+            color: palette.textMuted,
             margin: 'sm',
             wrap: true,
           },
@@ -495,7 +593,7 @@ export function buildAnalyticsFlexPayload(
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#1e293b',
+      backgroundColor: tokens.neutral,
       paddingAll: '16px',
       contents: headerContents,
     },
@@ -513,7 +611,7 @@ export function buildAnalyticsFlexPayload(
               type: 'text',
               text: t(lang, 'dashboard.income'),
               size: 'sm',
-              color: '#64748b',
+              color: palette.textMuted,
               flex: 1,
             },
             {
@@ -521,7 +619,7 @@ export function buildAnalyticsFlexPayload(
               text: incomeText,
               size: 'sm',
               weight: 'bold',
-              color: '#198754',
+              color: tokens.success,
               align: 'end',
               flex: 0,
             },
@@ -535,7 +633,7 @@ export function buildAnalyticsFlexPayload(
               type: 'text',
               text: t(lang, 'dashboard.expenses'),
               size: 'sm',
-              color: '#64748b',
+              color: palette.textMuted,
               flex: 1,
             },
             {
@@ -543,7 +641,7 @@ export function buildAnalyticsFlexPayload(
               text: expenseText,
               size: 'sm',
               weight: 'bold',
-              color: '#dc3545',
+              color: tokens.error,
               align: 'end',
               flex: 0,
             },
@@ -558,7 +656,7 @@ export function buildAnalyticsFlexPayload(
               text: t(lang, 'analytics.netBalance'),
               size: 'sm',
               weight: 'bold',
-              color: '#0f172a',
+              color: palette.textPrimary,
               flex: 1,
             },
             {
@@ -581,7 +679,7 @@ export function buildAnalyticsFlexPayload(
           text: t(lang, 'analytics.topCategories'),
           size: 'xs',
           weight: 'bold',
-          color: '#64748b',
+          color: palette.textMuted,
           margin: 'md',
         },
         ...categoryRows,
@@ -593,13 +691,13 @@ export function buildAnalyticsFlexPayload(
       paddingAll: '12px',
       paddingStart: '16px',
       paddingEnd: '16px',
-      backgroundColor: '#f8fafc',
+      backgroundColor: palette.kpiBg,
       contents: [
         {
           type: 'text',
           text: `${txCountText} • ${dailyAvgText}`,
           size: 'xxs',
-          color: '#64748b',
+          color: palette.textMuted,
           flex: 1,
           wrap: true,
         },
@@ -607,7 +705,7 @@ export function buildAnalyticsFlexPayload(
           type: 'text',
           text: t(lang, 'analytics.generatedBy'),
           size: 'xxs',
-          color: '#94a3b8',
+          color: palette.textMuted,
           align: 'end',
           flex: 0,
         },
@@ -619,7 +717,7 @@ export function buildAnalyticsFlexPayload(
   const altText = rawAltText.length > 400 ? `${rawAltText.slice(0, 397)}...` : rawAltText;
 
   const fallbackLines: string[] = [
-    `${t(lang, 'app.title')} — ${monthLabel} (${accountName})`,
+    `${monthLabel} (${accountName})`,
     `${t(lang, 'dashboard.income')}: ${incomeText}`,
     `${t(lang, 'dashboard.expenses')}: ${expenseText}`,
     `${t(lang, 'analytics.netBalance')}: ${balanceText}`,

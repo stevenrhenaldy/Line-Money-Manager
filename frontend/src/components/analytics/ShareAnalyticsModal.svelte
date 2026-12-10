@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     buildAnalyticsFlexPayload,
+    loadShareCardLogo,
     renderAnalyticsCardDataUrl,
   } from '../../lib/analyticsCard';
   import { t } from '../../lib/i18n';
@@ -24,15 +25,25 @@
   let shareFeedback = $state<{ type: 'success' | 'info' | 'danger'; message: string } | null>(null);
   let sharingBusy = $state(false);
 
+  // Loaded once per modal instance; null when the logo is unavailable.
+  const logoPromise = loadShareCardLogo();
+
   $effect(() => {
     if (open && analyticsData) {
-      cardPreviewUrl = renderAnalyticsCardDataUrl(
-        analyticsData,
-        lang,
-        displayName,
-        getResolvedTheme(),
-      );
+      const data = analyticsData;
+      const cardLang = lang;
+      const name = displayName;
+      const theme = getResolvedTheme();
+      let stale = false;
       shareFeedback = null;
+      void logoPromise.then((logo) => {
+        if (!stale) {
+          cardPreviewUrl = renderAnalyticsCardDataUrl(data, cardLang, name, theme, logo);
+        }
+      });
+      return () => {
+        stale = true;
+      };
     }
   });
 
