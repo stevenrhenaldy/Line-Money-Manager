@@ -97,6 +97,16 @@ describe('buildAnalyticsFlexPayload', () => {
     assert.equal(findNodeByText(payload.contents, 'Bills'), null, 'Only top 3 categories should be included');
   });
 
+  it('titles the card with the month only and keeps the app name in the footer', () => {
+    const payload = buildAnalyticsFlexPayload(makeAnalytics(), 'en', 'Alice');
+    const header = payload.contents.header as { contents: Array<{ text?: string }> };
+
+    assert.equal(header.contents[0].text, 'March 2026');
+    assert.equal(findNodeByText(payload.contents, 'Money Manager • March 2026'), null);
+    assert.ok(findNodeByText(payload.contents, 'Line Money Manager'), 'Footer keeps the app name');
+    assert.equal(payload.fallbackText.split('\n')[0], 'March 2026 (Alice)');
+  });
+
   it('colours income green, expenses red and categories in Spending Breakdown order', () => {
     const payload = buildAnalyticsFlexPayload(makeAnalytics(), 'en', 'Alice');
 

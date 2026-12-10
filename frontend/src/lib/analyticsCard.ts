@@ -6,6 +6,10 @@ const CARD_WIDTH = 800;
 const CARD_HEIGHT = 480;
 const CARD_RADIUS = 16;
 const TOP_BAR_HEIGHT = 6;
+const FOOTER_LOGO_SIZE = 20;
+const FOOTER_LOGO_GAP = 6;
+/** App logo drawn beside "Line Money Manager" in the card footer (served from public/). */
+export const SHARE_CARD_LOGO_URL = '/icon/money_manager_trans_v1.png';
 const FONT_FAMILY =
   '"Plus Jakarta Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "Helvetica Neue", Arial, sans-serif';
 
@@ -128,6 +132,19 @@ export const SHARE_CARD_PALETTES: Record<ThemeName, CardThemePalette> = {
   },
 };
 
+/**
+ * Loads the footer logo for renderAnalyticsCardDataUrl. Resolves to null when
+ * the image cannot be loaded, so the card is still drawn with the text alone.
+ */
+export function loadShareCardLogo(src: string = SHARE_CARD_LOGO_URL): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
 function formatCurrencyAmount(
   amount: number,
   symbol: string,
@@ -204,13 +221,15 @@ function fitFontText(
 
 /**
  * Renders a 2x retina monthly analytics summary card onto an HTML5 Canvas
- * and returns a PNG data URL.
+ * and returns a PNG data URL. Pass the image from loadShareCardLogo to draw
+ * the app logo in the footer; without it the footer shows the app name only.
  */
 export function renderAnalyticsCardDataUrl(
   analytics: AnalyticsResponse,
   lang: string,
   displayName: string,
   theme: 'light' | 'dark',
+  logo: CanvasImageSource | null = null,
 ): string {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_WIDTH * 2;
@@ -273,15 +292,14 @@ export function renderAnalyticsCardDataUrl(
     ctx.fillText(pillText, pillX + pillWidth / 2, pillY + pillHeight / 2 + 0.5);
   }
 
-  // Header: Title & account name on left
+  // Header: month & account name on left (the app name sits in the footer)
   const headerMaxWidth = pillWidth > 0 ? contentWidth - pillWidth - 16 : contentWidth;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  const headerTitle = `${t(lang, 'app.title')} • ${monthLabel}`;
-  ctx.font = `700 20px ${FONT_FAMILY}`;
+  ctx.font = `700 22px ${FONT_FAMILY}`;
   ctx.fillStyle = palette.textPrimary;
-  ctx.fillText(truncateText(ctx, headerTitle, headerMaxWidth), padX, 46);
+  ctx.fillText(truncateText(ctx, monthLabel, headerMaxWidth), padX, 46);
 
   ctx.font = `500 14px ${FONT_FAMILY}`;
   ctx.fillStyle = palette.textMuted;
@@ -421,19 +439,30 @@ export function renderAnalyticsCardDataUrl(
   const footerLeft = `${txCountText} • ${dailyAvgLabel}: ${dailyAvgValue}`;
   const footerRight = t(lang, 'analytics.generatedBy');
 
-  ctx.font = `500 12px ${FONT_FAMILY}`;
-  const footerRightWidth = ctx.measureText(footerRight).width;
+  const footerBaseline = 452;
+  ctx.font = `600 12px ${FONT_FAMILY}`;
+  const footerTextWidth = ctx.measureText(footerRight).width;
+  const footerRightWidth = logo ? footerTextWidth + FOOTER_LOGO_GAP + FOOTER_LOGO_SIZE : footerTextWidth;
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = palette.textMuted;
-  ctx.fillText(footerRight, CARD_WIDTH - padX, 452);
+  ctx.fillStyle = palette.textSecondary;
+  ctx.fillText(footerRight, CARD_WIDTH - padX, footerBaseline);
+
+  if (logo) {
+    const logoX = CARD_WIDTH - padX - footerTextWidth - FOOTER_LOGO_GAP - FOOTER_LOGO_SIZE;
+    // Centre the logo on the text's x-height rather than its baseline.
+    const logoY = footerBaseline - 4 - FOOTER_LOGO_SIZE / 2;
+    ctx.drawImage(logo, logoX, logoY, FOOTER_LOGO_SIZE, FOOTER_LOGO_SIZE);
+  }
+
+  ctx.font = `500 12px ${FONT_FAMILY}`;
 
   ctx.textAlign = 'left';
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
     truncateText(ctx, footerLeft, contentWidth - footerRightWidth - 16),
     padX,
-    452,
+    footerBaseline,
   );
 
   return canvas.toDataURL('image/png');
@@ -470,7 +499,7 @@ export function buildAnalyticsFlexPayload(
   const headerContents: Record<string, unknown>[] = [
     {
       type: 'text',
-      text: `${t(lang, 'app.title')} • ${monthLabel}`,
+      text: monthLabel,
       weight: 'bold',
       size: 'md',
       color: '#ffffff',
@@ -688,7 +717,7 @@ export function buildAnalyticsFlexPayload(
   const altText = rawAltText.length > 400 ? `${rawAltText.slice(0, 397)}...` : rawAltText;
 
   const fallbackLines: string[] = [
-    `${t(lang, 'app.title')} — ${monthLabel} (${accountName})`,
+    `${monthLabel} (${accountName})`,
     `${t(lang, 'dashboard.income')}: ${incomeText}`,
     `${t(lang, 'dashboard.expenses')}: ${expenseText}`,
     `${t(lang, 'analytics.netBalance')}: ${balanceText}`,
