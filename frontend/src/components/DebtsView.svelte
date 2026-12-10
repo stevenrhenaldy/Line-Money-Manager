@@ -130,21 +130,21 @@
   <div class="join w-full mb-4" role="group" aria-label={t(lang, 'debts.filterAria')}>
     <button
       type="button"
-      class="btn btn-sm join-item flex-1"
+      class="btn btn-sm join-item flex-1 gap-2"
       class:btn-primary={statusFilter === 'open'}
       aria-pressed={statusFilter === 'open'}
       onclick={() => (statusFilter = 'open')}
     >
-      {t(lang, 'debts.filterOpen')} ({data.open_count})
+      {t(lang, 'debts.filterOpen')} <span class="badge badge-sm">{data.open_count}</span>
     </button>
     <button
       type="button"
-      class="btn btn-sm join-item flex-1"
+      class="btn btn-sm join-item flex-1 gap-2"
       class:btn-primary={statusFilter === 'settled'}
       aria-pressed={statusFilter === 'settled'}
       onclick={() => (statusFilter = 'settled')}
     >
-      {t(lang, 'debts.filterSettled')} ({settledCount})
+      {t(lang, 'debts.filterSettled')} <span class="badge badge-sm">{settledCount}</span>
     </button>
   </div>
 

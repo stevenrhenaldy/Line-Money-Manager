@@ -209,27 +209,27 @@
         >
           <button
             type="button"
-            class="btn join-item flex-1"
+            class="btn join-item flex-1 gap-1"
             class:btn-primary={format === 'xlsx'}
             onclick={() => (format = 'xlsx')}
           >
-            {t(langCode, 'export.formatXlsx')}
+            {t(langCode, 'export.formatXlsx')} <span class="text-xs opacity-60 font-normal">.xlsx</span>
           </button>
           <button
             type="button"
-            class="btn join-item flex-1"
+            class="btn join-item flex-1 gap-1"
             class:btn-primary={format === 'csv'}
             onclick={() => (format = 'csv')}
           >
-            {t(langCode, 'export.formatCsv')}
+            {t(langCode, 'export.formatCsv')} <span class="text-xs opacity-60 font-normal">.csv</span>
           </button>
           <button
             type="button"
-            class="btn join-item flex-1"
+            class="btn join-item flex-1 gap-1"
             class:btn-primary={format === 'pdf'}
             onclick={() => (format = 'pdf')}
           >
-            {t(langCode, 'export.formatPdf')}
+            {t(langCode, 'export.formatPdf')} <span class="text-xs opacity-60 font-normal">.pdf</span>
           </button>
         </div>
       </div>

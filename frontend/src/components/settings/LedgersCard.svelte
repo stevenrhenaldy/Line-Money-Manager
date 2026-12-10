@@ -184,7 +184,7 @@
                   disabled={busyId === ledger.id}
                 >
                   {#each currencies as currency (currency.id)}
-                    <option value={currency.id}>{currency.code} ({currency.symbol})</option>
+                    <option value={currency.id}>{currency.code} · {currency.symbol}</option>
                   {/each}
                 </select>
               </div>

@@ -116,7 +116,7 @@
 
     {#if debt.payments.length > 0}
       <div class="mt-4 pt-4 border-t border-base-300">
-        <div class="text-sm font-medium mb-2">{t(lang, 'debts.paymentHistory', { count: debt.payments.length })}</div>
+        <div class="text-sm font-medium mb-2 flex items-center gap-2">{t(lang, 'debts.paymentHistory')} <span class="badge badge-sm badge-ghost">{debt.payments.length}</span></div>
         <div class="flex flex-col gap-1 text-sm text-base-content/60">
           {#each debt.payments as p (p.id)}
             <div class="flex justify-between gap-2">

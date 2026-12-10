@@ -308,20 +308,22 @@
           <div id="debt-type-group" class="join w-full" role="group" aria-label={t(lang, 'tx.typeAria')}>
             <button
               type="button"
-              class="btn join-item flex-1"
+              class="btn join-item flex-1 gap-2"
               class:btn-success={direction === 'lent'}
               aria-pressed={direction === 'lent'}
               onclick={() => (direction = 'lent')}
             >
+              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
               {t(lang, 'debts.directionLent')}
             </button>
             <button
               type="button"
-              class="btn join-item flex-1"
+              class="btn join-item flex-1 gap-2"
               class:btn-error={direction === 'borrowed'}
               aria-pressed={direction === 'borrowed'}
               onclick={() => (direction = 'borrowed')}
             >
+              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7 7 17M16 17H7V8"/></svg>
               {t(lang, 'debts.directionBorrowed')}
             </button>
           </div>

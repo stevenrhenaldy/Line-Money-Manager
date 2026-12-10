@@ -131,7 +131,7 @@
           disabled={savingPrefs}
         >
           {#each options.languages as language (language.id)}
-            <option value={language.id}>{language.name} ({language.code})</option>
+            <option value={language.id}>{language.name}</option>
           {/each}
         </select>
       </div>
@@ -148,7 +148,7 @@
         >
           {#each options.currencies as currency (currency.id)}
             <option value={currency.id}>
-              {currency.code} — {currency.name} ({currency.symbol})
+              {currency.code} · {currency.name} · {currency.symbol}
             </option>
           {/each}
         </select>

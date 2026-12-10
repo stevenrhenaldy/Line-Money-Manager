@@ -24,7 +24,7 @@
     {#each choices as ledger (ledger.id)}
       <option value={ledger.id}>
         {ledgerLabel(lang, ledger.display_name)}{ledger.display_name !== ledger.currency_code
-          ? ` (${ledger.currency_code})`
+          ? ` · ${ledger.currency_code}`
           : ''}
       </option>
     {/each}

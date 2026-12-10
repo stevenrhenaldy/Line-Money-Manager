@@ -67,7 +67,7 @@
       disabled={adding || disabled}
     >
       {#each currencies as c (c.id)}
-        <option value={c.id}>{c.code} — {c.name} ({c.symbol})</option>
+        <option value={c.id}>{c.code} · {c.name} · {c.symbol}</option>
       {/each}
     </select>
   </div>

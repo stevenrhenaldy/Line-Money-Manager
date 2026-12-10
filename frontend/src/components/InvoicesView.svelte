@@ -483,15 +483,15 @@
 
         <div class="grid grid-cols-12 gap-2 text-sm">
           <div class="col-span-6 sm:col-span-4">
-            <div class="text-base-content/60">{t(lang, 'invoices.specialPrize')}</div>
+            <div class="text-base-content/60">{t(lang, 'invoices.specialPrize')} <span class="text-xs text-base-content/50">· {t(lang, 'invoices.specialPrizeAmount')}</span></div>
             <div class="font-semibold font-mono">{specialPrize}</div>
           </div>
           <div class="col-span-6 sm:col-span-4">
-            <div class="text-base-content/60">{t(lang, 'invoices.grandPrize')}</div>
+            <div class="text-base-content/60">{t(lang, 'invoices.grandPrize')} <span class="text-xs text-base-content/50">· {t(lang, 'invoices.grandPrizeAmount')}</span></div>
             <div class="font-semibold font-mono">{grandPrize}</div>
           </div>
           <div class="col-span-12 sm:col-span-4">
-            <div class="text-base-content/60">{t(lang, 'invoices.firstPrizes')}</div>
+            <div class="text-base-content/60">{t(lang, 'invoices.firstPrizes')} <span class="text-xs text-base-content/50">· {t(lang, 'invoices.firstPrizesHint')}</span></div>
             <div class="font-semibold font-mono">{firstPrizesText}</div>
           </div>
         </div>
@@ -507,10 +507,8 @@
           <div>{t(lang, 'invoices.notDrawnYet')}</div>
           {#if nextDrawInfo.daysLeft > 0}
             <div class="font-semibold text-primary mt-1" id="next-draw-countdown">
-              {t(lang, 'invoices.nextDrawCountdown', {
-                date: nextDrawInfo.dateStr,
-                days: nextDrawInfo.daysLeft,
-              })}
+              {t(lang, 'invoices.nextDrawCountdown', { date: nextDrawInfo.dateStr })}
+              <span class="badge badge-sm badge-primary badge-soft ms-1">{t(lang, 'invoices.daysLeft', { days: nextDrawInfo.daysLeft })}</span>
             </div>
           {:else if nextDrawInfo.daysLeft === 0}
             <div class="font-semibold text-success mt-1" id="next-draw-countdown">
@@ -538,15 +536,15 @@
             </div>
             <div class="grid grid-cols-12 gap-2 text-sm">
               <div class="col-span-6 sm:col-span-4">
-                <div class="text-base-content/60">{t(lang, 'invoices.specialPrize')}</div>
+                <div class="text-base-content/60">{t(lang, 'invoices.specialPrize')} <span class="text-xs text-base-content/50">· {t(lang, 'invoices.specialPrizeAmount')}</span></div>
                 <div class="font-semibold font-mono">{fallbackDraw.special_prize}</div>
               </div>
               <div class="col-span-6 sm:col-span-4">
-                <div class="text-base-content/60">{t(lang, 'invoices.grandPrize')}</div>
+                <div class="text-base-content/60">{t(lang, 'invoices.grandPrize')} <span class="text-xs text-base-content/50">· {t(lang, 'invoices.grandPrizeAmount')}</span></div>
                 <div class="font-semibold font-mono">{fallbackDraw.grand_prize}</div>
               </div>
               <div class="col-span-12 sm:col-span-4">
-                <div class="text-base-content/60">{t(lang, 'invoices.firstPrizes')}</div>
+                <div class="text-base-content/60">{t(lang, 'invoices.firstPrizes')} <span class="text-xs text-base-content/50">· {t(lang, 'invoices.firstPrizesHint')}</span></div>
                 <div class="font-semibold font-mono">{fallbackDraw.first_prizes.join(', ')}</div>
               </div>
             </div>

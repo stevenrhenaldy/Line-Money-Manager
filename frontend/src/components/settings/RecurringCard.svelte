@@ -171,9 +171,9 @@
     if (item.frequency === 'weekly') {
       const dayIdx = item.day_of_week ?? 0;
       const dayKey = WEEKDAY_KEYS[dayIdx] ?? WEEKDAY_KEYS[0];
-      return `${t(lang, 'recurring.weekly')} (${t(lang, dayKey)})`;
+      return `${t(lang, 'recurring.weekly')} · ${t(lang, dayKey)}`;
     }
-    return `${t(lang, 'recurring.monthly')} (${item.day_of_month ?? 1})`;
+    return `${t(lang, 'recurring.monthly')} · ${t(lang, 'recurring.onDay', { day: item.day_of_month ?? 1 })}`;
   }
 </script>
 
