@@ -112,6 +112,39 @@ func TestParseDebtQuickEntry(t *testing.T) {
 			wantAmount: 300,
 		},
 		{
+			name:       "indonesian utang ke person",
+			input:      "utang ke joel 100",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionBorrowed,
+			wantPerson: "joel",
+			wantAmount: 100,
+		},
+		{
+			name:       "indonesian pinjem amount dari person",
+			input:      "pinjem 100 dari joel bensin",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionBorrowed,
+			wantPerson: "joel",
+			wantAmount: 100,
+			wantNote:   "bensin",
+		},
+		{
+			name:       "indonesian ngutangi lent",
+			input:      "Ngutangi joel 100",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionLent,
+			wantPerson: "joel",
+			wantAmount: 100,
+		},
+		{
+			name:       "english lent to person",
+			input:      "lent to Alex 500",
+			wantOK:     true,
+			wantDir:    model.DebtDirectionLent,
+			wantPerson: "Alex",
+			wantAmount: 500,
+		},
+		{
 			name:   "two-word phrase without person and amount",
 			input:  "kasih pinjam joel",
 			wantOK: false,
@@ -142,6 +175,32 @@ func TestParseDebtQuickEntry(t *testing.T) {
 					tc.input, got, tc.wantDir, tc.wantPerson, tc.wantAmount, tc.wantNote)
 			}
 		})
+	}
+}
+
+// TestDebtDirectionWords checks the direction of each everyday Indonesian form.
+func TestDebtDirectionWords(t *testing.T) {
+	lent := []string{
+		"pinjamkan", "pinjemin", "pinjamin", "minjemin", "pinjemi", "pinjami",
+		"utangin", "hutangin", "ngutangin", "utangi", "hutangi", "ngutangi",
+		"kasih pinjam", "kasi pinjem", "ngasih utang", "kasih pinjaman",
+	}
+	borrowed := []string{
+		"pinjam", "pinjem", "minjem", "utang", "hutang", "ngutang", "berutang", "berhutang",
+		"kasbon", "dipinjemin", "dipinjami", "diutangin", "dihutangi",
+		"dikasih pinjam", "dikasi utang",
+	}
+	check := func(phrase, want string) {
+		got, ok := ParseDebtQuickEntry(phrase + " joel 100")
+		if !ok || got.Direction != want || got.Counterparty != "joel" || got.Amount != 100 {
+			t.Errorf("%q: got %+v ok=%v, want direction %s for joel 100", phrase, got, ok, want)
+		}
+	}
+	for _, p := range lent {
+		check(p, model.DebtDirectionLent)
+	}
+	for _, p := range borrowed {
+		check(p, model.DebtDirectionBorrowed)
 	}
 }
 
