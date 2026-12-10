@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fitText } from '../lib/fitText';
   import { formatMonthYear, formatNumber } from '../lib/format';
   import { t } from '../lib/i18n';
   import type { MonthlyTrendPoint, MonthlyTrendsResponse } from '../lib/types';
@@ -100,6 +101,10 @@
     }
     return months.reduce((sum, pt) => sum + pt.balance, 0) / months.length;
   });
+
+  const avgIncomeText = $derived(`${symbol}${formatNumber(avgIncome, decimals)}`);
+  const avgExpenseText = $derived(`${symbol}${formatNumber(avgExpense, decimals)}`);
+  const avgNetText = $derived(formatSignedAmount(avgNet));
 
   function barHeight(value: number): number {
     if (value <= 0) {
@@ -326,27 +331,31 @@
       </svg>
 
       {#if showAverages}
-        <div class="grid grid-cols-12 gap-2 text-center border-t border-base-300 pt-2 mt-2">
-          <div class="col-span-4">
-            <div class="text-base-content/60 text-sm">{t(lang, 'analytics.avgIncome')}</div>
-            <div class="font-semibold text-success text-sm">
-              {symbol}{formatNumber(avgIncome, decimals)}
+        <div
+          class="grid grid-cols-12 gap-2 text-center border-t border-base-300 pt-2 mt-2"
+          use:fitText={{ text: `${avgIncomeText} ${avgExpenseText} ${avgNetText}` }}
+        >
+          <div class="col-span-4 min-w-0">
+            <div class="text-xs text-base-content/60">{t(lang, 'analytics.avgIncome')}</div>
+            <div class="font-semibold text-success text-sm amount" data-fit-text>
+              {avgIncomeText}
             </div>
           </div>
-          <div class="col-span-4">
-            <div class="text-base-content/60 text-sm">{t(lang, 'analytics.avgExpense')}</div>
-            <div class="font-semibold text-error text-sm">
-              {symbol}{formatNumber(avgExpense, decimals)}
+          <div class="col-span-4 min-w-0">
+            <div class="text-xs text-base-content/60">{t(lang, 'analytics.avgExpense')}</div>
+            <div class="font-semibold text-error text-sm amount" data-fit-text>
+              {avgExpenseText}
             </div>
           </div>
-          <div class="col-span-4">
-            <div class="text-base-content/60 text-sm">{t(lang, 'analytics.avgNet')}</div>
+          <div class="col-span-4 min-w-0">
+            <div class="text-xs text-base-content/60">{t(lang, 'analytics.avgNet')}</div>
             <div
-              class="font-semibold text-sm"
+              class="font-semibold text-sm amount"
               class:text-primary={avgNet >= 0}
               class:text-error={avgNet < 0}
+              data-fit-text
             >
-              {formatSignedAmount(avgNet)}
+              {avgNetText}
             </div>
           </div>
         </div>

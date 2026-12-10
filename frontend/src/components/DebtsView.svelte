@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError, getDebts } from '../lib/api';
   import { groupDebtsByPerson } from '../lib/debts';
+  import { fitText } from '../lib/fitText';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
   import type { AuthUser, DebtListResponse } from '../lib/types';
@@ -24,6 +25,13 @@
 
   const symbol = $derived(data?.currency_symbol || user.currency_symbol || '$');
   const decimals = $derived(data?.currency_decimals ?? user.currency_decimals ?? 0);
+  const owedToYouText = $derived(data ? `${symbol}${formatNumber(data.total_owed_to_you, decimals)}` : '');
+  const youOweText = $derived(data ? `${symbol}${formatNumber(data.total_you_owe, decimals)}` : '');
+  const netBalanceText = $derived(
+    data
+      ? `${data.net_balance < 0 ? '-' : ''}${symbol}${formatNumber(Math.abs(data.net_balance), decimals)}`
+      : '',
+  );
 
   const settledCount = $derived(data ? data.debts.filter((d) => d.status === 'settled').length : 0);
   const groups = $derived(
@@ -84,32 +92,36 @@
     </div>
   </div>
 {:else if data}
-  <div class="grid grid-cols-3 gap-2 mb-4">
-    <div class="card bg-base-100 shadow-sm h-full">
+  <div
+    class="grid grid-cols-3 gap-2 mb-4"
+    use:fitText={{ text: `${owedToYouText} ${youOweText} ${netBalanceText}` }}
+  >
+    <div class="card bg-base-100 shadow-sm h-full text-center">
       <div class="px-4 py-3.5">
-        <div class="text-sm text-base-content/60">{t(lang, 'debts.owedToYou')}</div>
-        <div class="font-bold text-success truncate amount">
-          {symbol}{formatNumber(data.total_owed_to_you, decimals)}
+        <div class="text-xs text-base-content/60">{t(lang, 'debts.owedToYou')}</div>
+        <div class="font-bold text-success amount" data-fit-text>
+          {owedToYouText}
         </div>
       </div>
     </div>
-    <div class="card bg-base-100 shadow-sm h-full">
+    <div class="card bg-base-100 shadow-sm h-full text-center">
       <div class="px-4 py-3.5">
-        <div class="text-sm text-base-content/60">{t(lang, 'debts.youOwe')}</div>
-        <div class="font-bold text-error truncate amount">
-          {symbol}{formatNumber(data.total_you_owe, decimals)}
+        <div class="text-xs text-base-content/60">{t(lang, 'debts.youOwe')}</div>
+        <div class="font-bold text-error amount" data-fit-text>
+          {youOweText}
         </div>
       </div>
     </div>
-    <div class="card bg-base-100 shadow-sm h-full">
+    <div class="card bg-base-100 shadow-sm h-full text-center">
       <div class="px-4 py-3.5">
-        <div class="text-sm text-base-content/60">{t(lang, 'debts.netBalance')}</div>
+        <div class="text-xs text-base-content/60">{t(lang, 'debts.netBalance')}</div>
         <div
-          class="font-bold truncate amount"
+          class="font-bold amount"
+          data-fit-text
           class:text-primary={data.net_balance >= 0}
           class:text-error={data.net_balance < 0}
         >
-          {data.net_balance < 0 ? '-' : ''}{symbol}{formatNumber(Math.abs(data.net_balance), decimals)}
+          {netBalanceText}
         </div>
       </div>
     </div>

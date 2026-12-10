@@ -49,16 +49,15 @@
                 </span>
                 {#if due}
                   <span
-                    class="badge badge-sm"
+                    class="badge badge-sm text-[0.7rem]"
                     class:badge-warning={due.overdue}
                     class:badge-ghost={!due.overdue}
-                    style="font-size: 0.7rem;"
                   >
                     {due.text}
                   </span>
                 {/if}
                 {#if debt.paid_amount > 0 && !isSettled}
-                  <span class="badge badge-sm badge-ghost" style="font-size: 0.7rem;">
+                  <span class="badge badge-sm badge-ghost h-auto py-0.5 whitespace-normal text-start text-[0.7rem]">
                     {t(lang, 'debts.paidOf', {
                       paid: `${symbol}${formatNumber(debt.paid_amount, decimals)}`,
                       total: `${symbol}${formatNumber(debt.amount, decimals)}`,
