@@ -336,7 +336,7 @@
           alt={t(uiLang, 'app.title')}
           width="56"
           height="56"
-          class="mb-4"
+          class="mx-auto mb-4"
         />
         <h1 class="text-lg font-semibold mb-2">{t(uiLang, 'app.title')}</h1>
 
