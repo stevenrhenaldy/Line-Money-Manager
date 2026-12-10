@@ -177,53 +177,51 @@
   }
 </script>
 
-<div id="recurring-section" class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-1">{t(lang, 'recurring.title')}</h2>
-    <p class="text-body-secondary small mb-3">{t(lang, 'recurring.subtitle')}</p>
+<div id="recurring-section" class="card bg-base-100 shadow-sm">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-1">{t(lang, 'recurring.title')}</h2>
+    <p class="text-sm text-base-content/60 mb-4">{t(lang, 'recurring.subtitle')}</p>
 
     {#if recSuccess}
-      <div class="alert alert-success alert-dismissible fade show" role="alert">
+      <div class="alert alert-success alert-soft" role="alert">
         <span>{recSuccess}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-xs btn-ghost btn-circle ms-auto"
           aria-label={t(lang, 'settings.close')}
           onclick={() => (recSuccess = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
     {#if recError}
-      <div class="alert alert-danger alert-dismissible fade show" role="alert">
+      <div class="alert alert-error alert-soft" role="alert">
         <span>{recError}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-xs btn-ghost btn-circle ms-auto"
           aria-label={t(lang, 'settings.close')}
           onclick={() => (recError = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
-    <form onsubmit={handleAddRecurring} novalidate class="mb-4">
-      <div class="mb-3">
-        <label class="form-label fw-medium" for="rec-type-group">{t(lang, 'tx.type')}</label>
-        <div id="rec-type-group" class="btn-group w-100" role="group" aria-label={t(lang, 'tx.typeAria')}>
+    <form onsubmit={handleAddRecurring} novalidate class="mb-6">
+      <div class="mb-4">
+        <label class="block text-sm font-medium mb-1.5" for="rec-type-group">{t(lang, 'tx.type')}</label>
+        <div id="rec-type-group" class="join w-full" role="group" aria-label={t(lang, 'tx.typeAria')}>
           <button
             type="button"
-            class="btn"
-            class:btn-danger={recType === TRANSACTION_TYPE_EXPENSE}
-            class:btn-outline-secondary={recType !== TRANSACTION_TYPE_EXPENSE}
+            class="btn join-item grow"
+            class:btn-error={recType === TRANSACTION_TYPE_EXPENSE}
             onclick={() => switchRecurringType(TRANSACTION_TYPE_EXPENSE)}
           >
             {t(lang, 'tx.expense')}
           </button>
           <button
             type="button"
-            class="btn"
+            class="btn join-item grow"
             class:btn-success={recType === TRANSACTION_TYPE_INCOME}
-            class:btn-outline-secondary={recType !== TRANSACTION_TYPE_INCOME}
             onclick={() => switchRecurringType(TRANSACTION_TYPE_INCOME)}
           >
             {t(lang, 'tx.income')}
@@ -231,12 +229,12 @@
         </div>
       </div>
 
-      <div class="row g-3 mb-3">
-        <div class="col-12 col-sm-6">
-          <label for="rec-category" class="form-label fw-medium">{t(lang, 'tx.category')}</label>
+      <div class="grid grid-cols-12 gap-4 mb-4">
+        <div class="col-span-12 sm:col-span-6">
+          <label for="rec-category" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.category')}</label>
           <select
             id="rec-category"
-            class="form-select"
+            class="select w-full"
             bind:value={recCategoryId}
             disabled={addingRecurring}
           >
@@ -246,14 +244,14 @@
           </select>
         </div>
 
-        <div class="col-12 col-sm-6">
-          <label for="rec-amount" class="form-label fw-medium">{t(lang, 'tx.amount')}</label>
-          <div class="input-group">
-            <span class="input-group-text">{currencySymbol}</span>
+        <div class="col-span-12 sm:col-span-6">
+          <label for="rec-amount" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
+          <label class="input w-full">
+            <span class="text-sm opacity-60">{currencySymbol}</span>
             <input
               id="rec-amount"
               type="number"
-              class="form-control"
+              class="grow"
               min="0"
               step={currencyDecimals === 0 ? '1' : '0.01'}
               placeholder="0"
@@ -261,16 +259,16 @@
               disabled={addingRecurring}
               required
             />
-          </div>
+          </label>
         </div>
       </div>
 
-      <div class="mb-3">
-        <label for="rec-note" class="form-label fw-medium">{t(lang, 'tx.note')}</label>
+      <div class="mb-4">
+        <label for="rec-note" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.note')}</label>
         <input
           id="rec-note"
           type="text"
-          class="form-control"
+          class="input w-full"
           maxlength="500"
           placeholder={t(lang, 'tx.notePlaceholder')}
           bind:value={recNote}
@@ -279,14 +277,14 @@
         />
       </div>
 
-      <div class="row g-3 mb-3">
-        <div class="col-12 col-sm-6">
-          <label for="rec-frequency" class="form-label fw-medium">
+      <div class="grid grid-cols-12 gap-4 mb-4">
+        <div class="col-span-12 sm:col-span-6">
+          <label for="rec-frequency" class="block text-sm font-medium mb-1.5">
             {t(lang, 'recurring.frequency')}
           </label>
           <select
             id="rec-frequency"
-            class="form-select"
+            class="select w-full"
             bind:value={recFrequency}
             disabled={addingRecurring}
           >
@@ -295,14 +293,14 @@
           </select>
         </div>
 
-        <div class="col-12 col-sm-6">
+        <div class="col-span-12 sm:col-span-6">
           {#if recFrequency === 'weekly'}
-            <label for="rec-day-of-week" class="form-label fw-medium">
+            <label for="rec-day-of-week" class="block text-sm font-medium mb-1.5">
               {t(lang, 'recurring.dayOfWeek')}
             </label>
             <select
               id="rec-day-of-week"
-              class="form-select"
+              class="select w-full"
               bind:value={recDayOfWeek}
               disabled={addingRecurring}
             >
@@ -311,12 +309,12 @@
               {/each}
             </select>
           {:else}
-            <label for="rec-day-of-month" class="form-label fw-medium">
+            <label for="rec-day-of-month" class="block text-sm font-medium mb-1.5">
               {t(lang, 'recurring.dayOfMonth')}
             </label>
             <select
               id="rec-day-of-month"
-              class="form-select"
+              class="select w-full"
               bind:value={recDayOfMonth}
               disabled={addingRecurring}
             >
@@ -328,10 +326,10 @@
         </div>
       </div>
 
-      <div class="d-grid">
+      <div class="grid">
         <button type="submit" class="btn btn-primary" disabled={addingRecurring}>
           {#if addingRecurring}
-            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
             {t(lang, 'recurring.adding')}
           {:else}
             {t(lang, 'recurring.addBtn')}
@@ -340,46 +338,46 @@
       </div>
     </form>
 
-    <hr class="my-3" />
+    <hr class="my-4 border-base-300" />
 
     {#if recurringList.length === 0}
-      <p class="text-muted small mb-0">{t(lang, 'recurring.empty')}</p>
+      <p class="text-sm text-base-content/60 mb-0">{t(lang, 'recurring.empty')}</p>
     {:else}
-      <div class="list-group list-group-flush">
+      <div class="flex flex-col">
         {#each recurringList as rule (rule.id)}
           {@const isIncome = rule.type === TRANSACTION_TYPE_INCOME}
           {@const ruleSymbol = rule.currency_symbol || currencySymbol}
           {@const ruleDecimals = rule.currency_decimals ?? currencyDecimals}
-          <div class="list-group-item px-0 py-2 d-flex flex-wrap align-items-start justify-content-between gap-2">
-            <div class="min-w-0 flex-grow-1">
-              <div class="d-flex flex-wrap align-items-center gap-2">
+          <div class="flex flex-wrap items-start justify-between gap-2 px-0 py-2 border-b border-base-300 last:border-b-0">
+            <div class="min-w-0 grow">
+              <div class="flex flex-wrap items-center gap-2">
                 <span
-                  class="badge rounded-pill"
-                  class:text-bg-success={isIncome}
-                  class:text-bg-danger={!isIncome}
+                  class="badge badge-sm"
+                  class:badge-success={isIncome}
+                  class:badge-error={!isIncome}
                 >
                   {t(lang, isIncome ? 'tx.income' : 'tx.expense')}
                 </span>
-                <span class="fw-medium">
+                <span class="font-medium">
                   {rule.category_name
                     ? translateCategory(lang, rule.category_name)
                     : t(lang, 'dashboard.uncategorized')}
                 </span>
                 <span
-                  class="badge rounded-pill"
-                  class:text-bg-success={rule.active}
-                  class:text-bg-secondary={!rule.active}
+                  class="badge badge-sm"
+                  class:badge-success={rule.active}
+                  class:badge-neutral={!rule.active}
                 >
                   {t(lang, rule.active ? 'recurring.active' : 'recurring.paused')}
                 </span>
               </div>
-              <div class="small fw-semibold mt-1" class:text-success={isIncome} class:text-danger={!isIncome}>
-                {isIncome ? '+' : '-'}{ruleSymbol}{formatNumber(rule.amount, ruleDecimals)}
+              <div class="text-sm font-semibold mt-1" class:text-success={isIncome} class:text-error={!isIncome}>
+                {isIncome ? '+' : '-'}<span class="amount">{ruleSymbol}{formatNumber(rule.amount, ruleDecimals)}</span>
                 {#if rule.note}
-                  <span class="text-body fw-normal"> · {rule.note}</span>
+                  <span class="font-normal text-base-content"> · {rule.note}</span>
                 {/if}
               </div>
-              <div class="small text-body-secondary">
+              <div class="text-sm text-base-content/60">
                 {formatRecurringSchedule(rule)}
                 {#if rule.next_run_date}
                   · {t(lang, 'recurring.nextRun', { date: rule.next_run_date })}
@@ -387,27 +385,27 @@
               </div>
             </div>
 
-            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <div class="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                class="btn btn-outline-secondary btn-sm"
+                class="btn btn-xs btn-ghost"
                 disabled={togglingRecurringId === rule.id}
                 onclick={() => handleToggleRecurring(rule)}
               >
                 {#if togglingRecurringId === rule.id}
-                  <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                  <span class="loading loading-spinner loading-xs" role="status" aria-hidden="true"></span>
                 {:else}
                   {t(lang, rule.active ? 'recurring.pause' : 'recurring.resume')}
                 {/if}
               </button>
               <button
                 type="button"
-                class="btn btn-outline-danger btn-sm"
+                class="btn btn-xs btn-ghost text-error"
                 disabled={deletingRecurringId === rule.id}
                 onclick={() => handleDeleteRecurring(rule.id)}
               >
                 {#if deletingRecurringId === rule.id}
-                  <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                  <span class="loading loading-spinner loading-xs" role="status" aria-hidden="true"></span>
                 {:else}
                   {t(lang, 'settings.deleteCategory')}
                 {/if}

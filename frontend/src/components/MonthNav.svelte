@@ -75,11 +75,11 @@
   });
 </script>
 
-<div class="position-relative" bind:this={root}>
-  <div class="btn-group" role="group" aria-label={t(lang, 'dashboard.monthNav')}>
+<div class="relative" bind:this={root}>
+  <div class="join" role="group" aria-label={t(lang, 'dashboard.monthNav')}>
     <button
       type="button"
-      class="btn btn-outline-secondary btn-sm px-3"
+      class="btn btn-sm btn-square join-item"
       aria-label={t(lang, 'dashboard.prevMonth')}
       onclick={() => step(-1)}
     >
@@ -88,7 +88,7 @@
     <button
       bind:this={labelButton}
       type="button"
-      class="btn btn-outline-secondary month-label btn-sm fw-semibold px-3 text-nowrap"
+      class="btn btn-sm join-item font-semibold px-3 text-nowrap"
       aria-haspopup="dialog"
       aria-expanded={open}
       title={t(lang, 'dashboard.pickMonth')}
@@ -98,7 +98,7 @@
     </button>
     <button
       type="button"
-      class="btn btn-outline-secondary btn-sm px-3"
+      class="btn btn-sm btn-square join-item"
       aria-label={t(lang, 'dashboard.nextMonth')}
       onclick={() => step(1)}
     >
@@ -107,32 +107,36 @@
   </div>
 
   {#if open}
-    <div class="dropdown-menu show shadow p-2 month-picker" role="dialog" aria-label={t(lang, 'dashboard.pickMonth')}>
-      <div class="d-flex align-items-center justify-content-between mb-2">
+    <div
+      class="absolute start-0 top-full mt-1 z-50 w-60 bg-base-100 rounded-box shadow-lg border border-base-300 p-2"
+      role="dialog"
+      aria-label={t(lang, 'dashboard.pickMonth')}
+    >
+      <div class="flex items-center justify-between mb-2">
         <button
           type="button"
-          class="btn btn-sm btn-link text-body-secondary text-decoration-none px-2"
+          class="btn btn-sm btn-ghost btn-square"
           aria-label={t(lang, 'dashboard.prevYear')}
           onclick={() => (pickerYear -= 1)}
         >
           &lt;
         </button>
-        <span class="fw-semibold" aria-live="polite">{pickerYear}</span>
+        <span class="font-semibold" aria-live="polite">{pickerYear}</span>
         <button
           type="button"
-          class="btn btn-sm btn-link text-body-secondary text-decoration-none px-2"
+          class="btn btn-sm btn-ghost btn-square"
           aria-label={t(lang, 'dashboard.nextYear')}
           onclick={() => (pickerYear += 1)}
         >
           &gt;
         </button>
       </div>
-      <div class="month-picker-grid">
+      <div class="grid grid-cols-3 gap-1">
         {#each MONTHS as m (m)}
           {@const selected = pickerYear === year && m === month}
           <button
             type="button"
-            class="btn btn-sm {selected ? 'btn-primary' : 'month-picker-item'}"
+            class="btn btn-sm {selected ? 'btn-primary' : 'btn-ghost'}"
             aria-pressed={selected}
             aria-label={formatMonthYear(pickerYear, m, lang)}
             onclick={() => pick(pickerYear, m)}
@@ -141,34 +145,9 @@
           </button>
         {/each}
       </div>
-      <button type="button" class="btn btn-sm btn-link w-100 mt-1 text-decoration-none" onclick={pickThisMonth}>
+      <button type="button" class="btn btn-sm btn-ghost w-full mt-1" onclick={pickThisMonth}>
         {t(lang, 'dashboard.thisMonth')}
       </button>
     </div>
   {/if}
 </div>
-
-<style>
-  .month-picker {
-    top: 100%;
-    left: 0;
-    margin-top: 0.25rem;
-    width: 15rem;
-    z-index: 1050;
-  }
-
-  .month-picker-item {
-    color: var(--bs-body-color);
-  }
-
-  .month-picker-item:hover,
-  .month-picker-item:focus-visible {
-    background-color: var(--bs-tertiary-bg);
-  }
-
-  .month-picker-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.25rem;
-  }
-</style>

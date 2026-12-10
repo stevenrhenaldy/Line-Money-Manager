@@ -89,52 +89,50 @@
   }
 </script>
 
-<div class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-3">{t(lang, 'settings.customCategoriesTitle')}</h2>
+<div class="card bg-base-100 shadow-sm">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-4">{t(lang, 'settings.customCategoriesTitle')}</h2>
 
     {#if catSuccess}
-      <div class="alert alert-success alert-dismissible fade show" role="alert">
+      <div class="alert alert-success alert-soft" role="alert">
         <span>{catSuccess}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-xs btn-ghost btn-circle ms-auto"
           aria-label={t(lang, 'settings.close')}
           onclick={() => (catSuccess = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
     {#if catError}
-      <div class="alert alert-danger alert-dismissible fade show" role="alert">
+      <div class="alert alert-error alert-soft" role="alert">
         <span>{catError}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-xs btn-ghost btn-circle ms-auto"
           aria-label={t(lang, 'settings.close')}
           onclick={() => (catError = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
-    <form onsubmit={handleAddCategory} novalidate class="mb-4">
-      <div class="mb-3">
-        <label class="form-label fw-medium" for="cat-type-group">{t(lang, 'tx.type')}</label>
-        <div id="cat-type-group" class="btn-group w-100" role="group" aria-label={t(lang, 'tx.typeAria')}>
+    <form onsubmit={handleAddCategory} novalidate class="mb-6">
+      <div class="mb-4">
+        <label class="block text-sm font-medium mb-1.5" for="cat-type-group">{t(lang, 'tx.type')}</label>
+        <div id="cat-type-group" class="join w-full" role="group" aria-label={t(lang, 'tx.typeAria')}>
           <button
             type="button"
-            class="btn"
-            class:btn-danger={catType === TRANSACTION_TYPE_EXPENSE}
-            class:btn-outline-secondary={catType !== TRANSACTION_TYPE_EXPENSE}
+            class="btn join-item grow"
+            class:btn-error={catType === TRANSACTION_TYPE_EXPENSE}
             onclick={() => (catType = TRANSACTION_TYPE_EXPENSE)}
           >
             {t(lang, 'tx.expense')}
           </button>
           <button
             type="button"
-            class="btn"
+            class="btn join-item grow"
             class:btn-success={catType === TRANSACTION_TYPE_INCOME}
-            class:btn-outline-secondary={catType !== TRANSACTION_TYPE_INCOME}
             onclick={() => (catType = TRANSACTION_TYPE_INCOME)}
           >
             {t(lang, 'tx.income')}
@@ -142,14 +140,14 @@
         </div>
       </div>
 
-      <div class="mb-3">
-        <label for="cat-name" class="form-label fw-medium">
+      <div class="mb-4">
+        <label for="cat-name" class="block text-sm font-medium mb-1.5">
           {t(lang, 'settings.categoryNameLabel')}
         </label>
         <input
           id="cat-name"
           type="text"
-          class="form-control"
+          class="input w-full"
           maxlength="64"
           placeholder={t(lang, 'settings.categoryNamePlaceholder')}
           bind:value={catName}
@@ -158,26 +156,26 @@
         />
       </div>
 
-      <div class="mb-3">
-        <label for="cat-aliases" class="form-label fw-medium">
+      <div class="mb-4">
+        <label for="cat-aliases" class="block text-sm font-medium mb-1.5">
           {t(lang, 'settings.aliasesLabel')}
-          <span class="text-muted fw-normal">{t(lang, 'export.optional')}</span>
+          <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
         </label>
         <input
           id="cat-aliases"
           type="text"
-          class="form-control"
+          class="input w-full"
           placeholder={t(lang, 'settings.aliasesPlaceholder')}
           bind:value={catAliasesInput}
           disabled={addingCategory}
         />
-        <div class="form-text">{t(lang, 'settings.aliasesHint')}</div>
+        <div class="block text-xs text-base-content/60 mt-1">{t(lang, 'settings.aliasesHint')}</div>
       </div>
 
-      <div class="d-grid">
+      <div class="grid">
         <button type="submit" class="btn btn-primary" disabled={addingCategory}>
           {#if addingCategory}
-            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
             {t(lang, 'settings.addingCategory')}
           {:else}
             {t(lang, 'settings.addCategory')}
@@ -186,34 +184,34 @@
       </div>
     </form>
 
-    <hr class="my-3" />
+    <hr class="my-4 border-base-300" />
 
     {#if customCategories.length === 0}
-      <p class="text-muted small mb-0">{t(lang, 'settings.noCustomCategories')}</p>
+      <p class="text-sm text-base-content/60 mb-0">{t(lang, 'settings.noCustomCategories')}</p>
     {:else}
-      <div class="list-group list-group-flush">
+      <div class="flex flex-col">
         {#each customCategories as cat (cat.id)}
           {@const isIncome = cat.type === TRANSACTION_TYPE_INCOME}
-          <div class="list-group-item px-0 py-2 d-flex align-items-start justify-content-between gap-2">
-            <div class="min-w-0 flex-grow-1">
-              <div class="d-flex flex-wrap align-items-center gap-2">
+          <div class="flex items-start justify-between gap-2 px-0 py-2 border-b border-base-300 last:border-b-0">
+            <div class="min-w-0 grow">
+              <div class="flex flex-wrap items-center gap-2">
                 <span
-                  class="badge rounded-pill"
-                  class:text-bg-success={isIncome}
-                  class:text-bg-danger={!isIncome}
+                  class="badge badge-sm"
+                  class:badge-success={isIncome}
+                  class:badge-error={!isIncome}
                 >
                   {t(lang, isIncome ? 'tx.income' : 'tx.expense')}
                 </span>
-                <span class="fw-medium">{translateCategory(lang, cat.name)}</span>
-                <span class="badge bg-body-secondary text-body border fw-normal">
+                <span class="font-medium">{translateCategory(lang, cat.name)}</span>
+                <span class="badge badge-sm badge-ghost">
                   {t(lang, 'settings.customBadge')}
                 </span>
               </div>
 
               {#if cat.aliases && cat.aliases.length > 0}
-                <div class="d-flex flex-wrap gap-1 mt-2">
+                <div class="flex flex-wrap gap-1 mt-2">
                   {#each cat.aliases as alias (alias)}
-                    <span class="badge rounded-pill bg-body-secondary text-body border fw-normal">
+                    <span class="badge badge-sm badge-ghost">
                       {alias}
                     </span>
                   {/each}
@@ -223,12 +221,12 @@
 
             <button
               type="button"
-              class="btn btn-outline-danger btn-sm flex-shrink-0"
+              class="btn btn-xs btn-ghost text-error shrink-0"
               disabled={deletingCategoryId === cat.id}
               onclick={() => handleDeleteCategory(cat.id)}
             >
               {#if deletingCategoryId === cat.id}
-                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                <span class="loading loading-spinner loading-xs" role="status" aria-hidden="true"></span>
               {:else}
                 {t(lang, 'settings.deleteCategory')}
               {/if}

@@ -211,7 +211,7 @@
     onLogout={handleLogout}
   />
 
-  <main class="container app-container py-3 py-sm-4">
+  <main class="app-container py-4">
     <!-- Re-create the view when the ledger changes so it loads that ledger's data. -->
     {#key user.active_ledger_id}
       {#if route.name === 'dashboard'}
@@ -222,30 +222,30 @@
         />
       {:else if route.name === 'analytics'}
         {#await import('./components/AnalyticsView.svelte')}
-          <div class="py-5 text-center text-muted">
-            <div class="spinner-border spinner-border-sm text-primary" role="status">
-              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-            </div>
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
           </div>
         {:then { default: AnalyticsView }}
           <AnalyticsView {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'debts'}
         {#await import('./components/DebtsView.svelte')}
-          <div class="py-5 text-center text-muted">
-            <div class="spinner-border spinner-border-sm text-primary" role="status">
-              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-            </div>
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
           </div>
         {:then { default: DebtsView }}
           <DebtsView {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
         {#await import('./components/DebtForm.svelte')}
-          <div class="py-5 text-center text-muted">
-            <div class="spinner-border spinner-border-sm text-primary" role="status">
-              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-            </div>
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
           </div>
         {:then { default: DebtForm }}
           <DebtForm
@@ -266,20 +266,20 @@
         />
       {:else if route.name === 'export'}
         {#await import('./components/ExportView.svelte')}
-          <div class="py-5 text-center text-muted">
-            <div class="spinner-border spinner-border-sm text-primary" role="status">
-              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-            </div>
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
           </div>
         {:then { default: ExportView }}
           <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'invoices'}
         {#await import('./components/InvoicesView.svelte')}
-          <div class="py-5 text-center text-muted">
-            <div class="spinner-border spinner-border-sm text-primary" role="status">
-              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-            </div>
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
           </div>
         {:then { default: InvoicesView }}
           <InvoicesView
@@ -290,10 +290,10 @@
         {/await}
       {:else if route.name === 'settings'}
         {#await import('./components/SettingsView.svelte')}
-          <div class="py-5 text-center text-muted">
-            <div class="spinner-border spinner-border-sm text-primary" role="status">
-              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-            </div>
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
           </div>
         {:then { default: SettingsView }}
           <SettingsView
@@ -316,10 +316,10 @@
         {/await}
       {:else if route.name === 'help'}
         {#await import('./components/HelpView.svelte')}
-          <div class="py-5 text-center text-muted">
-            <div class="spinner-border spinner-border-sm text-primary" role="status">
-              <span class="visually-hidden">{t(uiLang, 'dashboard.loading')}</span>
-            </div>
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
           </div>
         {:then { default: HelpView }}
           <HelpView {user} onUnauthorized={handleUnauthorized} />
@@ -328,42 +328,42 @@
     {/key}
   </main>
 {:else}
-  <main class="container app-container min-vh-100 d-flex align-items-center justify-content-center py-4">
-    <div class="card card-compact border-0 shadow-sm w-100" style="max-width: 420px;">
-      <div class="card-body p-4 text-center">
+  <main class="app-container min-h-screen flex items-center justify-center py-4">
+    <div class="card bg-base-100 shadow-sm w-full" style="max-width: 420px;">
+      <div class="p-6 text-center">
         <img
           src="/icon/money_manager_trans_v1.png"
           alt={t(uiLang, 'app.title')}
           width="56"
           height="56"
-          class="mb-3"
+          class="mb-4"
         />
-        <h1 class="h5 fw-semibold mb-2">{t(uiLang, 'app.title')}</h1>
+        <h1 class="text-lg font-semibold mb-2">{t(uiLang, 'app.title')}</h1>
 
         {#if authStatus === 'loading'}
-          <p class="text-muted small mb-3">{t(uiLang, 'app.signingInLiff')}</p>
-          <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">{t(uiLang, 'app.signingIn')}</span>
+          <p class="text-sm text-base-content/60 mb-4">{t(uiLang, 'app.signingInLiff')}</p>
+          <div class="loading loading-spinner text-primary" role="status">
+            <span class="sr-only">{t(uiLang, 'app.signingIn')}</span>
           </div>
         {:else if authStatus === 'account_deleted'}
-          <h2 class="h6 fw-semibold mb-2">{t(uiLang, 'settings.deletedTitle')}</h2>
-          <p class="text-muted small mb-2">{t(uiLang, 'settings.deletedBody')}</p>
-          <div class="alert alert-info text-start small mb-3" role="status">
+          <h2 class="text-base font-semibold mb-2">{t(uiLang, 'settings.deletedTitle')}</h2>
+          <p class="text-sm text-base-content/60 mb-2">{t(uiLang, 'settings.deletedBody')}</p>
+          <div class="alert alert-info alert-soft text-start text-sm mb-4" role="status">
             {t(uiLang, 'settings.deletedRejoinHint')}
           </div>
-          <button type="button" class="btn btn-outline-secondary w-100" onclick={() => closeLiffWindow()}>
+          <button type="button" class="btn w-full" onclick={() => closeLiffWindow()}>
             {t(uiLang, 'liff.closeWindow')}
           </button>
         {:else if authStatus === 'logged_out'}
-          <p class="text-muted small mb-3">{t(uiLang, 'app.signedOut')}</p>
-          <button type="button" class="btn btn-primary w-100" onclick={() => authenticate()}>
+          <p class="text-sm text-base-content/60 mb-4">{t(uiLang, 'app.signedOut')}</p>
+          <button type="button" class="btn btn-primary w-full" onclick={() => authenticate()}>
             {t(uiLang, 'app.signInAgain')}
           </button>
         {:else}
-          <div class="alert alert-danger text-start small mb-3" role="alert">
+          <div class="alert alert-error alert-soft text-start text-sm mb-4" role="alert">
             {authError}
           </div>
-          <button type="button" class="btn btn-primary w-100" onclick={() => authenticate()}>
+          <button type="button" class="btn btn-primary w-full" onclick={() => authenticate()}>
             {t(uiLang, 'app.retrySignIn')}
           </button>
         {/if}

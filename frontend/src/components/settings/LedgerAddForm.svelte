@@ -43,26 +43,26 @@
   }
 </script>
 
-<form onsubmit={handleSubmit} class="row g-2 align-items-end">
-  <div class="col-12 col-sm-5">
-    <label for="ledger-new-name" class="form-label small fw-medium mb-1">{t(lang, 'ledgers.nameLabel')}</label>
+<form onsubmit={handleSubmit} class="grid grid-cols-12 gap-2 items-end">
+  <div class="col-span-12 sm:col-span-6">
+    <label for="ledger-new-name" class="block text-xs font-medium mb-1">{t(lang, 'ledgers.nameLabel')}</label>
     <input
       id="ledger-new-name"
       type="text"
-      class="form-control form-control-sm"
+      class="input input-sm w-full"
       maxlength={LEDGER_NAME_MAX}
       placeholder={t(lang, 'ledgers.namePlaceholder')}
       bind:value={name}
       disabled={adding || disabled}
     />
   </div>
-  <div class="col-12 col-sm-4">
-    <label for="ledger-new-currency" class="form-label small fw-medium mb-1">
+  <div class="col-span-12 sm:col-span-6">
+    <label for="ledger-new-currency" class="block text-xs font-medium mb-1">
       {t(lang, 'ledgers.currencyLabel')}
     </label>
     <select
       id="ledger-new-currency"
-      class="form-select form-select-sm"
+      class="select select-sm w-full"
       bind:value={currencyId}
       disabled={adding || disabled}
     >
@@ -71,12 +71,12 @@
       {/each}
     </select>
   </div>
-  <div class="col-12 col-sm-3 d-grid">
-    <button type="submit" class="btn btn-primary btn-sm" disabled={adding || disabled}>
+  <div class="col-span-12">
+    <button type="submit" class="btn btn-primary btn-sm w-full" disabled={adding || disabled}>
       {adding ? t(lang, 'ledgers.adding') : t(lang, 'ledgers.add')}
     </button>
   </div>
-  <div class="col-12">
+  <div class="col-span-12">
     <HideCentsCheck
       {lang}
       id="ledger-new-hide-cents"
@@ -85,10 +85,10 @@
       disabled={adding || disabled}
     />
   </div>
-  <div class="col-12">
-    <div class="form-text small mt-0">
+  <div class="col-span-12">
+    <span class="block text-xs text-base-content/60">
       {t(lang, 'ledgers.nameHint')}
       {t(lang, 'ledgers.limitHint', { max: MAX_LEDGERS })}
-    </div>
+    </span>
   </div>
 </form>

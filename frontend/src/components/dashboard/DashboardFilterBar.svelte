@@ -43,23 +43,23 @@
   }: Props = $props();
 </script>
 
-<div class="card card-compact border-0 shadow-sm mb-3">
-  <div class="card-body p-2 p-sm-3">
-    <div class="row g-2 align-items-center">
-      <div class="col-12 col-sm">
+<div class="card bg-base-100 shadow-sm mb-4">
+  <div class="p-2 sm:p-4">
+    <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+      <div class="col-span-2 sm:col-auto sm:flex-1 min-w-0">
         <input
           id="dashboard-search"
           type="search"
-          class="form-control form-control-sm"
+          class="input input-sm w-full"
           placeholder={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
           aria-label={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
           value={searchQuery}
           oninput={(e) => onSearchChange((e.currentTarget as HTMLInputElement).value)}
         />
       </div>
-      <div class="col-6 col-sm-auto">
+      <div>
         <select
-          class="form-select form-select-sm"
+          class="select select-sm w-full"
           aria-label={t(lang, 'dashboard.allTypes')}
           value={filterType}
           onchange={(e) =>
@@ -70,9 +70,9 @@
           <option value="income">{t(lang, 'tx.income')}</option>
         </select>
       </div>
-      <div class="col-6 col-sm-auto">
+      <div>
         <select
-          class="form-select form-select-sm"
+          class="select select-sm w-full"
           aria-label={t(lang, 'dashboard.allCategories')}
           value={filterCategory}
           onchange={(e) => onFilterCategoryChange((e.currentTarget as HTMLSelectElement).value)}
@@ -84,23 +84,22 @@
         </select>
       </div>
       {#if hasActiveFilters}
-        <div class="col-6 col-sm-auto d-grid">
+        <div class="grid">
           <button
             type="button"
-            class="btn btn-outline-secondary btn-sm"
+            class="btn btn-sm"
             onclick={onClearFilters}
           >
             {t(lang, 'dashboard.clearFilters')}
           </button>
         </div>
       {/if}
-      <div class={hasActiveFilters ? 'col-6 col-sm-auto d-grid' : 'col-12 col-sm-auto d-grid'}>
+      <div class={hasActiveFilters ? 'grid' : 'col-span-2 sm:col-auto grid'}>
         <button
           id="toggle-select-btn"
           type="button"
           class="btn btn-sm text-nowrap"
           class:btn-primary={selectMode}
-          class:btn-outline-secondary={!selectMode}
           onclick={onToggleSelectMode}
         >
           {t(lang, selectMode ? 'dashboard.selectDone' : 'dashboard.selectMode')}
@@ -109,13 +108,11 @@
     </div>
 
     {#if distinctTags.length > 0}
-      <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2 border-top">
+      <div class="flex flex-wrap items-center gap-1 mt-2 pt-2 border-t border-base-300">
         <button
           type="button"
-          class="btn btn-sm py-0 px-2 rounded-pill"
-          style="font-size: 0.75rem;"
+          class="btn btn-xs rounded-full"
           class:btn-primary={filterTag === ''}
-          class:btn-outline-secondary={filterTag !== ''}
           onclick={() => onFilterTagChange('')}
         >
           {t(lang, 'dashboard.allTags')}
@@ -123,10 +120,8 @@
         {#each distinctTags as tag (tag)}
           <button
             type="button"
-            class="btn btn-sm py-0 px-2 rounded-pill"
-            style="font-size: 0.75rem;"
+            class="btn btn-xs rounded-full"
             class:btn-primary={filterTag === tag}
-            class:btn-outline-secondary={filterTag !== tag}
             onclick={() => onFilterTagChange(filterTag === tag ? '' : tag)}
           >
             #{tag}

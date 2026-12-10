@@ -91,42 +91,42 @@
   }
 </script>
 
-<div class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-3">{t(lang, 'settings.preferencesTitle')}</h2>
+<div class="card bg-base-100 shadow-sm">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-4">{t(lang, 'settings.preferencesTitle')}</h2>
 
     {#if prefsSuccess}
-      <div class="alert alert-success alert-dismissible fade show" role="alert">
+      <div class="alert alert-success alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
         <span>{prefsSuccess}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-sm btn-ghost btn-circle"
           aria-label={t(lang, 'settings.close')}
           onclick={() => (prefsSuccess = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
     {#if prefsError}
-      <div class="alert alert-danger alert-dismissible fade show" role="alert">
+      <div class="alert alert-error alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
         <span>{prefsError}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-sm btn-ghost btn-circle"
           aria-label={t(lang, 'settings.close')}
           onclick={() => (prefsError = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
     <form onsubmit={handleSavePreferences} novalidate>
-      <div class="mb-3">
-        <label for="settings-language" class="form-label fw-medium">
+      <div class="mb-4">
+        <label for="settings-language" class="block text-sm font-medium mb-1.5">
           {t(lang, 'settings.languageLabel')}
         </label>
         <select
           id="settings-language"
-          class="form-select"
+          class="select w-full"
           bind:value={selectedLanguageId}
           disabled={savingPrefs}
         >
@@ -136,13 +136,13 @@
         </select>
       </div>
 
-      <div class="mb-3">
-        <label for="settings-currency" class="form-label fw-medium">
+      <div class="mb-4">
+        <label for="settings-currency" class="block text-sm font-medium mb-1.5">
           {t(lang, 'settings.currencyLabel')}
         </label>
         <select
           id="settings-currency"
-          class="form-select"
+          class="select w-full"
           bind:value={selectedCurrencyId}
           disabled={savingPrefs}
         >
@@ -152,18 +152,18 @@
             </option>
           {/each}
         </select>
-        <div class="form-text">
+        <div class="block text-xs text-base-content/60 mt-1">
           {t(lang, 'settings.currencyLedgerHint', { name: ledgerLabel(lang, user.active_ledger_name) })}
         </div>
       </div>
 
-      <div class="mb-3">
-        <label for="settings-timezone" class="form-label fw-medium">
+      <div class="mb-4">
+        <label for="settings-timezone" class="block text-sm font-medium mb-1.5">
           {t(lang, 'settings.timezoneLabel')}
         </label>
         <select
           id="settings-timezone"
-          class="form-select"
+          class="select w-full"
           bind:value={selectedTimezone}
           disabled={savingPrefs}
         >
@@ -173,13 +173,13 @@
         </select>
       </div>
 
-      <div class="mb-4">
-        <label for="pref-theme" class="form-label fw-medium">
+      <div class="mb-6">
+        <label for="pref-theme" class="block text-sm font-medium mb-1.5">
           {t(lang, 'theme.label')}
         </label>
         <select
           id="pref-theme"
-          class="form-select"
+          class="select w-full"
           value={selectedTheme}
           onchange={handleThemeChange}
         >
@@ -189,10 +189,10 @@
         </select>
       </div>
 
-      <div class="d-grid">
+      <div class="grid">
         <button type="submit" class="btn btn-primary" disabled={savingPrefs}>
           {#if savingPrefs}
-            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
             {t(lang, 'settings.savingPreferences')}
           {:else}
             {t(lang, 'settings.savePreferences')}

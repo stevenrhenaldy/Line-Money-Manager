@@ -56,78 +56,70 @@
   });
 </script>
 
-<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+<div class="flex items-center justify-between gap-2 mb-4">
   <div class="min-w-0">
-    <h1 class="h5 fw-semibold mb-0">{t(lang, 'debts.title')}</h1>
-    <p class="text-body-secondary small mb-0">{t(lang, 'debts.subtitle')}</p>
+    <h1 class="text-lg font-semibold">{t(lang, 'debts.title')}</h1>
+    <p class="text-sm text-base-content/60">{t(lang, 'debts.subtitle')}</p>
   </div>
-  <a href="#/debts/new" class="btn btn-primary btn-sm fw-semibold px-3 text-nowrap">
+  <a href="#/debts/new" class="btn btn-primary btn-sm font-semibold px-3 whitespace-nowrap">
     {t(lang, 'debts.addBtn')}
   </a>
 </div>
 
 {#if loadError}
-  <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+  <div class="alert alert-error alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
     <span>{loadError}</span>
-    <button type="button" class="btn btn-outline-danger btn-sm" onclick={() => loadDebts()}>
+    <button type="button" class="btn btn-outline btn-error btn-sm" onclick={() => loadDebts()}>
       {t(lang, 'dashboard.retry')}
     </button>
   </div>
 {/if}
 
 {#if loading}
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body py-5 text-center text-muted">
-      <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-        <span class="visually-hidden">{t(lang, 'dashboard.loading')}</span>
-      </div>
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2" role="status">
+      <span class="loading loading-spinner loading-sm text-primary"></span>
       <span>{t(lang, 'dashboard.loading')}</span>
+      <span class="sr-only">{t(lang, 'dashboard.loading')}</span>
     </div>
   </div>
 {:else if data}
-  <div class="row g-2 mb-3">
-    <div class="col-4">
-      <div class="card card-compact summary-card border-0 shadow-sm h-100">
-        <div class="card-body">
-          <div class="text-body-secondary small">{t(lang, 'debts.owedToYou')}</div>
-          <div class="fw-bold text-success text-truncate">
-            {symbol}{formatNumber(data.total_owed_to_you, decimals)}
-          </div>
+  <div class="grid grid-cols-3 gap-2 mb-4">
+    <div class="card bg-base-100 shadow-sm h-full">
+      <div class="px-4 py-3.5">
+        <div class="text-sm text-base-content/60">{t(lang, 'debts.owedToYou')}</div>
+        <div class="font-bold text-success truncate amount">
+          {symbol}{formatNumber(data.total_owed_to_you, decimals)}
         </div>
       </div>
     </div>
-    <div class="col-4">
-      <div class="card card-compact summary-card border-0 shadow-sm h-100">
-        <div class="card-body">
-          <div class="text-body-secondary small">{t(lang, 'debts.youOwe')}</div>
-          <div class="fw-bold text-danger text-truncate">
-            {symbol}{formatNumber(data.total_you_owe, decimals)}
-          </div>
+    <div class="card bg-base-100 shadow-sm h-full">
+      <div class="px-4 py-3.5">
+        <div class="text-sm text-base-content/60">{t(lang, 'debts.youOwe')}</div>
+        <div class="font-bold text-error truncate amount">
+          {symbol}{formatNumber(data.total_you_owe, decimals)}
         </div>
       </div>
     </div>
-    <div class="col-4">
-      <div class="card card-compact summary-card border-0 shadow-sm h-100">
-        <div class="card-body">
-          <div class="text-body-secondary small">{t(lang, 'debts.netBalance')}</div>
-          <div
-            class="fw-bold text-truncate"
-            class:text-primary={data.net_balance >= 0}
-            class:text-danger={data.net_balance < 0}
-          >
-            {data.net_balance < 0 ? '-' : ''}{symbol}{formatNumber(Math.abs(data.net_balance), decimals)}
-          </div>
+    <div class="card bg-base-100 shadow-sm h-full">
+      <div class="px-4 py-3.5">
+        <div class="text-sm text-base-content/60">{t(lang, 'debts.netBalance')}</div>
+        <div
+          class="font-bold truncate amount"
+          class:text-primary={data.net_balance >= 0}
+          class:text-error={data.net_balance < 0}
+        >
+          {data.net_balance < 0 ? '-' : ''}{symbol}{formatNumber(Math.abs(data.net_balance), decimals)}
         </div>
       </div>
     </div>
   </div>
 
-  <div class="btn-group w-100 mb-3" role="group" aria-label={t(lang, 'debts.filterAria')}>
+  <div class="join w-full mb-4" role="group" aria-label={t(lang, 'debts.filterAria')}>
     <button
       type="button"
-      class="btn btn-sm"
+      class="btn btn-sm join-item flex-1"
       class:btn-primary={statusFilter === 'open'}
-      class:btn-outline-secondary={statusFilter !== 'open'}
       aria-pressed={statusFilter === 'open'}
       onclick={() => (statusFilter = 'open')}
     >
@@ -135,9 +127,8 @@
     </button>
     <button
       type="button"
-      class="btn btn-sm"
+      class="btn btn-sm join-item flex-1"
       class:btn-primary={statusFilter === 'settled'}
-      class:btn-outline-secondary={statusFilter !== 'settled'}
       aria-pressed={statusFilter === 'settled'}
       onclick={() => (statusFilter = 'settled')}
     >
@@ -146,8 +137,8 @@
   </div>
 
   {#if groups.length === 0}
-    <div class="card card-compact border-0 shadow-sm">
-      <div class="card-body py-5 text-center text-body-secondary small">
+    <div class="card bg-base-100 shadow-sm">
+      <div class="p-4 py-12 text-center text-base-content/60 text-sm">
         {statusFilter === 'open' ? t(lang, 'debts.empty') : t(lang, 'debts.emptySettled')}
       </div>
     </div>

@@ -85,10 +85,9 @@
 />
 
 {#if open}
-  <div class="modal-backdrop fade show"></div>
   <div
     id="share-card-modal"
-    class="modal fade show d-block"
+    class="modal modal-open modal-bottom sm:modal-middle"
     tabindex="-1"
     role="dialog"
     aria-modal="true"
@@ -104,56 +103,61 @@
       }
     }}
   >
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2 class="modal-title fs-5" id="shareCardModalTitle">
-            {t(lang, 'analytics.shareCardTitle')}
-          </h2>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label={t(lang, 'tx.close')}
-            onclick={onClose}
-          ></button>
-        </div>
-        <div class="modal-body">
-          <img
-            src={cardPreviewUrl}
-            alt={t(lang, 'analytics.shareCardTitle')}
-            class="img-fluid rounded-3 border shadow-sm w-100"
-          />
-          {#if shareFeedback}
-            <div class="alert alert-{shareFeedback.type} py-2 px-3 small mt-3 mb-0" role="alert">
-              {shareFeedback.message}
-            </div>
+    <div class="modal-box">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 class="text-lg font-semibold" id="shareCardModalTitle">
+          {t(lang, 'analytics.shareCardTitle')}
+        </h2>
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost btn-circle"
+          aria-label={t(lang, 'tx.close')}
+          onclick={onClose}
+        >✕</button>
+      </div>
+      <div>
+        <img
+          src={cardPreviewUrl}
+          alt={t(lang, 'analytics.shareCardTitle')}
+          class="max-w-full h-auto w-full rounded-box border border-base-300 shadow-sm"
+        />
+        {#if shareFeedback}
+          <div
+            class="alert alert-soft py-2 px-3 text-sm mt-4 mb-0 {shareFeedback.type === 'success'
+              ? 'alert-success'
+              : shareFeedback.type === 'info'
+                ? 'alert-info'
+                : 'alert-error'}"
+            role="alert"
+          >
+            {shareFeedback.message}
+          </div>
+        {/if}
+      </div>
+      <div class="modal-action">
+        <button
+          id="download-card-png-btn"
+          type="button"
+          class="btn btn-sm"
+          disabled={!cardPreviewUrl}
+          onclick={downloadCardPng}
+        >
+          {t(lang, 'analytics.downloadPng')}
+        </button>
+        <button
+          id="share-card-line-btn"
+          type="button"
+          class="btn btn-primary btn-sm"
+          disabled={sharingBusy || !analyticsData}
+          onclick={handleShareCard}
+        >
+          {#if sharingBusy}
+            <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
           {/if}
-        </div>
-        <div class="modal-footer">
-          <button
-            id="download-card-png-btn"
-            type="button"
-            class="btn btn-outline-secondary btn-sm"
-            disabled={!cardPreviewUrl}
-            onclick={downloadCardPng}
-          >
-            {t(lang, 'analytics.downloadPng')}
-          </button>
-          <button
-            id="share-card-line-btn"
-            type="button"
-            class="btn btn-primary btn-sm"
-            disabled={sharingBusy || !analyticsData}
-            onclick={handleShareCard}
-          >
-            {#if sharingBusy}
-              <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-            {/if}
-            {canShareTargetPicker()
-              ? t(lang, 'analytics.shareToLine')
-              : t(lang, 'analytics.copySummary')}
-          </button>
-        </div>
+          {canShareTargetPicker()
+            ? t(lang, 'analytics.shareToLine')
+            : t(lang, 'analytics.copySummary')}
+        </button>
       </div>
     </div>
   </div>

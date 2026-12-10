@@ -92,32 +92,32 @@
   }
 </script>
 
-<div class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-1">{t(lang, 'rules.title')}</h2>
-    <p class="text-body-secondary small mb-3">{t(lang, 'rules.subtitle')}</p>
+<div class="card bg-base-100 shadow-sm">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-1">{t(lang, 'rules.title')}</h2>
+    <p class="text-sm text-base-content/60 mb-4">{t(lang, 'rules.subtitle')}</p>
 
     {#if errorMessage}
-      <div class="alert alert-danger small py-2 mb-3" role="alert">
+      <div class="alert alert-error alert-soft text-sm py-2 mb-4" role="alert">
         {errorMessage}
       </div>
     {/if}
 
     {#if successMessage}
-      <div class="alert alert-success small py-2 mb-3" role="status">
+      <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="status">
         {successMessage}
       </div>
     {/if}
 
-    <form onsubmit={handleSave} class="row g-2 align-items-end mb-4">
-      <div class="col-12 col-sm-6">
-        <label for="merchant-rule-pattern" class="form-label small fw-medium mb-1">
+    <form onsubmit={handleSave} class="grid grid-cols-12 gap-2 items-end mb-6">
+      <div class="col-span-12 sm:col-span-6">
+        <label for="merchant-rule-pattern" class="block text-sm font-medium mb-1">
           {t(lang, 'rules.patternLabel')}
         </label>
         <input
           id="merchant-rule-pattern"
           type="text"
-          class="form-control form-control-sm"
+          class="input input-sm w-full"
           maxlength="128"
           placeholder={t(lang, 'rules.patternPlaceholder')}
           bind:value={pattern}
@@ -125,13 +125,13 @@
         />
       </div>
 
-      <div class="col-12 col-sm-4">
-        <label for="merchant-rule-category" class="form-label small fw-medium mb-1">
+      <div class="col-span-12 sm:col-span-4">
+        <label for="merchant-rule-category" class="block text-sm font-medium mb-1">
           {t(lang, 'rules.categoryLabel')}
         </label>
         <select
           id="merchant-rule-category"
-          class="form-select form-select-sm"
+          class="select select-sm w-full"
           bind:value={selectedCategoryId}
           disabled={saving || expenseCategories.length === 0}
         >
@@ -141,37 +141,37 @@
         </select>
       </div>
 
-      <div class="col-12 col-sm-2 d-grid">
+      <div class="col-span-12 sm:col-span-2 grid">
         <button type="submit" class="btn btn-primary btn-sm" disabled={saving}>
           {saving ? t(lang, 'rules.saving') : t(lang, 'rules.save')}
         </button>
       </div>
 
-      <div class="col-12">
-        <div class="form-text small mt-0">{t(lang, 'rules.patternHint')}</div>
+      <div class="col-span-12">
+        <div class="block text-xs text-base-content/60 mt-0">{t(lang, 'rules.patternHint')}</div>
       </div>
     </form>
 
     {#if rules.length === 0}
-      <div class="text-body-secondary small py-2">
+      <div class="text-sm text-base-content/60 py-2">
         {t(lang, 'rules.empty')}
       </div>
     {:else}
-      <div class="list-group list-group-flush">
+      <div class="flex flex-col">
         {#each rules as rule (rule.id)}
-          <div class="list-group-item px-0 py-2 d-flex align-items-center justify-content-between gap-2">
+          <div class="flex items-center justify-between gap-2 px-0 py-2 border-b border-base-300 last:border-b-0">
             <div class="min-w-0">
-              <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="fw-medium small text-break">{rule.display_pattern}</span>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-medium text-sm break-words">{rule.display_pattern}</span>
                 {#if rule.merchant_key.startsWith('tax:')}
-                  <span class="badge text-bg-info-subtle text-info-emphasis">
+                  <span class="badge badge-sm badge-soft badge-info">
                     {t(lang, 'rules.taxBadge')}
                   </span>
                 {/if}
-                <span class="badge text-bg-secondary-subtle text-secondary-emphasis">
+                <span class="badge badge-sm badge-ghost">
                   → {translateCategory(lang, rule.category_name)}
                 </span>
-                <span class="text-body-secondary" style="font-size: 0.75rem;">
+                <span class="text-xs text-base-content/60">
                   {t(lang, 'rules.hits', { count: rule.hit_count })}
                 </span>
               </div>
@@ -179,7 +179,7 @@
 
             <button
               type="button"
-              class="btn btn-outline-danger btn-sm flex-shrink-0"
+              class="btn btn-xs btn-ghost text-error shrink-0"
               disabled={deletingId === rule.id}
               onclick={() => handleDelete(rule.id)}
             >

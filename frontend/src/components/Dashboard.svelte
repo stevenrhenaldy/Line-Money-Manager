@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { categoryColor } from '../lib/chartColors';
   import { untrack } from 'svelte';
   import {
     ApiError,
@@ -36,16 +37,6 @@
   import MonthNav from './MonthNav.svelte';
   import TransactionDayList from './dashboard/TransactionDayList.svelte';
   import SpendingBreakdown from './SpendingBreakdown.svelte';
-
-  const BREAKDOWN_PALETTE = [
-    '#0d6efd',
-    '#dc3545',
-    '#fd7e14',
-    '#198754',
-    '#6f42c1',
-    '#20c997',
-    '#6c757d',
-  ];
 
   const UNCATEGORIZED_FILTER_KEY = '__uncategorized__';
   const HIDE_AMOUNTS_STORAGE_KEY = 'lmm_hide_amounts';
@@ -146,7 +137,7 @@
       label: translateCategory(lang, entry.name),
       amount: entry.amount,
       percentage: totalExpense > 0 ? (entry.amount / totalExpense) * 100 : 0,
-      color: BREAKDOWN_PALETTE[idx % BREAKDOWN_PALETTE.length],
+      color: categoryColor(idx),
     }));
   });
 
@@ -570,14 +561,14 @@
   }
 </script>
 
-<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+<div class="flex items-center justify-between gap-2 mb-4">
   <MonthNav {lang} timezone={user.timezone} bind:year bind:month />
 
-  <div class="d-flex align-items-center gap-2">
+  <div class="flex items-center gap-2">
     <button
       id="toggle-amounts-btn"
       type="button"
-      class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+      class="btn btn-sm btn-ghost gap-1"
       aria-pressed={hideAmounts}
       aria-label={t(lang, hideAmounts ? 'dashboard.showAmounts' : 'dashboard.hideAmounts')}
       title={t(lang, hideAmounts ? 'dashboard.showAmounts' : 'dashboard.hideAmounts')}
@@ -609,65 +600,60 @@
           <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0" />
         </svg>
       {/if}
-      <span class="d-none d-sm-inline">
+      <span class="hidden sm:inline">
         {t(lang, hideAmounts ? 'dashboard.showAmounts' : 'dashboard.hideAmounts')}
       </span>
     </button>
 
-    <a href="#/transactions/new" class="btn btn-primary btn-sm fw-semibold px-3 text-nowrap">
+    <a href="#/transactions/new" class="btn btn-primary btn-sm font-semibold px-4 whitespace-nowrap">
       {t(lang, 'dashboard.add')}
     </a>
   </div>
 </div>
 
 <div
-  class="row g-2 mb-3"
+  class="grid grid-cols-3 gap-2 mb-4"
   use:fitText={{ text: `${incomeText} ${expenseText} ${balanceText}` }}
 >
-  <div class="col-4">
-    <div class="card card-compact summary-card border-0 shadow-sm h-100 text-center">
-      <div class="card-body">
-        <div class="text-body-secondary small">{t(lang, 'dashboard.income')}</div>
-        <div class="fw-bold text-success" data-fit-text>{incomeText}</div>
-      </div>
+  <div class="card bg-base-100 shadow-sm h-full text-center">
+    <div class="px-4 py-3.5">
+      <div class="text-xs text-base-content/60">{t(lang, 'dashboard.income')}</div>
+      <div class="font-bold amount text-success" data-fit-text>{incomeText}</div>
     </div>
   </div>
 
-  <div class="col-4">
-    <div class="card card-compact summary-card border-0 shadow-sm h-100 text-center">
-      <div class="card-body">
-        <div class="text-body-secondary small">{t(lang, 'dashboard.expenses')}</div>
-        <div class="fw-bold text-danger" data-fit-text>{expenseText}</div>
-      </div>
+  <div class="card bg-base-100 shadow-sm h-full text-center">
+    <div class="px-4 py-3.5">
+      <div class="text-xs text-base-content/60">{t(lang, 'dashboard.expenses')}</div>
+      <div class="font-bold amount text-error" data-fit-text>{expenseText}</div>
     </div>
   </div>
 
-  <div class="col-4">
-    <div class="card card-compact summary-card border-0 shadow-sm h-100 text-center">
-      <div class="card-body">
-        <div class="text-body-secondary small">{t(lang, 'dashboard.balance')}</div>
-        <div
-          class="fw-bold"
-          class:text-primary={(data?.summary.balance ?? 0) >= 0}
-          class:text-danger={(data?.summary.balance ?? 0) < 0}
-          data-fit-text
-        >
-          {balanceText}
-        </div>
+  <div class="card bg-base-100 shadow-sm h-full text-center">
+    <div class="px-4 py-3.5">
+      <div class="text-xs text-base-content/60">{t(lang, 'dashboard.balance')}</div>
+      <div
+        class="font-bold amount"
+        class:text-primary={(data?.summary.balance ?? 0) >= 0}
+        class:text-error={(data?.summary.balance ?? 0) < 0}
+        data-fit-text
+      >
+        {balanceText}
       </div>
     </div>
   </div>
 </div>
 
 {#if user.currency_code === 'TWD' || (!loading && data)}
-  <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-3">
+  <div class="flex flex-wrap items-center justify-end gap-2 mb-4">
     {#if user.currency_code === 'TWD'}
       <button
         id="toggle-carrier-btn"
         type="button"
-        class="btn btn-sm d-inline-flex align-items-center gap-1 me-auto"
+        class="btn btn-xs gap-1 me-auto"
+        class:btn-soft={showCarrierWidget}
         class:btn-primary={showCarrierWidget}
-        class:btn-outline-secondary={!showCarrierWidget}
+        class:btn-ghost={!showCarrierWidget}
         aria-pressed={showCarrierWidget}
         onclick={() => (showCarrierWidget = !showCarrierWidget)}
       >
@@ -688,7 +674,7 @@
       <button
         id="share-summary-btn"
         type="button"
-        class="btn btn-outline-secondary btn-sm"
+        class="btn btn-xs btn-ghost"
         disabled={liffActionBusy}
         onclick={handleShareSummary}
       >
@@ -698,7 +684,7 @@
         <button
           id="send-chat-btn"
           type="button"
-          class="btn btn-outline-success btn-sm"
+          class="btn btn-xs btn-soft btn-success"
           disabled={liffActionBusy}
           onclick={handleSendToChat}
         >
@@ -715,25 +701,25 @@
 
 {#if !loading && data && liffFeedback}
   <div
-    class="alert alert-{liffFeedback.type} alert-dismissible fade show py-2 mb-3"
+    class="alert alert-soft py-2 mb-4 {liffFeedback.type === 'danger' ? 'alert-error' : 'alert-success'}"
     role="alert"
   >
     <span>{liffFeedback.message}</span>
     <button
       type="button"
-      class="btn-close"
+      class="btn btn-sm btn-ghost btn-circle"
       aria-label={t(lang, 'settings.close')}
       onclick={() => (liffFeedback = null)}
-    ></button>
+    >✕</button>
   </div>
 {/if}
 
 {#if errorMessage}
-  <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+  <div class="alert alert-error alert-soft flex items-center justify-between gap-2" role="alert">
     <span>{errorMessage}</span>
     <button
       type="button"
-      class="btn btn-outline-danger btn-sm"
+      class="btn btn-outline btn-error btn-sm"
       onclick={() => loadTransactions(year, month)}
     >
       {t(lang, 'dashboard.retry')}
@@ -742,10 +728,10 @@
 {/if}
 
 {#if loading}
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body py-5 text-center text-muted">
-      <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-        <span class="visually-hidden">{t(lang, 'dashboard.loading')}</span>
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
+      <div class="loading loading-spinner loading-sm text-primary" role="status">
+        <span class="sr-only">{t(lang, 'dashboard.loading')}</span>
       </div>
       <span>{t(lang, 'dashboard.loadingTransactions')}</span>
     </div>
@@ -798,29 +784,29 @@
   {/if}
 
   {#if isSearchActive && searchLoading}
-    <div class="card card-compact border-0 shadow-sm">
-      <div class="card-body py-5 text-center text-muted">
-        <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-          <span class="visually-hidden">{t(lang, 'dashboard.searching')}</span>
+    <div class="card bg-base-100 shadow-sm">
+      <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
+        <div class="loading loading-spinner loading-sm text-primary" role="status">
+          <span class="sr-only">{t(lang, 'dashboard.searching')}</span>
         </div>
         <span>{t(lang, 'dashboard.searching')}</span>
       </div>
     </div>
   {:else if isSearchActive && searchError}
-    <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+    <div class="alert alert-error alert-soft flex items-center justify-between gap-2" role="alert">
       <span>{searchError}</span>
       <button
         type="button"
-        class="btn btn-outline-danger btn-sm"
+        class="btn btn-outline btn-error btn-sm"
         onclick={retrySearch}
       >
         {t(lang, 'dashboard.retry')}
       </button>
     </div>
   {:else if !isSearchActive && data.days.length === 0}
-    <div class="card card-compact border-0 shadow-sm">
-      <div class="card-body py-5 text-center">
-        <p class="text-muted mb-3">{t(lang, 'dashboard.empty', { month: monthLabel })}</p>
+    <div class="card bg-base-100 shadow-sm">
+      <div class="px-4 py-12 text-center">
+        <p class="text-base-content/60 mb-4">{t(lang, 'dashboard.empty', { month: monthLabel })}</p>
         <a href="#/transactions/new" class="btn btn-primary btn-sm">
           {t(lang, 'dashboard.addTransaction')}
         </a>
@@ -829,20 +815,20 @@
   {:else}
     {#if isSearchActive && searchResult}
       <div
-        class="bg-body-tertiary border rounded px-3 py-2 mb-3 small text-body-secondary d-flex align-items-center justify-content-between gap-2"
+        class="bg-base-200 border border-base-300 rounded-box px-4 py-2 mb-4 text-sm text-base-content/60 flex items-center justify-between gap-2"
       >
         <span>{t(lang, 'dashboard.searchResultsBanner', { count: searchResult.total })}</span>
-        <span class="badge rounded-pill bg-body-secondary text-body-secondary border fw-normal">
+        <span class="badge badge-ghost font-normal">
           {searchResult.engine}
         </span>
       </div>
     {/if}
 
     {#if filteredDays.length === 0}
-      <div class="card card-compact border-0 shadow-sm">
-        <div class="card-body py-5 text-center">
-          <p class="text-muted mb-3">{t(lang, 'dashboard.noMatchingTransactions')}</p>
-          <button type="button" class="btn btn-outline-secondary btn-sm" onclick={clearFilters}>
+      <div class="card bg-base-100 shadow-sm">
+        <div class="px-4 py-12 text-center">
+          <p class="text-base-content/60 mb-4">{t(lang, 'dashboard.noMatchingTransactions')}</p>
+          <button type="button" class="btn btn-sm" onclick={clearFilters}>
             {t(lang, 'dashboard.clearFilters')}
           </button>
         </div>

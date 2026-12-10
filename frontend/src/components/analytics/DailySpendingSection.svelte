@@ -107,14 +107,14 @@
 </script>
 
 <!-- Daily Spending Bar Chart -->
-<div class="row g-3 mb-3">
-  <div class="col-12">
-    <div class="card card-compact border-0 shadow-sm">
-      <div class="card-body p-3">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-          <h2 class="h6 fw-semibold mb-0">{t(lang, 'analytics.dailySpending')}</h2>
+<div class="grid grid-cols-12 gap-4 mb-4">
+  <div class="col-span-12">
+    <div class="card bg-base-100 shadow-sm">
+      <div class="p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 class="text-base font-semibold mb-0">{t(lang, 'analytics.dailySpending')}</h2>
           {#if dailyExpenseStats?.peakDay && dailyExpenseStats.rawMaxExpense > 0}
-            <span class="badge rounded-pill bg-danger-subtle text-danger">
+            <span class="badge badge-soft badge-error rounded-full">
               {t(lang, 'analytics.peakDay')}: {dailyExpenseStats.peakDay.date.slice(5)} · {symbol}{formatNumber(
                 dailyExpenseStats.peakDay.expense,
                 decimals,
@@ -124,7 +124,7 @@
         </div>
 
         {#if !dailyExpenseStats || dailySeries.length === 0}
-          <p class="text-body-secondary small mb-0">{t(lang, 'analytics.noData')}</p>
+          <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.noData')}</p>
         {:else}
           {@const count = dailySeries.length}
           {@const slotW = DAILY_PLOT_W / count}
@@ -132,7 +132,7 @@
           <svg
             viewBox="0 0 {DAILY_W} {DAILY_H}"
             width="100%"
-            class="d-block"
+            class="block"
             role="img"
             aria-label={t(lang, 'analytics.dailySpending')}
           >
@@ -143,7 +143,7 @@
                 y1={gy}
                 x2={DAILY_W - DAILY_PAD_X}
                 y2={gy}
-                stroke="var(--bs-border-color)"
+                stroke="var(--color-base-300)"
                 stroke-opacity={step === 0 ? '0.8' : '0.4'}
                 stroke-dasharray={step === 0 ? undefined : '3 3'}
                 stroke-width="1"
@@ -168,7 +168,7 @@
                     width={barW}
                     height={barH}
                     rx="2"
-                    fill="#dc3545"
+                    fill="var(--color-error)"
                     fill-opacity={isPeak ? '1' : '0.62'}
                   />
                 {:else}
@@ -177,7 +177,7 @@
                     y={DAILY_BOTTOM - 1}
                     width={barW}
                     height="1"
-                    fill="var(--bs-border-color)"
+                    fill="var(--color-base-300)"
                     fill-opacity="0.5"
                   />
                 {/if}
@@ -190,7 +190,7 @@
                   text-anchor="middle"
                   font-size="11"
                   font-weight={isPeak ? '700' : '400'}
-                  fill={isPeak ? '#dc3545' : 'var(--bs-secondary-color)'}
+                  fill={isPeak ? 'var(--color-error)' : 'color-mix(in oklab, var(--color-base-content) 60%, transparent)'}
                 >
                   {pt.day}
                 </text>
@@ -204,13 +204,13 @@
 </div>
 
 <!-- Spending Calendar Heatmap + Weekday vs. Weekend Spending -->
-<div class="row g-3 mb-3">
-  <div class="col-12 col-md-6">
-    <div class="card card-compact border-0 shadow-sm h-100">
-      <div class="card-body p-3 d-flex flex-column">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-          <h2 class="h6 fw-semibold mb-0">{t(lang, 'analytics.calendarHeatmap')}</h2>
-          <div class="d-flex align-items-center gap-1 small text-body-secondary">
+<div class="grid grid-cols-12 gap-4 mb-4">
+  <div class="col-span-12 md:col-span-6">
+    <div class="card bg-base-100 shadow-sm h-full">
+      <div class="p-4 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-base font-semibold mb-0">{t(lang, 'analytics.calendarHeatmap')}</h2>
+          <div class="flex items-center gap-1 text-sm text-base-content/60">
             <span style="font-size: 0.72rem;">{t(lang, 'analytics.less')}</span>
             {#each [0, 1, 2, 3, 4] as tier (tier)}
               <span class="heatmap-swatch heatmap-tier-{tier}"></span>
@@ -220,12 +220,12 @@
         </div>
 
         {#if dailySeries.length === 0}
-          <p class="text-body-secondary small mb-0">{t(lang, 'analytics.noData')}</p>
+          <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.noData')}</p>
         {:else}
           {@const maxDailyExp = dailyExpenseStats?.rawMaxExpense ?? 0}
           <div class="heatmap-grid mb-1">
             {#each WEEKDAY_KEYS as key (key)}
-              <div class="text-center text-body-secondary fw-medium" style="font-size: 0.72rem;">
+              <div class="text-center text-base-content/60 font-medium" style="font-size: 0.72rem;">
                 {t(lang, key)}
               </div>
             {/each}
@@ -239,7 +239,7 @@
             {#each dailySeries as pt (pt.date)}
               {@const tier = heatmapTier(pt.expense, maxDailyExp)}
               <div
-                class="heatmap-cell heatmap-tier-{tier} border"
+                class="heatmap-cell heatmap-tier-{tier} border border-base-300"
                 title="{pt.date}: {symbol}{formatNumber(pt.expense, decimals)}"
                 aria-label="{pt.date}: {symbol}{formatNumber(pt.expense, decimals)}"
               >
@@ -252,19 +252,19 @@
     </div>
   </div>
 
-  <div class="col-12 col-md-6">
-    <div class="card card-compact border-0 shadow-sm h-100">
-      <div class="card-body p-3 d-flex flex-column">
-        <h2 class="h6 fw-semibold mb-2">{t(lang, 'analytics.weekdaySpending')}</h2>
+  <div class="col-span-12 md:col-span-6">
+    <div class="card bg-base-100 shadow-sm h-full">
+      <div class="p-4 flex flex-col">
+        <h2 class="text-base font-semibold mb-2">{t(lang, 'analytics.weekdaySpending')}</h2>
 
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          <span class="badge rounded-pill bg-primary-subtle text-primary fw-medium">
+        <div class="flex flex-wrap gap-2 mb-4">
+          <span class="badge badge-soft badge-primary rounded-full font-medium">
             {t(lang, 'analytics.weekdayAvg')}: {symbol}{formatNumber(
               analyticsData.weekday_avg_expense,
               decimals,
             )}
           </span>
-          <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis fw-medium">
+          <span class="badge badge-soft badge-warning rounded-full font-medium">
             {t(lang, 'analytics.weekendAvg')}: {symbol}{formatNumber(
               analyticsData.weekend_avg_expense,
               decimals,
@@ -272,21 +272,21 @@
           </span>
         </div>
 
-        <div class="d-flex flex-column gap-2 my-auto">
+        <div class="flex flex-col gap-2 my-auto">
           {#each orderedWeekdayStats as st (st.weekday)}
             {@const isWeekend = st.weekday === 0 || st.weekday === 6}
             {@const widthPct = st.avg_expense > 0 ? Math.max(4, (st.avg_expense / maxWeekdayAvg) * 100) : 0}
-            <div class="d-flex align-items-center gap-2 small">
-              <span class="text-body-secondary fw-medium" style="width: 2.4rem;">
+            <div class="flex items-center gap-2 text-sm">
+              <span class="text-base-content/60 font-medium" style="width: 2.4rem;">
                 {t(lang, WEEKDAY_KEYS[st.weekday])}
               </span>
-              <div class="progress flex-grow-1 bg-body-tertiary" style="height: 10px;">
+              <div class="flex grow overflow-hidden rounded-full bg-base-200" style="height: 10px;">
                 <div
-                  class="progress-bar"
-                  style="width: {widthPct}%; background-color: {isWeekend ? '#fd7e14' : '#0d6efd'};"
+                  class="h-full rounded-full"
+                  style="width: {widthPct}%; background-color: {isWeekend ? 'var(--color-accent)' : 'var(--color-primary)'};"
                 ></div>
               </div>
-              <span class="fw-semibold text-nowrap text-end" style="min-width: 4.5rem;">
+              <span class="font-semibold whitespace-nowrap text-end" style="min-width: 4.5rem;">
                 {symbol}{formatNumber(st.avg_expense, decimals)}
               </span>
             </div>
@@ -324,31 +324,31 @@
     height: 10px;
     border-radius: 2px;
     display: inline-block;
-    border: 1px solid var(--bs-border-color);
+    border: 1px solid var(--color-base-300);
   }
 
   .heatmap-tier-0 {
-    background-color: rgba(128, 128, 128, 0.12);
-    color: var(--bs-secondary-color);
+    background-color: color-mix(in oklab, var(--color-base-content) 12%, transparent);
+    color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
   }
 
   .heatmap-tier-1 {
     background-color: rgba(32, 201, 151, 0.24);
-    color: var(--bs-body-color);
+    color: var(--color-base-content);
   }
 
   .heatmap-tier-2 {
     background-color: rgba(32, 201, 151, 0.48);
-    color: var(--bs-body-color);
+    color: var(--color-base-content);
   }
 
   .heatmap-tier-3 {
-    background-color: rgba(25, 135, 84, 0.75);
-    color: #fff;
+    background-color: color-mix(in oklab, var(--color-success) 75%, transparent);
+    color: var(--color-success-content);
   }
 
   .heatmap-tier-4 {
-    background-color: rgba(25, 135, 84, 0.95);
-    color: #fff;
+    background-color: color-mix(in oklab, var(--color-success) 95%, transparent);
+    color: var(--color-success-content);
   }
 </style>

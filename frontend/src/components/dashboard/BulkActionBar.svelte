@@ -41,16 +41,16 @@
   }
 </script>
 
-<div class="card card-compact border-primary border-opacity-50 shadow-sm mb-3">
-  <div class="card-body p-2 p-sm-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-      <span class="fw-semibold small text-primary">
+<div class="card bg-base-100 border border-primary/50 shadow-sm mb-4">
+  <div class="p-2 sm:p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <span class="font-semibold text-sm text-primary">
         {t(lang, 'bulk.selectedCount', { count: selectedCount })}
       </span>
-      <div class="d-flex gap-2">
+      <div class="flex gap-2">
         <button
           type="button"
-          class="btn btn-outline-secondary btn-sm"
+          class="btn btn-sm"
           disabled={busy}
           onclick={onSelectAll}
         >
@@ -58,7 +58,7 @@
         </button>
         <button
           type="button"
-          class="btn btn-outline-secondary btn-sm"
+          class="btn btn-sm"
           disabled={busy || selectedCount === 0}
           onclick={onClearSelection}
         >
@@ -68,14 +68,14 @@
     </div>
 
     {#if confirmingDelete}
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-danger bg-opacity-10 rounded p-2">
-        <span class="small text-danger fw-medium">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-error/10 rounded-box p-2">
+        <span class="text-sm text-error font-medium">
           {t(lang, 'bulk.confirmDelete', { count: selectedCount })}
         </span>
-        <div class="d-flex gap-2">
+        <div class="flex gap-2">
           <button
             type="button"
-            class="btn btn-outline-secondary btn-sm"
+            class="btn btn-sm"
             disabled={busy}
             onclick={() => (confirmingDelete = false)}
           >
@@ -83,7 +83,7 @@
           </button>
           <button
             type="button"
-            class="btn btn-danger btn-sm"
+            class="btn btn-error btn-sm"
             disabled={busy}
             onclick={() => {
               confirmingDelete = false;
@@ -95,11 +95,11 @@
         </div>
       </div>
     {:else}
-      <div class="row g-2 align-items-center">
-        <div class="col-12 col-sm">
-          <div class="input-group input-group-sm">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div class="min-w-0 sm:flex-1">
+          <div class="join w-full">
             <select
-              class="form-select form-select-sm"
+              class="select select-sm join-item flex-1 min-w-0"
               aria-label={t(lang, 'bulk.chooseCategory')}
               bind:value={targetCategoryId}
               disabled={busy || selectedCount === 0}
@@ -111,7 +111,7 @@
             </select>
             <button
               type="button"
-              class="btn btn-primary"
+              class="btn btn-primary btn-sm join-item"
               disabled={busy || selectedCount === 0 || targetCategoryId === ''}
               onclick={handleApplyCategory}
             >
@@ -119,10 +119,10 @@
             </button>
           </div>
         </div>
-        <div class="col-12 col-sm-auto d-grid">
+        <div class="grid sm:shrink-0">
           <button
             type="button"
-            class="btn btn-outline-danger btn-sm"
+            class="btn btn-outline btn-error btn-sm"
             disabled={busy || selectedCount === 0}
             onclick={() => (confirmingDelete = true)}
           >

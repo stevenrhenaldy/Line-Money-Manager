@@ -160,44 +160,43 @@
     y: netY(pt.balance),
   }))}
   {@const polylinePoints = netPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-  <div class="card card-compact border-0 shadow-sm mb-3">
-    <div class="card-body p-3">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h2 class="h6 fw-semibold mb-0">{t(lang, 'dashboard.trendTitle')}</h2>
+  <div class="card bg-base-100 shadow-sm mb-4">
+    <div class="p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h2 class="text-base font-semibold mb-0">{t(lang, 'dashboard.trendTitle')}</h2>
 
-        <div class="d-flex flex-wrap align-items-center gap-3">
-          <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary">
-            <span class="d-inline-flex align-items-center gap-1">
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex flex-wrap items-center gap-4 text-sm text-base-content/60">
+            <span class="inline-flex items-center gap-1">
               <span
-                class="rounded-1 d-inline-block"
-                style="width: 10px; height: 10px; background-color: #198754;"
+                class="rounded-sm inline-block"
+                style="width: 10px; height: 10px; background-color: var(--color-success);"
               ></span>
               <span>{t(lang, 'dashboard.income')}</span>
             </span>
-            <span class="d-inline-flex align-items-center gap-1">
+            <span class="inline-flex items-center gap-1">
               <span
-                class="rounded-1 d-inline-block"
-                style="width: 10px; height: 10px; background-color: #dc3545;"
+                class="rounded-sm inline-block"
+                style="width: 10px; height: 10px; background-color: var(--color-error);"
               ></span>
               <span>{t(lang, 'dashboard.expenses')}</span>
             </span>
-            <span class="d-inline-flex align-items-center gap-1">
+            <span class="inline-flex items-center gap-1">
               <span
-                class="rounded-circle d-inline-block"
-                style="width: 8px; height: 8px; background-color: #0d6efd;"
+                class="rounded-full inline-block"
+                style="width: 8px; height: 8px; background-color: var(--color-primary);"
               ></span>
               <span>{t(lang, 'analytics.netBalance')}</span>
             </span>
           </div>
 
           {#if onChangeRange}
-            <div class="btn-group btn-group-sm" role="group" aria-label={t(lang, 'dashboard.trendTitle')}>
+            <div class="join" role="group" aria-label={t(lang, 'dashboard.trendTitle')}>
               {#each RANGE_OPTIONS as option (option)}
                 <button
                   type="button"
-                  class="btn"
+                  class="btn btn-sm join-item"
                   class:btn-primary={monthsRange === option}
-                  class:btn-outline-secondary={monthsRange !== option}
                   aria-pressed={monthsRange === option}
                   onclick={() => onChangeRange(option)}
                 >
@@ -212,7 +211,7 @@
       <svg
         viewBox="0 0 {SVG_WIDTH} {SVG_HEIGHT}"
         width="100%"
-        class="d-block"
+        class="block"
         role="img"
         aria-label={t(lang, 'dashboard.trendTitle')}
       >
@@ -223,7 +222,7 @@
             y1={lineY}
             x2={SVG_WIDTH - PADDING_X}
             y2={lineY}
-            stroke="var(--bs-border-color)"
+            stroke="var(--color-base-300)"
             stroke-opacity={step === 0 ? '0.8' : '0.45'}
             stroke-dasharray={step === 0 ? undefined : '3 3'}
             stroke-width="1"
@@ -237,7 +236,7 @@
             y1={zeroY}
             x2={SVG_WIDTH - PADDING_X}
             y2={zeroY}
-            stroke="#0d6efd"
+            stroke="var(--color-primary)"
             stroke-opacity="0.3"
             stroke-dasharray="2 3"
             stroke-width="1"
@@ -270,22 +269,22 @@
               width={Math.max(0, colWidth - 8)}
               height={CHART_HEIGHT + 34}
               rx="8"
-              fill={isSelected ? 'var(--bs-primary)' : 'transparent'}
+              fill={isSelected ? 'var(--color-primary)' : 'transparent'}
               fill-opacity={isSelected ? '0.12' : '0'}
-              stroke={isSelected ? 'var(--bs-primary)' : 'none'}
+              stroke={isSelected ? 'var(--color-primary)' : 'none'}
               stroke-opacity={isSelected ? '0.35' : '0'}
               stroke-width="1"
             />
             {#if incH > 0}
               <path
                 d={roundedTopBarPath(incX, incY, barWidth, incH)}
-                fill="#198754"
+                fill="var(--color-success)"
               />
             {/if}
             {#if expH > 0}
               <path
                 d={roundedTopBarPath(expX, expY, barWidth, expH)}
-                fill="#dc3545"
+                fill="var(--color-error)"
               />
             {/if}
             <text
@@ -294,7 +293,7 @@
               text-anchor="middle"
               font-size={count > 8 ? '11' : '12'}
               font-weight={isSelected ? '700' : '500'}
-              fill={isSelected ? 'var(--bs-primary)' : 'var(--bs-secondary-color)'}
+              fill={isSelected ? 'var(--color-primary)' : 'color-mix(in oklab, var(--color-base-content) 60%, transparent)'}
             >
               {formatShortMonth(pt)}
             </text>
@@ -304,7 +303,7 @@
         {#if netPoints.length > 1}
           <polyline
             fill="none"
-            stroke="#0d6efd"
+            stroke="var(--color-primary)"
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -318,8 +317,8 @@
             cx={pt.x}
             cy={pt.y}
             r="3.5"
-            fill="#0d6efd"
-            stroke="var(--bs-body-bg)"
+            fill="var(--color-primary)"
+            stroke="var(--color-base-100)"
             stroke-width="1.5"
             style="pointer-events: none;"
           />
@@ -327,25 +326,25 @@
       </svg>
 
       {#if showAverages}
-        <div class="row g-2 text-center border-top pt-2 mt-2">
-          <div class="col-4">
-            <div class="text-body-secondary small">{t(lang, 'analytics.avgIncome')}</div>
-            <div class="fw-semibold text-success small">
+        <div class="grid grid-cols-12 gap-2 text-center border-t border-base-300 pt-2 mt-2">
+          <div class="col-span-4">
+            <div class="text-base-content/60 text-sm">{t(lang, 'analytics.avgIncome')}</div>
+            <div class="font-semibold text-success text-sm">
               {symbol}{formatNumber(avgIncome, decimals)}
             </div>
           </div>
-          <div class="col-4">
-            <div class="text-body-secondary small">{t(lang, 'analytics.avgExpense')}</div>
-            <div class="fw-semibold text-danger small">
+          <div class="col-span-4">
+            <div class="text-base-content/60 text-sm">{t(lang, 'analytics.avgExpense')}</div>
+            <div class="font-semibold text-error text-sm">
               {symbol}{formatNumber(avgExpense, decimals)}
             </div>
           </div>
-          <div class="col-4">
-            <div class="text-body-secondary small">{t(lang, 'analytics.avgNet')}</div>
+          <div class="col-span-4">
+            <div class="text-base-content/60 text-sm">{t(lang, 'analytics.avgNet')}</div>
             <div
-              class="fw-semibold small"
+              class="font-semibold text-sm"
               class:text-primary={avgNet >= 0}
-              class:text-danger={avgNet < 0}
+              class:text-error={avgNet < 0}
             >
               {formatSignedAmount(avgNet)}
             </div>

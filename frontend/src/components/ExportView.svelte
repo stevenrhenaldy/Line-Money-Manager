@@ -101,95 +101,95 @@
   }
 </script>
 
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h1 class="h5 fw-semibold mb-0">{t(langCode, 'export.title')}</h1>
-  <a href="#/" class="btn btn-outline-secondary btn-sm">{t(langCode, 'export.back')}</a>
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-lg font-semibold">{t(langCode, 'export.title')}</h1>
+  <a href="#/" class="btn btn-sm">{t(langCode, 'export.back')}</a>
 </div>
 
-<div class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3 p-sm-4">
-    <p class="text-muted small mb-3">
+<div class="card bg-base-100 shadow-sm">
+  <div class="p-4 sm:p-6">
+    <p class="text-sm text-base-content/60 mb-4">
       {t(langCode, 'export.description')}
     </p>
 
     {#if successMessage}
-      <div class="alert alert-success alert-dismissible fade show" role="alert">
+      <div class="alert alert-success alert-soft mb-4" role="alert">
         <span>{successMessage}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-sm btn-ghost btn-circle"
           aria-label={t(langCode, 'export.close')}
           onclick={() => (successMessage = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
     {#if errorMessage}
-      <div class="alert alert-danger alert-dismissible fade show" role="alert">
+      <div class="alert alert-error alert-soft mb-4" role="alert">
         <span>{errorMessage}</span>
         <button
           type="button"
-          class="btn-close"
+          class="btn btn-sm btn-ghost btn-circle"
           aria-label={t(langCode, 'export.close')}
           onclick={() => (errorMessage = '')}
-        ></button>
+        >✕</button>
       </div>
     {/if}
 
     <form onsubmit={handleSubmit} novalidate>
-      <div class="mb-3">
-        <label for="export-email" class="form-label fw-medium">
+      <div class="mb-4">
+        <label for="export-email" class="block text-sm font-medium mb-1.5">
           {t(langCode, 'export.emailLabel')}
         </label>
         <input
           id="export-email"
           type="email"
-          class="form-control"
+          class="input w-full"
           placeholder={t(langCode, 'export.emailPlaceholder')}
           bind:value={email}
           required
         />
       </div>
 
-      <div class="row g-3 mb-3">
-        <div class="col-12 col-sm-6">
-          <label for="export-start-date" class="form-label fw-medium">
+      <div class="grid grid-cols-12 gap-4 mb-4">
+        <div class="col-span-12 sm:col-span-6">
+          <label for="export-start-date" class="block text-sm font-medium mb-1.5">
             {t(langCode, 'export.startDate')}
-            <span class="text-muted fw-normal">{t(langCode, 'export.optional')}</span>
+            <span class="text-base-content/60 font-normal">{t(langCode, 'export.optional')}</span>
           </label>
           <input
             id="export-start-date"
             type="date"
-            class="form-control"
+            class="input w-full"
             bind:value={startDate}
           />
         </div>
 
-        <div class="col-12 col-sm-6">
-          <label for="export-end-date" class="form-label fw-medium">
+        <div class="col-span-12 sm:col-span-6">
+          <label for="export-end-date" class="block text-sm font-medium mb-1.5">
             {t(langCode, 'export.endDate')}
-            <span class="text-muted fw-normal">{t(langCode, 'export.optional')}</span>
+            <span class="text-base-content/60 font-normal">{t(langCode, 'export.optional')}</span>
           </label>
           <input
             id="export-end-date"
             type="date"
-            class="form-control"
+            class="input w-full"
             bind:value={endDate}
           />
         </div>
       </div>
 
-      <div class="mb-3">
-        <label for="export-tag" class="form-label fw-medium">
+      <div class="mb-4">
+        <label for="export-tag" class="block text-sm font-medium mb-1.5">
           {t(langCode, 'export.tagLabel')}
-          <span class="text-muted fw-normal">{t(langCode, 'export.optional')}</span>
+          <span class="text-base-content/60 font-normal">{t(langCode, 'export.optional')}</span>
         </label>
-        <div class="input-group">
-          <span class="input-group-text">#</span>
+        <div class="join w-full">
+          <span class="join-item flex items-center px-3 bg-base-200 border border-base-300 text-sm">#</span>
           <input
             id="export-tag"
             type="text"
-            class="form-control"
+            class="input join-item flex-1"
             maxlength="32"
             placeholder={t(langCode, 'export.tagPlaceholder')}
             bind:value={tagFilter}
@@ -197,39 +197,36 @@
         </div>
       </div>
 
-      <div class="mb-4">
-        <label class="form-label fw-medium" for="export-format-group">
+      <div class="mb-6">
+        <label class="block text-sm font-medium mb-1.5" for="export-format-group">
           {t(langCode, 'export.formatLabel')}
         </label>
         <div
           id="export-format-group"
-          class="btn-group w-100"
+          class="join w-full"
           role="group"
           aria-label={t(langCode, 'export.formatLabel')}
         >
           <button
             type="button"
-            class="btn"
+            class="btn join-item flex-1"
             class:btn-primary={format === 'xlsx'}
-            class:btn-outline-secondary={format !== 'xlsx'}
             onclick={() => (format = 'xlsx')}
           >
             {t(langCode, 'export.formatXlsx')}
           </button>
           <button
             type="button"
-            class="btn"
+            class="btn join-item flex-1"
             class:btn-primary={format === 'csv'}
-            class:btn-outline-secondary={format !== 'csv'}
             onclick={() => (format = 'csv')}
           >
             {t(langCode, 'export.formatCsv')}
           </button>
           <button
             type="button"
-            class="btn"
+            class="btn join-item flex-1"
             class:btn-primary={format === 'pdf'}
-            class:btn-outline-secondary={format !== 'pdf'}
             onclick={() => (format = 'pdf')}
           >
             {t(langCode, 'export.formatPdf')}
@@ -237,7 +234,7 @@
         </div>
       </div>
 
-      <div class="d-grid gap-2">
+      <div class="grid gap-2">
         <button
           id="export-download-btn"
           type="button"
@@ -246,7 +243,7 @@
           onclick={handleDownload}
         >
           {#if downloading}
-            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
             {t(langCode, 'export.downloading')}
           {:else}
             {t(langCode, 'export.downloadBtn')}
@@ -255,7 +252,7 @@
 
         <button type="submit" class="btn btn-primary" disabled={submitting || downloading}>
           {#if submitting}
-            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
             {t(langCode, 'export.sendingEmail')}
           {:else}
             {t(langCode, 'export.sendEmailBtn')}
