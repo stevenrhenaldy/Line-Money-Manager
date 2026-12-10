@@ -14,6 +14,7 @@ frontend/.env
 *.log
 .vscode/
 .idea/
+.claude/
 
 # Backups
 backups/

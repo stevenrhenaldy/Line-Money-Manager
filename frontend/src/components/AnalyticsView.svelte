@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { categoryColor } from '../lib/chartColors';
   import { untrack } from 'svelte';
   import {
     ApiError,
@@ -23,16 +24,6 @@
   import MonthNav from './MonthNav.svelte';
   import SpendingBreakdown, { type BreakdownEntry } from './SpendingBreakdown.svelte';
   import TrendChart from './TrendChart.svelte';
-
-  const BREAKDOWN_PALETTE = [
-    '#0d6efd',
-    '#dc3545',
-    '#fd7e14',
-    '#198754',
-    '#6f42c1',
-    '#20c997',
-    '#6c757d',
-  ];
 
   interface Props {
     user: AuthUser;
@@ -140,7 +131,7 @@
       label: translateCategory(lang, entry.category_name),
       amount: entry.amount,
       percentage: entry.percentage,
-      color: BREAKDOWN_PALETTE[idx % BREAKDOWN_PALETTE.length],
+      color: categoryColor(idx),
     }));
   }
 
@@ -150,7 +141,7 @@
   const categoryColorMap = $derived.by(() => {
     const map = new Map<string, string>();
     expenseBreakdown.forEach((entry, idx) => {
-      map.set(entry.label, BREAKDOWN_PALETTE[idx % BREAKDOWN_PALETTE.length]);
+      map.set(entry.label, categoryColor(idx));
     });
     return map;
   });
@@ -162,19 +153,19 @@
   }
 </script>
 
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+<div class="flex flex-wrap items-center justify-between gap-2 mb-4">
   <div>
-    <h1 class="h4 fw-bold mb-0">{t(lang, 'analytics.title')}</h1>
-    <p class="small text-body-secondary mb-0">{t(lang, 'analytics.subtitle')}</p>
+    <h1 class="text-xl font-bold mb-0">{t(lang, 'analytics.title')}</h1>
+    <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.subtitle')}</p>
   </div>
 
-  <div class="d-flex align-items-center gap-2 flex-wrap">
+  <div class="flex items-center gap-2 flex-wrap">
     <MonthNav {lang} timezone={user.timezone} bind:year bind:month />
 
     <button
       id="share-analytics-btn"
       type="button"
-      class="btn btn-outline-primary btn-sm text-nowrap"
+      class="btn btn-outline btn-primary btn-sm text-nowrap"
       disabled={loading || !analyticsData}
       onclick={() => {
         if (analyticsData && !loading) {
@@ -188,11 +179,11 @@
 </div>
 
 {#if errorMessage}
-  <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
+  <div class="alert alert-error alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
     <span>{errorMessage}</span>
     <button
       type="button"
-      class="btn btn-outline-danger btn-sm"
+      class="btn btn-outline btn-error btn-sm"
       onclick={() => loadAnalytics(year, month)}
     >
       {t(lang, 'dashboard.retry')}
@@ -201,10 +192,10 @@
 {/if}
 
 {#if loading && !analyticsData}
-  <div class="card card-compact border-0 shadow-sm mb-3">
-    <div class="card-body py-5 text-center text-body-secondary">
-      <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-        <span class="visually-hidden">{t(lang, 'dashboard.loading')}</span>
+  <div class="card bg-base-100 shadow-sm mb-4">
+    <div class="p-6 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
+      <div class="loading loading-spinner loading-sm text-primary" role="status">
+        <span class="sr-only">{t(lang, 'dashboard.loading')}</span>
       </div>
       <span>{t(lang, 'dashboard.loading')}</span>
     </div>
@@ -252,8 +243,8 @@
   />
 
   <!-- 4. Cashflow Cumulative Curve -->
-  <div class="row g-3 mb-3">
-    <div class="col-12">
+  <div class="grid grid-cols-12 gap-4 mb-4">
+    <div class="col-span-12">
       <CashflowChartCard
         {dailySeries}
         balance={analyticsData.summary.balance}
@@ -274,26 +265,26 @@
   />
 
   <!-- 8 & 9. Category Trend Comparison + Top 5 Largest Expenses -->
-  <div class="row g-3 mb-3">
-    <div class="col-12 col-md-6">
-      <div class="card card-compact border-0 shadow-sm h-100">
-        <div class="card-body p-3">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-            <h2 class="h6 fw-semibold mb-0">{t(lang, 'analytics.categoryTrends')}</h2>
-            <span class="small text-body-secondary">{t(lang, 'analytics.vs3MoAvg')}</span>
+  <div class="grid grid-cols-12 gap-4 mb-4">
+    <div class="col-span-12 md:col-span-6">
+      <div class="card bg-base-100 shadow-sm h-full">
+        <div class="p-4">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h2 class="text-base font-semibold mb-0">{t(lang, 'analytics.categoryTrends')}</h2>
+            <span class="text-sm text-base-content/60">{t(lang, 'analytics.vs3MoAvg')}</span>
           </div>
 
           {#if analyticsData.category_trends.length === 0}
-            <p class="text-body-secondary small mb-0">{t(lang, 'analytics.noCategoryTrends')}</p>
+            <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.noCategoryTrends')}</p>
           {:else}
-            <div class="d-flex flex-column gap-2">
+            <div class="flex flex-col gap-2">
               {#each analyticsData.category_trends as item (item.category_name)}
-                <div class="d-flex align-items-center justify-content-between gap-2 pb-2 border-bottom border-opacity-50 last-no-border">
+                <div class="flex items-center justify-between gap-2 pb-2 border-b border-base-300 last-no-border">
                   <div class="min-w-0">
-                    <div class="fw-medium small text-truncate">
+                    <div class="font-medium text-sm truncate">
                       {translateCategory(lang, item.category_name)}
                     </div>
-                    <div class="text-body-secondary" style="font-size: 0.75rem;">
+                    <div class="text-base-content/60 text-xs">
                       {symbol}{formatNumber(item.current_amount, decimals)} · {t(
                         lang,
                         'analytics.vs3MoAvg',
@@ -302,16 +293,16 @@
                   </div>
                   {#if item.change_pct !== null}
                     <span
-                      class="badge rounded-pill text-nowrap {item.change_pct > 0
-                        ? 'bg-danger-subtle text-danger'
+                      class="badge badge-soft rounded-full text-nowrap {item.change_pct > 0
+                        ? 'badge-error'
                         : item.change_pct < 0
-                          ? 'bg-success-subtle text-success'
-                          : 'bg-secondary-subtle text-body-secondary'}"
+                          ? 'badge-success'
+                          : 'badge-ghost'}"
                     >
                       {formatPctDelta(item.change_pct)}
                     </span>
                   {:else}
-                    <span class="badge rounded-pill bg-secondary-subtle text-body-secondary">—</span>
+                    <span class="badge badge-soft badge-ghost rounded-full">—</span>
                   {/if}
                 </div>
               {/each}
@@ -321,50 +312,50 @@
       </div>
     </div>
 
-    <div class="col-12 col-md-6">
-      <div class="card card-compact border-0 shadow-sm h-100 overflow-hidden">
-        <div class="card-body p-3 pb-2">
-          <h2 class="h6 fw-semibold mb-0">{t(lang, 'analytics.topExpenses')}</h2>
+    <div class="col-span-12 md:col-span-6">
+      <div class="card bg-base-100 shadow-sm h-full overflow-hidden">
+        <div class="px-4 pt-4 pb-2">
+          <h2 class="text-base font-semibold mb-0">{t(lang, 'analytics.topExpenses')}</h2>
         </div>
 
         {#if analyticsData.top_expenses.length === 0}
-          <div class="card-body pt-2">
-            <p class="text-body-secondary small mb-0">{t(lang, 'analytics.noExpenses')}</p>
+          <div class="px-4 pb-4 pt-2">
+            <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.noExpenses')}</p>
           </div>
         {:else}
-          <div class="list-group list-group-flush">
+          <div class="flex flex-col">
             {#each analyticsData.top_expenses as tx, idx (tx.id)}
               {@const catLabel = tx.category_name
                 ? translateCategory(lang, tx.category_name)
                 : t(lang, 'dashboard.uncategorized')}
-              {@const dotColor = categoryColorMap.get(catLabel) ?? '#dc3545'}
+              {@const dotColor = categoryColorMap.get(catLabel) ?? 'var(--color-error)'}
               {@const txSymbol = tx.currency_symbol || symbol}
               {@const txDecimals = tx.currency_decimals ?? decimals}
               <a
                 href="#/transactions/{tx.id}"
-                class="list-group-item list-group-item-action bg-body text-body px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-decoration-none"
+                class="flex w-full items-center justify-between gap-2 px-4 py-3 border-b border-base-300 last:border-b-0 bg-base-100 text-base-content hover:bg-base-200 cursor-pointer transition-colors no-underline"
               >
-                <div class="d-flex align-items-center gap-2 flex-grow-1" style="min-width: 0;">
-                  <span class="badge rounded-pill bg-body-secondary text-body-secondary border flex-shrink-0">
+                <div class="flex min-w-0 grow items-center gap-2">
+                  <span class="badge badge-sm badge-ghost rounded-full border border-base-300 shrink-0">
                     #{idx + 1}
                   </span>
-                  <div class="flex-grow-1" style="min-width: 0;">
-                    <div class="d-flex align-items-center gap-1" style="min-width: 0;">
+                  <div class="min-w-0 grow">
+                    <div class="flex min-w-0 items-center gap-1">
                       <span
-                        class="rounded-circle flex-shrink-0"
-                        style="width: 8px; height: 8px; background-color: {dotColor};"
+                        class="size-2 rounded-full shrink-0"
+                        style="background-color: {dotColor};"
                       ></span>
-                      <span class="small fw-medium text-truncate d-block">
+                      <span class="text-sm font-medium truncate block">
                         {tx.note || catLabel}
                       </span>
                     </div>
-                    <div class="text-body-secondary text-truncate" style="font-size: 0.72rem;">
+                    <div class="text-base-content/60 truncate text-[0.72rem]">
                       {catLabel} · {tx.date}
                     </div>
                   </div>
                 </div>
 
-                <span class="fw-semibold text-danger text-nowrap small flex-shrink-0">
+                <span class="font-semibold text-error whitespace-nowrap text-sm shrink-0">
                   -{txSymbol}{formatNumber(tx.amount, txDecimals)}
                 </span>
               </a>

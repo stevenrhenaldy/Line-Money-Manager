@@ -10,7 +10,7 @@ Line Money Manager is a self-hosted personal finance tracker built around **LINE
 flowchart LR
     subgraph Clients["Clients"]
         LINE["LINE App (Chat & Rich Menu)"]
-        LIFF["LIFF Web App (Svelte 5 + Bootstrap 5)"]
+        LIFF["LIFF Web App (Svelte 5 + Tailwind 4 + daisyUI 5)"]
     end
 
     subgraph Backend["Go Backend (backend/cmd/server)"]
@@ -268,7 +268,7 @@ flowchart TD
 
 ## 5. Frontend Architecture (LIFF SPA)
 
-Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Bootstrap 5.3** (with light/dark/auto theme support and 3-locale parity across `en`, `zh-TW`, `id`).
+Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 4** with **daisyUI 5** (LINE-green `lmm-light`/`lmm-dark` themes with light/dark/auto support and 3-locale parity across `en`, `zh-TW`, `id`).
 
 - **Hash Routing (`frontend/src/App.svelte`):**
   - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, LIFF Share / Send to Chat, Budget & Spending Breakdown, `DashboardFilterBar` (search, type, category, `#tag` pills, `Select` toggle), `BulkActionBar`, and `TransactionDayList`.

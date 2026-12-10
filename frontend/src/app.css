@@ -1,96 +1,156 @@
-body {
-  background-color: var(--bs-tertiary-bg);
-  color: var(--bs-body-color);
-  -webkit-font-smoothing: antialiased;
+@import 'tailwindcss';
+
+@plugin 'daisyui' {
+  themes: false;
 }
 
-.app-container {
-  max-width: 720px;
+/*
+ * App themes. "lmm-light" and "lmm-dark" use LINE green as the primary colour.
+ * lib/theme.ts switches between them by setting data-theme on <html>.
+ */
+@plugin 'daisyui/theme' {
+  name: 'lmm-light';
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f3f6f4;
+  --color-base-300: #e3e9e5;
+  --color-base-content: #17201b;
+  --color-primary: #06c755;
+  --color-primary-content: #ffffff;
+  --color-secondary: #2c3d34;
+  --color-secondary-content: #ffffff;
+  --color-accent: #ffb020;
+  --color-accent-content: #17201b;
+  --color-neutral: #17201b;
+  --color-neutral-content: #ffffff;
+  --color-info: #2f80ed;
+  --color-info-content: #ffffff;
+  --color-success: #0a9e4b;
+  --color-success-content: #ffffff;
+  --color-warning: #f2a516;
+  --color-warning-content: #17201b;
+  --color-error: #e5484d;
+  --color-error-content: #ffffff;
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
 }
 
-.navbar-container {
-  max-width: 1040px;
+@plugin 'daisyui/theme' {
+  name: 'lmm-dark';
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #1b211e;
+  --color-base-200: #131815;
+  --color-base-300: #2a332e;
+  --color-base-content: #e8efea;
+  --color-primary: #06c755;
+  --color-primary-content: #04140b;
+  --color-secondary: #a9c2b4;
+  --color-secondary-content: #131815;
+  --color-accent: #ffb020;
+  --color-accent-content: #17201b;
+  --color-neutral: #2a332e;
+  --color-neutral-content: #e8efea;
+  --color-info: #5aa2ff;
+  --color-info-content: #0b1420;
+  --color-success: #2fd477;
+  --color-success-content: #04140b;
+  --color-warning: #f5b83d;
+  --color-warning-content: #17201b;
+  --color-error: #ff6b6f;
+  --color-error-content: #200809;
+  --radius-selector: 1rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
 }
 
-.min-w-0 {
-  min-width: 0 !important;
+@theme {
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Noto Sans TC',
+    'Noto Sans', sans-serif;
 }
 
-.nav-pill-link,
-.navbar-nav .nav-link.nav-pill-link {
-  border-radius: 0.5rem;
-  padding: 0.375rem 0.75rem;
-  font-weight: 500;
-  color: var(--bs-secondary-color);
-  transition: background-color 0.15s ease, color 0.15s ease;
+/*
+ * Base typography. Tailwind's reset strips all element styles; these restore
+ * sensible defaults so plain <p>, headings, lists and links still read well.
+ * Utility classes on an element always win over these.
+ */
+@layer base {
+  body {
+    background-color: var(--color-base-200);
+    color: var(--color-base-content);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  p {
+    margin-bottom: 1rem;
+  }
+
+  ul:not([class]),
+  ol:not([class]) {
+    padding-inline-start: 1.5rem;
+    margin-bottom: 1rem;
+  }
+
+  ul:not([class]) {
+    list-style: disc;
+  }
+
+  ol:not([class]) {
+    list-style: decimal;
+  }
+
+  /* Plain text links only; links in daisyUI menus get the menu's own look. */
+  a:not([class]):not(.menu a) {
+    color: var(--color-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  code:not([class]) {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
 }
 
-.nav-pill-link:hover,
-.nav-pill-link:focus-visible,
-.navbar-nav .nav-link.nav-pill-link:hover,
-.navbar-nav .nav-link.nav-pill-link:focus-visible {
-  background-color: var(--bs-tertiary-bg);
-  color: var(--bs-body-color);
-}
+/* Small, shared pieces that have no daisyUI equivalent. */
+@layer components {
+  .app-container {
+    width: 100%;
+    max-width: 720px;
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
 
-.nav-pill-link.active,
-.navbar-nav .nav-link.nav-pill-link.active {
-  background-color: rgba(var(--bs-primary-rgb), 0.12);
-  color: var(--bs-primary);
-  font-weight: 600;
-}
+  /* Number columns line up when amounts change. */
+  .amount {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
 
-[data-bs-theme='dark'] .nav-pill-link.active,
-[data-bs-theme='dark'] .navbar-nav .nav-link.nav-pill-link.active {
-  background-color: rgba(var(--bs-primary-rgb), 0.2);
-  color: var(--bs-primary-text-emphasis);
-}
-
-.card-compact {
-  border-radius: 0.75rem;
-}
-
-.summary-card .card-body {
-  padding: 0.875rem 1rem;
-}
-
-.month-label {
-  /* Same outline-secondary border as the arrow buttons, with body colors so the
-     month reads as a label rather than a filled button. */
-  --bs-btn-color: var(--bs-body-color);
-  --bs-btn-bg: var(--bs-body-bg);
-  --bs-btn-hover-color: var(--bs-body-color);
-  --bs-btn-hover-bg: var(--bs-tertiary-bg);
-  --bs-btn-active-color: var(--bs-body-color);
-  --bs-btn-active-bg: var(--bs-tertiary-bg);
-}
-
-.tx-row {
-  cursor: pointer;
-  background-color: var(--bs-body-bg);
-  color: var(--bs-body-color);
-}
-
-.tx-row:hover {
-  background-color: var(--bs-secondary-bg);
-}
-
-.tx-row:active {
-  background-color: var(--bs-border-color);
-}
-
-.avatar-img {
-  width: 28px;
-  height: 28px;
-  object-fit: cover;
-}
-
-select.form-select {
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  appearance: none;
-}
-
-select.form-select::picker-icon {
-  display: none;
+  /* Hide the native arrow on selects that draw their own. */
+  select.appearance-none::picker-icon {
+    display: none;
+  }
 }

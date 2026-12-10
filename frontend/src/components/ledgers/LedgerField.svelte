@@ -18,9 +18,9 @@
   const target = $derived(value !== originalId ? ledgers.find((l) => l.id === value) : undefined);
 </script>
 
-<div class="mb-3">
-  <label for="tx-ledger" class="form-label fw-medium">{t(lang, 'tx.ledger')}</label>
-  <select id="tx-ledger" class="form-select" bind:value {disabled}>
+<div class="mb-4">
+  <label for="tx-ledger" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.ledger')}</label>
+  <select id="tx-ledger" class="select w-full" bind:value {disabled}>
     {#each choices as ledger (ledger.id)}
       <option value={ledger.id}>
         {ledgerLabel(lang, ledger.display_name)}{ledger.display_name !== ledger.currency_code
@@ -30,7 +30,7 @@
     {/each}
   </select>
   {#if target}
-    <div class="form-text">
+    <div class="block text-xs text-base-content/60 mt-1">
       {t(lang, 'tx.ledgerMoveHint', { name: ledgerLabel(lang, target.display_name) })}
     </div>
   {/if}

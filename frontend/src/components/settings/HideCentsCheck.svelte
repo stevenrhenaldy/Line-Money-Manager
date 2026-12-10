@@ -16,14 +16,16 @@
   const noCents = $derived(currency?.decimals === 0);
 </script>
 
-<div class="form-check mb-0">
-  {#if noCents}
-    <input {id} class="form-check-input" type="checkbox" checked disabled />
-  {:else}
-    <input {id} class="form-check-input" type="checkbox" bind:checked {disabled} />
-  {/if}
-  <label class="form-check-label small" for={id}>{t(lang, 'ledgers.hideCents')}</label>
-  <div class="form-text small mt-0">
+<div>
+  <label class="flex items-center justify-between gap-3 cursor-pointer" for={id}>
+    <span class="text-sm">{t(lang, 'ledgers.hideCents')}</span>
+    {#if noCents}
+      <input {id} class="toggle toggle-sm toggle-primary" type="checkbox" checked disabled />
+    {:else}
+      <input {id} class="toggle toggle-sm toggle-primary" type="checkbox" bind:checked {disabled} />
+    {/if}
+  </label>
+  <div class="block text-xs text-base-content/60 mt-1">
     {noCents ? t(lang, 'ledgers.noCentsHint', { code: currency?.code ?? '' }) : t(lang, 'ledgers.hideCentsHint')}
   </div>
 </div>

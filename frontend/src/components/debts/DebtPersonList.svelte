@@ -15,51 +15,50 @@
 </script>
 
 <!-- Same card-per-group layout as the Dashboard's per-day transaction list. -->
-<div class="d-flex flex-column gap-3">
+<div class="flex flex-col gap-4">
   {#each groups as group (group.key)}
-    <div class="card card-compact border-0 shadow-sm overflow-hidden">
-      <div class="card-header bg-body-tertiary border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <span class="fw-semibold small text-truncate">{group.counterparty}</span>
-        <div class="d-flex align-items-center gap-3 small">
+    <div class="card bg-base-100 shadow-sm overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-base-200 border-b border-base-300">
+        <span class="font-semibold text-sm truncate">{group.counterparty}</span>
+        <div class="flex items-center gap-4 text-sm">
           {#if group.owedToYou > 0}
-            <span class="text-success fw-medium">+{symbol}{formatNumber(group.owedToYou, decimals)}</span>
+            <span class="text-success font-medium amount">+{symbol}{formatNumber(group.owedToYou, decimals)}</span>
           {/if}
           {#if group.youOwe > 0}
-            <span class="text-danger fw-medium">-{symbol}{formatNumber(group.youOwe, decimals)}</span>
+            <span class="text-error font-medium amount">-{symbol}{formatNumber(group.youOwe, decimals)}</span>
           {/if}
         </div>
       </div>
-      <div class="list-group list-group-flush">
+      <div class="flex flex-col">
         {#each group.items as debt (debt.id)}
           {@const isLent = debt.direction === 'lent'}
           {@const isSettled = debt.status === 'settled'}
           {@const due = describeDue(lang, debt, today)}
           <a
             href={`#/debts/${debt.id}`}
-            class="list-group-item list-group-item-action bg-body text-body tx-row px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-start"
+            class="flex w-full items-center justify-between gap-2 px-4 py-2 border-b border-base-300 last:border-b-0 bg-base-100 text-base-content text-start no-underline cursor-pointer hover:bg-base-200 active:bg-base-300 transition-colors"
           >
-            <div class="min-w-0 flex-grow-1 overflow-hidden">
-              <div class="d-flex flex-wrap align-items-center gap-1">
+            <div class="min-w-0 grow overflow-hidden">
+              <div class="flex flex-wrap items-center gap-1">
                 <span
-                  class="badge rounded-pill"
-                  class:text-bg-success={isLent}
-                  class:text-bg-secondary={!isLent}
+                  class="badge badge-sm badge-soft"
+                  class:badge-success={isLent}
+                  class:badge-error={!isLent}
                 >
                   {t(lang, isLent ? 'debts.badgeLent' : 'debts.badgeBorrowed')}
                 </span>
                 {#if due}
                   <span
-                    class="badge rounded-pill"
-                    class:text-bg-warning={due.overdue}
-                    class:bg-body-secondary={!due.overdue}
-                    class:text-body-secondary={!due.overdue}
+                    class="badge badge-sm"
+                    class:badge-warning={due.overdue}
+                    class:badge-ghost={!due.overdue}
                     style="font-size: 0.7rem;"
                   >
                     {due.text}
                   </span>
                 {/if}
                 {#if debt.paid_amount > 0 && !isSettled}
-                  <span class="badge rounded-pill bg-body-secondary text-body-secondary" style="font-size: 0.7rem;">
+                  <span class="badge badge-sm badge-ghost" style="font-size: 0.7rem;">
                     {t(lang, 'debts.paidOf', {
                       paid: `${symbol}${formatNumber(debt.paid_amount, decimals)}`,
                       total: `${symbol}${formatNumber(debt.amount, decimals)}`,
@@ -68,15 +67,16 @@
                 {/if}
               </div>
               {#if debt.note}
-                <div class="small text-body-secondary text-truncate mt-1">{debt.note}</div>
+                <div class="text-sm text-base-content/60 truncate mt-1">{debt.note}</div>
               {/if}
             </div>
 
             <div
-              class="fw-semibold text-nowrap flex-shrink-0"
+              class="font-semibold amount shrink-0"
               class:text-success={isLent && !isSettled}
-              class:text-danger={!isLent && !isSettled}
-              class:text-body-secondary={isSettled}
+              class:text-error={!isLent && !isSettled}
+              class:text-base-content={isSettled}
+              class:opacity-60={isSettled}
             >
               {isLent ? '+' : '-'}{symbol}{formatNumber(isSettled ? debt.amount : debt.remaining, decimals)}
             </div>

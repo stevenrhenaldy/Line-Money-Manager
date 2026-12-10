@@ -65,7 +65,7 @@
 
 {#if open}
   <div
-    class="modal d-block"
+    class="modal modal-open modal-bottom sm:modal-middle"
     tabindex="-1"
     role="dialog"
     aria-modal="true"
@@ -78,70 +78,68 @@
       }
     }}
   >
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content border-danger border-opacity-50 shadow">
-        <div class="modal-header">
-          <h2 id="delete-account-modal-title" class="modal-title h6 fw-semibold text-danger">
-            {t(lang, 'settings.deleteModalTitle')}
-          </h2>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label={t(lang, 'tx.cancel')}
-            disabled={deleting}
-            onclick={onClose}
-          ></button>
+    <div class="modal-box border border-error/30 shadow">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 id="delete-account-modal-title" class="text-lg font-semibold text-error">
+          {t(lang, 'settings.deleteModalTitle')}
+        </h2>
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost btn-circle"
+          aria-label={t(lang, 'tx.cancel')}
+          disabled={deleting}
+          onclick={onClose}
+        >✕</button>
+      </div>
+
+      <div>
+        <div class="alert alert-error alert-soft text-sm mb-4" role="alert">
+          {t(lang, 'settings.deleteModalWarning')}
         </div>
 
-        <div class="modal-body">
-          <div class="alert alert-danger small mb-3" role="alert">
-            {t(lang, 'settings.deleteModalWarning')}
+        {#if errorMessage}
+          <div class="alert alert-warning alert-soft text-sm py-2 mb-4" role="alert">
+            {errorMessage}
           </div>
+        {/if}
 
-          {#if errorMessage}
-            <div class="alert alert-warning small py-2 mb-3" role="alert">
-              {errorMessage}
-            </div>
+        <label for="delete-account-confirm-input" class="block text-sm font-medium mb-1.5">
+          {t(lang, 'settings.deleteModalTypePrompt', { phrase: confirmPhrase })}
+        </label>
+        <input
+          id="delete-account-confirm-input"
+          type="text"
+          class="input w-full"
+          placeholder={t(lang, 'settings.deleteModalPlaceholder')}
+          bind:value={typedText}
+          disabled={deleting}
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+
+      <div class="modal-action">
+        <button
+          type="button"
+          class="btn"
+          disabled={deleting}
+          onclick={onClose}
+        >
+          {t(lang, 'tx.cancel')}
+        </button>
+        <button
+          type="button"
+          class="btn btn-error"
+          disabled={!canConfirm}
+          onclick={handleConfirmDelete}
+        >
+          {#if deleting}
+            <span class="loading loading-spinner loading-xs" role="status" aria-hidden="true"></span>
+            {t(lang, 'settings.deleteModalDeleting')}
+          {:else}
+            {t(lang, 'settings.deleteModalConfirm')}
           {/if}
-
-          <label for="delete-account-confirm-input" class="form-label small fw-medium">
-            {t(lang, 'settings.deleteModalTypePrompt', { phrase: confirmPhrase })}
-          </label>
-          <input
-            id="delete-account-confirm-input"
-            type="text"
-            class="form-control"
-            placeholder={t(lang, 'settings.deleteModalPlaceholder')}
-            bind:value={typedText}
-            disabled={deleting}
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
-
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn btn-outline-secondary btn-sm"
-            disabled={deleting}
-            onclick={onClose}
-          >
-            {t(lang, 'tx.cancel')}
-          </button>
-          <button
-            type="button"
-            class="btn btn-danger btn-sm"
-            disabled={!canConfirm}
-            onclick={handleConfirmDelete}
-          >
-            {#if deleting}
-              <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-              {t(lang, 'settings.deleteModalDeleting')}
-            {:else}
-              {t(lang, 'settings.deleteModalConfirm')}
-            {/if}
-          </button>
-        </div>
+        </button>
       </div>
     </div>
   </div>

@@ -50,29 +50,29 @@
   }
 </script>
 
-<div class="mb-3 p-3 rounded-3 border bg-body-tertiary">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+<div class="mb-4 p-3 rounded-box border border-base-300 bg-base-200">
+  <div class="flex flex-wrap items-center justify-between gap-2">
     <div>
-      <div class="fw-medium small">{t(lang, 'tx.scanReceiptTitle')}</div>
-      <div class="text-muted" style="font-size: 0.78rem;">{t(lang, 'tx.scanReceiptHint')}</div>
+      <div class="text-sm font-medium">{t(lang, 'tx.scanReceiptTitle')}</div>
+      <div class="text-xs text-base-content/60">{t(lang, 'tx.scanReceiptHint')}</div>
     </div>
     <div>
       <input
         bind:this={fileInput}
         type="file"
         accept="image/*"
-        class="d-none"
+        class="hidden"
         onchange={handleFileChange}
         disabled={scanning}
       />
       <button
         type="button"
-        class="btn btn-outline-primary btn-sm"
+        class="btn btn-outline btn-primary btn-sm"
         onclick={() => fileInput?.click()}
         disabled={scanning}
       >
         {#if scanning}
-          <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+          <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
           {t(lang, 'tx.scanningReceipt')}
         {:else}
           {t(lang, 'tx.scanReceiptBtn')}
@@ -82,22 +82,22 @@
   </div>
 
   {#if errorMsg}
-    <div class="alert alert-danger py-2 px-3 mt-2 mb-0 small" role="alert">
+    <div class="alert alert-error alert-soft py-2 px-3 mt-2 mb-0 text-sm" role="alert">
       {errorMsg}
     </div>
   {/if}
 
   {#if lastResult}
-    <div class="alert alert-success py-2 px-3 mt-2 mb-0 small" role="status">
-      <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="alert alert-success alert-soft py-2 px-3 mt-2 mb-0 text-sm" role="status">
+      <div class="flex flex-wrap items-center gap-2">
         <span>{t(lang, 'tx.scanReceiptSuccess')}</span>
-        <span class="badge text-bg-light border">
+        <span class="badge badge-ghost border border-base-300">
           {lastResult.source === 'taiwan_qr'
             ? t(lang, 'tx.scanReceiptSourceQR')
             : t(lang, 'tx.scanReceiptSourceOCR')}
         </span>
         {#if lastResult.invoice_number}
-          <span class="badge text-bg-secondary">
+          <span class="badge badge-neutral">
             {t(lang, 'tx.invoiceNumberBadge', { invoice: lastResult.invoice_number })}
           </span>
         {/if}
@@ -105,7 +105,7 @@
     </div>
 
     {#if lastResult.duplicate_of_date && lastResult.invoice_number}
-      <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small" role="alert">
+      <div class="alert alert-warning alert-soft py-2 px-3 mt-2 mb-0 text-sm" role="alert">
         {t(lang, 'tx.scanReceiptDuplicate', {
           invoice: lastResult.invoice_number,
           date: lastResult.duplicate_of_date,

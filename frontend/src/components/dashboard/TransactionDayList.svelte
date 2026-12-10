@@ -33,22 +33,22 @@
   }: Props = $props();
 </script>
 
-<div class="d-flex flex-column gap-3">
+<div class="flex flex-col gap-4">
   {#each days as group (group.date)}
     {@const groupDecimals = group.currency_decimals ?? decimals}
-    <div class="card card-compact border-0 shadow-sm overflow-hidden">
-      <div class="card-header bg-body-tertiary border-bottom py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <span class="fw-semibold small">{formatDayHeader(group.date, lang)}</span>
-        <div class="d-flex align-items-center gap-3 small">
+    <div class="card bg-base-100 shadow-sm overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-base-200/60 text-sm">
+        <span class="font-semibold">{formatDayHeader(group.date, lang)}</span>
+        <div class="flex items-center gap-3 amount font-medium">
           {#if group.income > 0}
-            <span class="text-success fw-medium">
+            <span class="text-success">
               {hideAmounts
                 ? '+••••'
                 : `+${group.currency_symbol || currencySymbol}${formatNumber(group.income, groupDecimals)}`}
             </span>
           {/if}
           {#if group.expense > 0}
-            <span class="text-danger fw-medium">
+            <span class="text-error">
               {hideAmounts
                 ? '-••••'
                 : `-${group.currency_symbol || currencySymbol}${formatNumber(group.expense, groupDecimals)}`}
@@ -57,7 +57,7 @@
         </div>
       </div>
 
-      <div class="list-group list-group-flush">
+      <div class="flex flex-col">
         {#each group.items as item (item.id)}
           {@const isIncome = item.type === TRANSACTION_TYPE_INCOME}
           {@const symbol = item.currency_symbol || group.currency_symbol || currencySymbol}
@@ -66,8 +66,7 @@
           <div
             role="button"
             tabindex="0"
-            class="list-group-item list-group-item-action bg-body text-body tx-row px-3 py-2 d-flex align-items-center justify-content-between gap-2 text-start"
-            class:bg-primary-subtle={isSelected}
+            class="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-base-300 last:border-b-0 cursor-pointer hover:bg-base-200 active:bg-base-300 text-start {isSelected ? 'bg-primary/10' : ''}"
             onclick={() => (selectMode ? onToggleSelect(item.id) : onOpenTransaction(item.id))}
             onkeydown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -83,7 +82,7 @@
             {#if selectMode}
               <input
                 type="checkbox"
-                class="form-check-input mt-0 flex-shrink-0"
+                class="checkbox checkbox-sm checkbox-primary shrink-0"
                 checked={isSelected}
                 aria-label={`Select transaction ${item.id}`}
                 onclick={(e) => e.stopPropagation()}
@@ -91,12 +90,12 @@
               />
             {/if}
 
-            <div class="min-w-0 flex-grow-1 overflow-hidden">
-              <div class="d-flex flex-wrap align-items-center gap-1">
+            <div class="min-w-0 grow overflow-hidden">
+              <div class="flex flex-wrap items-center gap-1">
                 <span
-                  class="badge rounded-pill"
-                  class:text-bg-success={isIncome}
-                  class:text-bg-secondary={!isIncome}
+                  class="badge badge-sm"
+                  class:badge-success={isIncome}
+                  class:badge-neutral={!isIncome}
                 >
                   {item.category_name
                     ? translateCategory(lang, item.category_name)
@@ -106,8 +105,7 @@
                   {#each item.tags as tag (tag)}
                     <button
                       type="button"
-                      class="badge rounded-pill bg-body-secondary text-body-secondary border-0"
-                      style="font-size: 0.7rem;"
+                      class="badge badge-sm badge-ghost"
                       onclick={(e) => {
                         e.stopPropagation();
                         if (!selectMode) {
@@ -121,14 +119,14 @@
                 {/if}
               </div>
               {#if item.note}
-                <div class="small text-body-secondary text-truncate mt-1">{item.note}</div>
+                <div class="text-sm text-base-content/60 truncate mt-1">{item.note}</div>
               {/if}
             </div>
 
             <div
-              class="fw-semibold text-nowrap flex-shrink-0"
+              class="font-semibold amount shrink-0"
               class:text-success={isIncome}
-              class:text-danger={!isIncome}
+              class:text-error={!isIncome}
             >
               {hideAmounts
                 ? `${isIncome ? '+' : '-'}••••`

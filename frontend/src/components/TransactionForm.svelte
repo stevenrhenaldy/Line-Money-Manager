@@ -368,50 +368,47 @@
   }}
 />
 
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h1 class="h5 fw-semibold mb-0">
+<div class="flex items-center justify-between gap-2 mb-4">
+  <h1 class="text-lg font-semibold">
     {isEdit ? t(lang, 'tx.editTitle') : t(lang, 'tx.newTitle')}
   </h1>
-  <a href="#/" class="btn btn-outline-secondary btn-sm">{t(lang, 'tx.back')}</a>
+  <a href="#/" class="btn btn-ghost btn-sm">{t(lang, 'tx.back')}</a>
 </div>
 
-<div class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3 p-sm-4">
+<div class="card bg-base-100 shadow-sm">
+  <div class="p-4 sm:p-6">
     {#if errorMessage}
-      <div class="alert alert-danger" role="alert">
+      <div class="alert alert-error alert-soft" role="alert">
         {errorMessage}
       </div>
     {/if}
 
     {#if loadingTx}
-      <div class="py-5 text-center text-muted">
-        <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-          <span class="visually-hidden">{t(lang, 'tx.loading')}</span>
-        </div>
+      <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2" role="status">
+        <span class="loading loading-spinner loading-sm text-primary"></span>
         <span>{t(lang, 'tx.loadingTx')}</span>
+        <span class="sr-only">{t(lang, 'tx.loading')}</span>
       </div>
     {:else}
       {#if !isEdit}
         <ReceiptScannerCard {lang} {onUnauthorized} onScanned={handleReceiptScanned} />
       {/if}
       <form onsubmit={handleSubmit} novalidate>
-        <div class="mb-3">
-          <label class="form-label fw-medium" for="tx-type-group">{t(lang, 'tx.type')}</label>
-          <div id="tx-type-group" class="btn-group w-100" role="group" aria-label={t(lang, 'tx.typeAria')}>
+        <div class="mb-4">
+          <label class="block text-sm font-medium mb-1.5" for="tx-type-group">{t(lang, 'tx.type')}</label>
+          <div id="tx-type-group" class="join w-full" role="group" aria-label={t(lang, 'tx.typeAria')}>
             <button
               type="button"
-              class="btn"
-              class:btn-danger={type === TRANSACTION_TYPE_EXPENSE}
-              class:btn-outline-secondary={type !== TRANSACTION_TYPE_EXPENSE}
+              class="btn join-item flex-1"
+              class:btn-error={type === TRANSACTION_TYPE_EXPENSE}
               onclick={() => switchType(TRANSACTION_TYPE_EXPENSE)}
             >
               {t(lang, 'tx.expense')}
             </button>
             <button
               type="button"
-              class="btn"
+              class="btn join-item flex-1"
               class:btn-success={type === TRANSACTION_TYPE_INCOME}
-              class:btn-outline-secondary={type !== TRANSACTION_TYPE_INCOME}
               onclick={() => switchType(TRANSACTION_TYPE_INCOME)}
             >
               {t(lang, 'tx.income')}
@@ -419,22 +416,22 @@
           </div>
         </div>
 
-        <div class="mb-3">
-          <label for="tx-date" class="form-label fw-medium">{t(lang, 'tx.date')}</label>
+        <div class="mb-4">
+          <label for="tx-date" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.date')}</label>
           <input
             id="tx-date"
             type="date"
-            class="form-control"
+            class="input w-full"
             bind:value={date}
             required
           />
         </div>
 
-        <div class="mb-3">
-          <label for="tx-category" class="form-label fw-medium">{t(lang, 'tx.category')}</label>
+        <div class="mb-4">
+          <label for="tx-category" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.category')}</label>
           <select
             id="tx-category"
-            class="form-select"
+            class="select w-full"
             bind:value={categoryId}
             disabled={loadingCategories}
             required
@@ -451,61 +448,63 @@
           </select>
         </div>
 
-        <div class="mb-3">
-          <label for="tx-amount" class="form-label fw-medium">{t(lang, 'tx.amount')}</label>
-          <div class="input-group">
-            <span class="input-group-text fw-semibold">{activeCurrencySymbol}</span>
+        <div class="mb-4">
+          <label for="tx-amount" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
+          <label class="input input-lg w-full font-semibold">
+            <span class="font-medium opacity-60">{activeCurrencySymbol}</span>
             <input
               id="tx-amount"
               type="number"
               inputmode={decimals > 0 ? 'decimal' : 'numeric'}
               min={decimals > 0 ? '0.01' : '1'}
               step={decimals > 0 ? '0.01' : '1'}
-              class="form-control"
+              class="grow"
               placeholder={decimals > 0 ? '0.00' : '0'}
               bind:value={amount}
               required
             />
-          </div>
+          </label>
         </div>
 
         {#if isEdit && ledgerId !== null && originalLedgerId !== null && showLedgerSwitcher(ledgers)}
           <LedgerField {lang} {ledgers} originalId={originalLedgerId} bind:value={ledgerId} disabled={saving} />
         {/if}
 
-        <div class="mb-3">
-          <label for="tx-note" class="form-label fw-medium">{t(lang, 'tx.note')}</label>
+        <div class="mb-4">
+          <label for="tx-note" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.note')}</label>
           <textarea
             id="tx-note"
-            class="form-control"
+            class="textarea w-full"
             rows="3"
             maxlength="500"
             placeholder={t(lang, 'tx.notePlaceholder')}
             bind:value={note}
             required
           ></textarea>
-          <div class="form-text text-end">{note.trim().length}/500</div>
+          <span class="block text-xs text-base-content/60 text-end mt-1">{note.trim().length}/500</span>
         </div>
 
-        <div class={!isEdit && isInLiffClient() ? 'mb-3' : 'mb-4'}>
-          <label for="tx-tags-input" class="form-label fw-medium">
+        <div class={!isEdit && isInLiffClient() ? 'mb-4' : 'mb-6'}>
+          <label for="tx-tags-input" class="block text-sm font-medium mb-1.5">
             {t(lang, 'tx.tagsLabel')}
-            <span class="text-muted fw-normal">{t(lang, 'export.optional')}</span>
+            <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
           </label>
-          <div class="input-group input-group-sm">
-            <span class="input-group-text">#</span>
-            <input
-              id="tx-tags-input"
-              type="text"
-              class="form-control"
-              maxlength="32"
-              placeholder={t(lang, 'tx.tagsPlaceholder')}
-              bind:value={tagInput}
-              onkeydown={handleTagKeydown}
-            />
+          <div class="join w-full">
+            <label class="input input-sm join-item flex-1">
+              <span class="opacity-60">#</span>
+              <input
+                id="tx-tags-input"
+                type="text"
+                class="grow"
+                maxlength="32"
+                placeholder={t(lang, 'tx.tagsPlaceholder')}
+                bind:value={tagInput}
+                onkeydown={handleTagKeydown}
+              />
+            </label>
             <button
               type="button"
-              class="btn btn-outline-secondary"
+              class="btn btn-sm join-item"
               onclick={addTagFromInput}
               disabled={!tagInput.trim() || tags.length >= 10}
             >
@@ -513,44 +512,43 @@
             </button>
           </div>
           {#if tags.length > 0}
-            <div class="d-flex flex-wrap gap-1 mt-2">
+            <div class="flex flex-wrap gap-1 mt-2">
               {#each tags as tag (tag)}
-                <span class="badge rounded-pill text-bg-primary d-inline-flex align-items-center gap-1">
+                <span class="badge badge-soft badge-primary gap-1">
                   #{tag}
                   <button
                     type="button"
-                    class="btn-close btn-close-white"
-                    style="font-size: 0.55rem;"
+                    class="btn btn-ghost btn-xs btn-circle min-h-0 h-5 w-5 p-0"
                     aria-label={`Remove ${tag}`}
                     onclick={() => removeTag(tag)}
-                  ></button>
+                  >✕</button>
                 </span>
               {/each}
             </div>
           {/if}
-          <div class="form-text">{t(lang, 'tx.tagsHint')}</div>
+          <span class="block text-xs text-base-content/60 mt-1">{t(lang, 'tx.tagsHint')}</span>
         </div>
 
         {#if !isEdit && isInLiffClient()}
-          <div class="form-check mb-4">
+          <div class="flex items-center gap-2 mb-6">
             <input
               id="send-receipt-check"
-              class="form-check-input"
+              class="checkbox checkbox-sm checkbox-primary"
               type="checkbox"
               bind:checked={sendReceipt}
               disabled={saving || deleting}
             />
-            <label class="form-check-label" for="send-receipt-check">
+            <label class="text-sm cursor-pointer" for="send-receipt-check">
               {t(lang, 'liff.sendReceiptCheckbox')}
             </label>
           </div>
         {/if}
 
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           {#if isEdit}
             <button
               type="button"
-              class="btn btn-outline-danger"
+              class="btn btn-outline btn-error"
               disabled={saving || deleting}
               onclick={openDeleteModal}
             >
@@ -560,15 +558,15 @@
             <span></span>
           {/if}
 
-          <div class="d-flex align-items-center gap-2">
-            <a href="#/" class="btn btn-outline-secondary">{t(lang, 'tx.cancel')}</a>
+          <div class="flex items-center gap-2">
+            <a href="#/" class="btn btn-ghost">{t(lang, 'tx.cancel')}</a>
             <button
               type="submit"
               class="btn btn-primary"
               disabled={saving || deleting || loadingCategories}
             >
               {#if saving}
-                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
               {/if}
               {isEdit ? t(lang, 'tx.saveChanges') : t(lang, 'tx.createTransaction')}
             </button>
@@ -581,7 +579,7 @@
 
 {#if isEdit && deleteModalOpen}
   <div
-    class="modal fade show d-block"
+    class="modal modal-open modal-bottom sm:modal-middle"
     id="deleteTransactionModal"
     tabindex="-1"
     role="dialog"
@@ -598,46 +596,43 @@
       }
     }}
   >
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2 class="modal-title fs-5" id="deleteTransactionModalLabel">
-            {t(lang, 'tx.deleteModalTitle')}
-          </h2>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label={t(lang, 'tx.close')}
-            disabled={deleting}
-            onclick={hideDeleteModal}
-          ></button>
-        </div>
-        <div class="modal-body">
-          {t(lang, 'tx.deleteConfirm')}
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            disabled={deleting}
-            onclick={hideDeleteModal}
-          >
-            {t(lang, 'tx.cancel')}
-          </button>
-          <button
-            type="button"
-            class="btn btn-danger"
-            disabled={deleting}
-            onclick={confirmDelete}
-          >
-            {#if deleting}
-              <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-            {/if}
-            {t(lang, 'tx.delete')}
-          </button>
-        </div>
+    <div class="modal-box">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 class="text-lg font-semibold" id="deleteTransactionModalLabel">
+          {t(lang, 'tx.deleteModalTitle')}
+        </h2>
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost btn-circle"
+          aria-label={t(lang, 'tx.close')}
+          disabled={deleting}
+          onclick={hideDeleteModal}
+        >✕</button>
+      </div>
+      <div class="py-3 text-sm">
+        {t(lang, 'tx.deleteConfirm')}
+      </div>
+      <div class="modal-action">
+        <button
+          type="button"
+          class="btn btn-ghost"
+          disabled={deleting}
+          onclick={hideDeleteModal}
+        >
+          {t(lang, 'tx.cancel')}
+        </button>
+        <button
+          type="button"
+          class="btn btn-error"
+          disabled={deleting}
+          onclick={confirmDelete}
+        >
+          {#if deleting}
+            <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
+          {/if}
+          {t(lang, 'tx.delete')}
+        </button>
       </div>
     </div>
   </div>
-  <div class="modal-backdrop fade show"></div>
 {/if}

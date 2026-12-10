@@ -69,7 +69,7 @@
       areaPath,
       yZero,
       isPositive,
-      strokeColor: isPositive ? '#198754' : '#dc3545',
+      strokeColor: isPositive ? 'var(--color-success)' : 'var(--color-error)',
       midIdx,
     };
   });
@@ -85,26 +85,26 @@
   }
 </script>
 
-<div class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-      <h2 class="h6 fw-semibold mb-0">{t(lang, 'analytics.cumulativeCashflow')}</h2>
+<div class="card bg-base-100 shadow-sm">
+  <div class="p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <h2 class="text-base font-semibold mb-0">{t(lang, 'analytics.cumulativeCashflow')}</h2>
       <span
-        class="badge rounded-pill {balance >= 0
-          ? 'bg-success-subtle text-success'
-          : 'bg-danger-subtle text-danger'}"
+        class="badge badge-soft rounded-full {balance >= 0
+          ? 'badge-success'
+          : 'badge-error'}"
       >
         {t(lang, 'analytics.netBalance')}: {formatCompactSignedAmount(balance)}
       </span>
     </div>
 
     {#if !cashflowChart}
-      <p class="text-body-secondary small mb-0">{t(lang, 'analytics.noData')}</p>
+      <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.noData')}</p>
     {:else}
       <svg
         viewBox="0 0 {CASHFLOW_W} {CASHFLOW_H}"
         width="100%"
-        class="d-block"
+        class="block"
         role="img"
         aria-label={t(lang, 'analytics.cumulativeCashflow')}
       >
@@ -120,7 +120,7 @@
           y1={cashflowChart.yZero}
           x2={CASHFLOW_W - CASHFLOW_PAD_X}
           y2={cashflowChart.yZero}
-          stroke="var(--bs-border-color)"
+          stroke="var(--color-base-300)"
           stroke-width="1"
           stroke-dasharray="4 3"
         />
@@ -143,7 +143,7 @@
               cy={item.y}
               r={idx === cashflowChart.coords.length - 1 ? 4 : 2.5}
               fill={cashflowChart.strokeColor}
-              stroke="var(--bs-body-bg)"
+              stroke="var(--color-base-100)"
               stroke-width="1.2"
             />
           </g>
@@ -154,7 +154,7 @@
           y={CASHFLOW_BOTTOM + 18}
           text-anchor="start"
           font-size="11"
-          fill="var(--bs-secondary-color)"
+          fill="color-mix(in oklab, var(--color-base-content) 60%, transparent)"
         >
           {cashflowChart.coords[0].pt.day}
         </text>
@@ -164,7 +164,7 @@
             y={CASHFLOW_BOTTOM + 18}
             text-anchor="middle"
             font-size="11"
-            fill="var(--bs-secondary-color)"
+            fill="color-mix(in oklab, var(--color-base-content) 60%, transparent)"
           >
             {cashflowChart.coords[cashflowChart.midIdx].pt.day}
           </text>
@@ -175,7 +175,7 @@
             y={CASHFLOW_BOTTOM + 18}
             text-anchor="end"
             font-size="11"
-            fill="var(--bs-secondary-color)"
+            fill="color-mix(in oklab, var(--color-base-content) 60%, transparent)"
           >
             {cashflowChart.coords[cashflowChart.coords.length - 1].pt.day}
           </text>

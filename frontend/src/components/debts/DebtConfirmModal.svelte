@@ -7,7 +7,7 @@
     title: string;
     body: string;
     confirmLabel: string;
-    /** Bootstrap button variant for the confirm action, e.g. 'danger'. */
+    /** Confirm button colour: 'danger' (error) or 'primary'. */
     variant?: 'danger' | 'primary';
     busy: boolean;
     onCancel: () => void;
@@ -44,7 +44,7 @@
 <!-- Mirrors the delete-transaction modal in TransactionForm.svelte. -->
 {#if open}
   <div
-    class="modal fade show d-block"
+    class="modal modal-open modal-bottom sm:modal-middle"
     tabindex="-1"
     role="dialog"
     aria-modal="true"
@@ -60,26 +60,36 @@
       }
     }}
   >
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2 class="modal-title fs-5" id="debtConfirmModalLabel">{title}</h2>
-          <button type="button" class="btn-close" aria-label={t(lang, 'tx.close')} disabled={busy} onclick={cancel}></button>
-        </div>
-        <div class="modal-body">{body}</div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" disabled={busy} onclick={cancel}>
-            {t(lang, 'tx.cancel')}
-          </button>
-          <button type="button" class="btn btn-{variant}" disabled={busy} onclick={onConfirm}>
-            {#if busy}
-              <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-            {/if}
-            {confirmLabel}
-          </button>
-        </div>
+    <div class="modal-box">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 class="text-lg font-semibold" id="debtConfirmModalLabel">{title}</h2>
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost btn-circle"
+          aria-label={t(lang, 'tx.close')}
+          disabled={busy}
+          onclick={cancel}
+        >✕</button>
+      </div>
+      <div class="py-3 text-sm">{body}</div>
+      <div class="modal-action">
+        <button type="button" class="btn btn-ghost" disabled={busy} onclick={cancel}>
+          {t(lang, 'tx.cancel')}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          class:btn-error={variant === 'danger'}
+          class:btn-primary={variant === 'primary'}
+          disabled={busy}
+          onclick={onConfirm}
+        >
+          {#if busy}
+            <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
+          {/if}
+          {confirmLabel}
+        </button>
       </div>
     </div>
   </div>
-  <div class="modal-backdrop fade show"></div>
 {/if}

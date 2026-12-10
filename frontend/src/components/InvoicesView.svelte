@@ -355,35 +355,35 @@
 </script>
 
 {#if !isTwdUser}
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body p-4 text-center">
-      <h1 class="h5 fw-semibold mb-2">{t(lang, 'invoices.twdOnlyTitle')}</h1>
-      <p class="text-body-secondary small mb-3">{t(lang, 'invoices.twdOnlyDesc')}</p>
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-6 text-center">
+      <h1 class="text-lg font-semibold mb-2">{t(lang, 'invoices.twdOnlyTitle')}</h1>
+      <p class="text-sm text-base-content/60 mb-4">{t(lang, 'invoices.twdOnlyDesc')}</p>
       <a href="#/settings" class="btn btn-primary btn-sm">{t(lang, 'invoices.goToSettings')}</a>
     </div>
   </div>
 {:else}
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
     <div>
-      <h1 class="h5 fw-semibold mb-0">{t(lang, 'invoices.title')}</h1>
-      <p class="text-body-secondary small mb-0">{t(lang, 'invoices.subtitle')}</p>
+      <h1 class="text-lg font-semibold">{t(lang, 'invoices.title')}</h1>
+      <p class="text-sm text-base-content/60 mb-0">{t(lang, 'invoices.subtitle')}</p>
     </div>
 
-    <div class="btn-group" role="group" aria-label={t(lang, 'invoices.periodNav')}>
+    <div class="join" role="group" aria-label={t(lang, 'invoices.periodNav')}>
       <button
         type="button"
-        class="btn btn-outline-secondary btn-sm px-3"
+        class="btn btn-sm join-item px-3"
         aria-label={t(lang, 'invoices.prevPeriod')}
         onclick={prevPeriod}
       >
         &lt;
       </button>
-      <span class="btn month-label border btn-sm fw-semibold px-3 pe-none">
+      <span class="btn btn-sm join-item px-3 font-semibold pointer-events-none">
         {periodLabel}
       </span>
       <button
         type="button"
-        class="btn btn-outline-secondary btn-sm px-3"
+        class="btn btn-sm join-item px-3"
         aria-label={t(lang, 'invoices.nextPeriod')}
         onclick={nextPeriod}
       >
@@ -394,63 +394,63 @@
 
   <CarrierBarcodeCard {user} {onUserUpdated} {onUnauthorized} />
 
-  <div id="invoice-csv-import-card" class="card card-compact border-0 shadow-sm mb-3">
-    <div class="card-body p-3 p-sm-4">
-      <h2 class="h6 fw-semibold mb-1">{t(lang, 'invoices.importTitle')}</h2>
-      <p class="text-body-secondary small mb-3">
+  <div id="invoice-csv-import-card" class="card bg-base-100 shadow-sm mb-4">
+    <div class="p-4 sm:p-6">
+      <h2 class="text-base font-semibold mb-1">{t(lang, 'invoices.importTitle')}</h2>
+      <p class="text-sm text-base-content/60 mb-4">
         {t(lang, 'invoices.importHint')}<a
           href="https://www.einvoice.nat.gov.tw/portal/btc/mobile/btc502w/search"
           target="_blank"
           rel="noopener noreferrer"
-          class="link-primary"
+          class="link link-primary"
         >{t(lang, 'invoices.importPortalLink')}</a>.
       </p>
 
       {#if importError}
-        <div class="alert alert-danger alert-dismissible fade show small py-2 mb-3" role="alert">
+        <div class="alert alert-error alert-soft text-sm py-2 mb-4" role="alert">
           <span>{importError}</span>
           <button
             type="button"
-            class="btn-close"
+            class="btn btn-sm btn-ghost btn-circle"
             aria-label={t(lang, 'settings.close')}
             onclick={() => (importError = '')}
-          ></button>
+          >✕</button>
         </div>
       {/if}
 
       {#if importSuccess}
-        <div class="alert alert-success alert-dismissible fade show small py-2 mb-3" role="alert">
+        <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="alert">
           <span>{importSuccess}</span>
           <button
             type="button"
-            class="btn-close"
+            class="btn btn-sm btn-ghost btn-circle"
             aria-label={t(lang, 'settings.close')}
             onclick={() => (importSuccess = '')}
-          ></button>
+          >✕</button>
         </div>
       {/if}
 
       <form
         onsubmit={handleImportCsv}
-        class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2"
+        class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center"
       >
         <input
           id="invoice-csv-file"
           bind:this={fileInputEl}
           type="file"
           accept=".csv,.txt"
-          class="form-control form-control-sm"
+          class="file-input file-input-sm w-full"
           disabled={importing}
           onchange={handleCsvFileChange}
         />
         <button
           id="import-csv-btn"
           type="submit"
-          class="btn btn-outline-primary btn-sm text-nowrap"
+          class="btn btn-outline btn-primary btn-sm text-nowrap"
           disabled={importing}
         >
           {#if importing}
-            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+            <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
             {t(lang, 'invoices.importing')}
           {:else}
             {t(lang, 'invoices.importBtn')}
@@ -460,74 +460,74 @@
     </div>
   </div>
 
-  <div class="card card-compact border-0 shadow-sm mb-3">
-    <div class="card-body p-3 p-sm-4">
+  <div class="card bg-base-100 shadow-sm mb-4">
+    <div class="p-4 sm:p-6">
       {#if checkError}
-        <div class="alert alert-danger alert-dismissible fade show small" role="alert">
+        <div class="alert alert-error alert-soft text-sm mb-4" role="alert">
           <span>{checkError}</span>
           <button
             type="button"
-            class="btn-close"
+            class="btn btn-sm btn-ghost btn-circle"
             aria-label={t(lang, 'settings.close')}
             onclick={() => (checkError = '')}
-          ></button>
+          >✕</button>
         </div>
       {/if}
 
       {#if officialDrawLoaded}
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-          <span class="badge rounded-pill text-bg-success">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="badge badge-success">
             {t(lang, 'invoices.officialNumbersLoaded')}
           </span>
         </div>
 
-        <div class="row g-2 small">
-          <div class="col-6 col-sm-4">
-            <div class="text-body-secondary">{t(lang, 'invoices.specialPrize')}</div>
-            <div class="fw-semibold font-monospace">{specialPrize}</div>
+        <div class="grid grid-cols-12 gap-2 text-sm">
+          <div class="col-span-6 sm:col-span-4">
+            <div class="text-base-content/60">{t(lang, 'invoices.specialPrize')}</div>
+            <div class="font-semibold font-mono">{specialPrize}</div>
           </div>
-          <div class="col-6 col-sm-4">
-            <div class="text-body-secondary">{t(lang, 'invoices.grandPrize')}</div>
-            <div class="fw-semibold font-monospace">{grandPrize}</div>
+          <div class="col-span-6 sm:col-span-4">
+            <div class="text-base-content/60">{t(lang, 'invoices.grandPrize')}</div>
+            <div class="font-semibold font-mono">{grandPrize}</div>
           </div>
-          <div class="col-12 col-sm-4">
-            <div class="text-body-secondary">{t(lang, 'invoices.firstPrizes')}</div>
-            <div class="fw-semibold font-monospace">{firstPrizesText}</div>
+          <div class="col-span-12 sm:col-span-4">
+            <div class="text-base-content/60">{t(lang, 'invoices.firstPrizes')}</div>
+            <div class="font-semibold font-mono">{firstPrizesText}</div>
           </div>
         </div>
 
         {#if checking}
-          <div class="d-flex align-items-center gap-2 text-body-secondary small mt-3">
-            <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+          <div class="flex items-center gap-2 text-base-content/60 text-sm mt-4">
+            <span class="loading loading-spinner loading-sm text-primary" role="status" aria-hidden="true"></span>
             <span>{t(lang, 'invoices.checking')}</span>
           </div>
         {/if}
       {:else if !loading && !loadError}
-        <div class="alert alert-secondary py-2 px-3 small" class:mb-3={Boolean(fallbackDraw)} class:mb-0={!fallbackDraw} role="status">
+        <div class="alert py-2 px-3 text-sm" class:mb-4={Boolean(fallbackDraw)} class:mb-0={!fallbackDraw} role="status">
           <div>{t(lang, 'invoices.notDrawnYet')}</div>
           {#if nextDrawInfo.daysLeft > 0}
-            <div class="fw-semibold text-primary mt-1" id="next-draw-countdown">
+            <div class="font-semibold text-primary mt-1" id="next-draw-countdown">
               {t(lang, 'invoices.nextDrawCountdown', {
                 date: nextDrawInfo.dateStr,
                 days: nextDrawInfo.daysLeft,
               })}
             </div>
           {:else if nextDrawInfo.daysLeft === 0}
-            <div class="fw-semibold text-success mt-1" id="next-draw-countdown">
+            <div class="font-semibold text-success mt-1" id="next-draw-countdown">
               {t(lang, 'invoices.nextDrawToday', { date: nextDrawInfo.dateStr })}
             </div>
           {/if}
         </div>
 
         {#if fallbackDraw}
-          <div class="border rounded p-3 bg-body-tertiary" id="fallback-draw-card">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-              <span class="badge rounded-pill text-bg-info">
+          <div class="border border-base-300 rounded-box p-4 bg-base-200" id="fallback-draw-card">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="badge badge-info">
                 {t(lang, 'invoices.prevPeriodReference', { period: fallbackPeriodLabel })}
               </span>
               <button
                 type="button"
-                class="btn btn-outline-primary btn-sm"
+                class="btn btn-outline btn-primary btn-sm"
                 onclick={() => {
                   year = fallbackDraw!.year;
                   startMonth = fallbackDraw!.start_month;
@@ -536,18 +536,18 @@
                 {t(lang, 'invoices.viewPeriod', { period: fallbackPeriodLabel })}
               </button>
             </div>
-            <div class="row g-2 small">
-              <div class="col-6 col-sm-4">
-                <div class="text-body-secondary">{t(lang, 'invoices.specialPrize')}</div>
-                <div class="fw-semibold font-monospace">{fallbackDraw.special_prize}</div>
+            <div class="grid grid-cols-12 gap-2 text-sm">
+              <div class="col-span-6 sm:col-span-4">
+                <div class="text-base-content/60">{t(lang, 'invoices.specialPrize')}</div>
+                <div class="font-semibold font-mono">{fallbackDraw.special_prize}</div>
               </div>
-              <div class="col-6 col-sm-4">
-                <div class="text-body-secondary">{t(lang, 'invoices.grandPrize')}</div>
-                <div class="fw-semibold font-monospace">{fallbackDraw.grand_prize}</div>
+              <div class="col-span-6 sm:col-span-4">
+                <div class="text-base-content/60">{t(lang, 'invoices.grandPrize')}</div>
+                <div class="font-semibold font-mono">{fallbackDraw.grand_prize}</div>
               </div>
-              <div class="col-12 col-sm-4">
-                <div class="text-body-secondary">{t(lang, 'invoices.firstPrizes')}</div>
-                <div class="fw-semibold font-monospace">{fallbackDraw.first_prizes.join(', ')}</div>
+              <div class="col-span-12 sm:col-span-4">
+                <div class="text-base-content/60">{t(lang, 'invoices.firstPrizes')}</div>
+                <div class="font-semibold font-mono">{fallbackDraw.first_prizes.join(', ')}</div>
               </div>
             </div>
           </div>
@@ -558,29 +558,29 @@
 
   {#if checkResult}
     {#if checkResult.winners.length > 0}
-      <div class="alert alert-success d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
-        <div class="fw-semibold">
+      <div class="alert alert-success alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
+        <div class="font-semibold">
           {t(lang, 'invoices.totalWon', {
             amount: `NT$${formatNumber(checkResult.total_prize, 0)}`,
           })}
         </div>
-        <span class="badge rounded-pill text-bg-success">
+        <span class="badge badge-success">
           {checkResult.winners.length} / {checkResult.total_checked}
         </span>
       </div>
     {:else}
-      <div class="alert alert-secondary mb-3" role="status">
+      <div class="alert mb-4" role="status">
         {t(lang, 'invoices.noWinners')}
       </div>
     {/if}
   {/if}
 
   {#if loadError}
-    <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+    <div class="alert alert-error alert-soft flex items-center justify-between gap-2" role="alert">
       <span>{loadError}</span>
       <button
         type="button"
-        class="btn btn-outline-danger btn-sm"
+        class="btn btn-outline btn-error btn-sm"
         onclick={() => loadInvoicesForPeriod(year, startMonth)}
       >
         {t(lang, 'dashboard.retry')}
@@ -589,59 +589,59 @@
   {/if}
 
   {#if loading}
-    <div class="card card-compact border-0 shadow-sm">
-      <div class="card-body py-5 text-center text-body-secondary">
-        <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-          <span class="visually-hidden">{t(lang, 'dashboard.loading')}</span>
-        </div>
+    <div class="card bg-base-100 shadow-sm">
+      <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
+        <span class="loading loading-spinner loading-sm text-primary" role="status">
+          <span class="sr-only">{t(lang, 'dashboard.loading')}</span>
+        </span>
         <span>{t(lang, 'dashboard.loading')}</span>
       </div>
     </div>
   {:else if invoices.length === 0}
-    <div class="card card-compact border-0 shadow-sm">
-      <div class="card-body py-5 text-center text-body-secondary">
+    <div class="card bg-base-100 shadow-sm">
+      <div class="p-4 py-12 text-center text-base-content/60">
         <p class="mb-0">{t(lang, 'invoices.empty')}</p>
       </div>
     </div>
   {:else}
-    <div class="card card-compact border-0 shadow-sm overflow-hidden">
-      <div class="card-header bg-body-tertiary border-bottom py-2 px-3 d-flex align-items-center justify-content-between gap-2">
-        <span class="fw-semibold small">{periodLabel}</span>
-        <span class="badge rounded-pill bg-body-secondary text-body border fw-normal">
+    <div class="card bg-base-100 shadow-sm overflow-hidden">
+      <div class="flex items-center justify-between gap-2 px-4 py-2 bg-base-200 border-b border-base-300">
+        <span class="font-semibold text-sm">{periodLabel}</span>
+        <span class="badge badge-ghost">
           {t(lang, 'invoices.scannedCount', { count: invoices.length })}
         </span>
       </div>
 
-      <div class="list-group list-group-flush">
+      <div class="flex flex-col">
         {#each invoices as inv (inv.id)}
           {@const itemSymbol = inv.currency_symbol || symbol}
           {@const itemDecimals = inv.currency_decimals ?? decimals}
           {@const prize = prizeMap.get(inv.id)}
           {@const won = isWinningResult(prize)}
-          <div class="list-group-item bg-body text-body px-3 py-2 d-flex align-items-center justify-content-between gap-2">
-            <div class="min-w-0 flex-grow-1 overflow-hidden">
-              <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="badge bg-body-secondary text-body border font-monospace">
+          <div class="flex items-center justify-between gap-2 px-4 py-2 bg-base-100 border-b border-base-300 last:border-b-0">
+            <div class="min-w-0 grow overflow-hidden">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-ghost font-mono">
                   {inv.invoice_number}
                 </span>
                 {#if inv.category_name}
-                  <span class="badge rounded-pill text-bg-secondary">
+                  <span class="badge badge-neutral">
                     {translateCategory(lang, inv.category_name)}
                   </span>
                 {/if}
                 {#if checkResult}
                   {#if won && prize}
-                    <span class="badge rounded-pill text-bg-success">
+                    <span class="badge badge-success">
                       {prizeLabel(prize.prize_tier)} (+NT${formatNumber(prize.prize_amount, 0)})
                     </span>
                   {:else}
-                    <span class="badge rounded-pill bg-body-secondary text-body-secondary border fw-normal">
+                    <span class="badge badge-ghost font-normal">
                       {t(lang, 'invoices.noMatch')}
                     </span>
                   {/if}
                 {/if}
               </div>
-              <div class="small text-body-secondary text-truncate mt-1">
+              <div class="text-sm text-base-content/60 truncate mt-1">
                 <span>{formatDayHeader(inv.date, lang)}</span>
                 {#if inv.note}
                   <span> · {inv.note}</span>
@@ -649,7 +649,7 @@
               </div>
             </div>
 
-            <div class="fw-semibold text-nowrap flex-shrink-0 text-danger">
+            <div class="amount font-semibold shrink-0 text-error">
               {itemSymbol}{formatNumber(inv.amount, itemDecimals)}
             </div>
           </div>

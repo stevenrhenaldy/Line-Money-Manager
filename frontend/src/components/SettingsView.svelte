@@ -149,39 +149,39 @@
   });
 </script>
 
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h1 class="h5 fw-semibold mb-0">{t(lang, 'settings.title')}</h1>
-  <a href="#/" class="btn btn-outline-secondary btn-sm">{t(lang, 'settings.backToDashboard')}</a>
+<div class="mb-4 flex items-center justify-between">
+  <h1 class="text-xl font-semibold">{t(lang, 'settings.title')}</h1>
+  <a href="#/" class="btn btn-sm">{t(lang, 'settings.backToDashboard')}</a>
 </div>
 
 {#if loadError}
-  <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+  <div class="alert alert-error alert-soft flex items-center justify-between gap-2" role="alert">
     <span>{loadError}</span>
-    <button type="button" class="btn btn-outline-danger btn-sm" onclick={() => loadSettingsData()}>
+    <button type="button" class="btn btn-outline btn-error btn-sm" onclick={() => loadSettingsData()}>
       {t(lang, 'dashboard.retry')}
     </button>
   </div>
 {/if}
 
 {#if loading}
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body py-5 text-center text-muted">
-      <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-        <span class="visually-hidden">{t(lang, 'settings.loading')}</span>
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
+      <div class="loading loading-spinner loading-sm text-primary" role="status">
+        <span class="sr-only">{t(lang, 'settings.loading')}</span>
       </div>
       <span>{t(lang, 'settings.loading')}</span>
     </div>
   </div>
 {:else if options}
-  <!-- Mobile horizontal pill navigation (prevents long vertical stacking) -->
-  <nav class="d-md-none mb-3 settings-mobile-tabs" aria-label={t(lang, 'settings.title')}>
-    <div class="d-flex gap-2 overflow-x-auto pb-1">
+  <!-- Mobile horizontal tab navigation (prevents long vertical stacking) -->
+  <nav class="mb-4 md:hidden" aria-label={t(lang, 'settings.title')}>
+    <div role="tablist" class="tabs tabs-box tabs-sm flex-nowrap overflow-x-auto whitespace-nowrap">
       {#each sections as sec (sec.id)}
         <button
           type="button"
-          class="btn btn-sm text-nowrap rounded-pill px-3"
-          class:btn-primary={activeSection === sec.id}
-          class:btn-outline-secondary={activeSection !== sec.id}
+          role="tab"
+          class="tab"
+          class:tab-active={activeSection === sec.id}
           aria-current={activeSection === sec.id ? 'page' : undefined}
           onclick={() => (activeSection = sec.id)}
         >
@@ -191,50 +191,51 @@
     </div>
   </nav>
 
-  <!-- Antigravity-inspired 2-pane Settings shell -->
-  <div class="settings-shell row g-3 align-items-start">
-    <aside class="col-md-4 col-lg-3 d-none d-md-block">
-      <div class="card card-compact border-0 shadow-sm settings-sidebar">
-        <div class="card-body p-2 d-flex flex-column gap-1">
+  <!-- Two-pane Settings shell -->
+  <div class="grid items-start gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
+    <aside class="hidden md:block">
+      <div class="card bg-base-100 shadow-sm p-2 gap-1">
+        <ul class="menu w-full p-0">
           {#each sections as sec (sec.id)}
-            <button
-              type="button"
-              class="settings-nav-btn text-start border-0 rounded-2 px-3 py-2 w-100"
-              class:active={activeSection === sec.id}
-              aria-current={activeSection === sec.id ? 'page' : undefined}
-              onclick={() => (activeSection = sec.id)}
-            >
-              {sec.label}
-            </button>
+            <li>
+              <button
+                type="button"
+                class:menu-active={activeSection === sec.id}
+                aria-current={activeSection === sec.id ? 'page' : undefined}
+                onclick={() => (activeSection = sec.id)}
+              >
+                {sec.label}
+              </button>
+            </li>
           {/each}
+        </ul>
 
-          <hr class="my-2 opacity-25" />
+        <hr class="my-2 border-base-300" />
 
-          <div class="d-flex align-items-center gap-2 px-2 py-1">
-            {#if user.picture_url}
-              <img
-                src={user.picture_url}
-                alt={user.display_name}
-                width="28"
-                height="28"
-                class="rounded-circle object-fit-cover flex-shrink-0"
-              />
-            {/if}
-            <div class="min-w-0">
-              <div class="small fw-medium text-truncate">{user.display_name}</div>
-              <div class="text-muted text-truncate" style="font-size: 0.72rem;">
-                {user.currency_code} · {user.timezone}
-              </div>
+        <div class="flex items-center gap-2 px-2 py-1">
+          {#if user.picture_url}
+            <img
+              src={user.picture_url}
+              alt={user.display_name}
+              width="28"
+              height="28"
+              class="size-7 rounded-full object-cover shrink-0"
+            />
+          {/if}
+          <div class="min-w-0">
+            <div class="text-sm font-medium truncate">{user.display_name}</div>
+            <div class="truncate text-base-content/60" style="font-size: 0.72rem;">
+              {user.currency_code} · {user.timezone}
             </div>
           </div>
         </div>
       </div>
     </aside>
 
-    <section class="col-12 col-md-8 col-lg-9">
-      <div class="mb-3">
-        <h2 class="h5 fw-semibold mb-1">{currentSection.label}</h2>
-        <p class="text-muted small mb-0">{currentSection.desc}</p>
+    <section class="min-w-0">
+      <div class="mb-4">
+        <h2 class="text-lg font-semibold">{currentSection.label}</h2>
+        <p class="text-sm text-base-content/60">{currentSection.desc}</p>
       </div>
 
       {#if activeSection === 'general'}
@@ -299,31 +300,3 @@
     </section>
   </div>
 {/if}
-
-<style>
-  .settings-nav-btn {
-    background: transparent;
-    color: var(--bs-body-color);
-    font-size: 0.9rem;
-    font-weight: 500;
-    transition: background-color 0.15s ease, color 0.15s ease;
-  }
-
-  .settings-nav-btn:hover {
-    background: var(--bs-tertiary-bg);
-  }
-
-  .settings-nav-btn.active {
-    background: var(--bs-primary-bg-subtle);
-    color: var(--bs-primary-text-emphasis);
-    font-weight: 600;
-  }
-
-  .settings-mobile-tabs > div {
-    scrollbar-width: none;
-  }
-
-  .settings-mobile-tabs > div::-webkit-scrollbar {
-    display: none;
-  }
-</style>

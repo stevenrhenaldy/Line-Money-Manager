@@ -17,50 +17,50 @@
   let deleteModalOpen = $state(false);
 </script>
 
-<div class="d-flex flex-column gap-3">
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body p-3 p-sm-4">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div class="d-flex align-items-center gap-2">
+<div class="flex flex-col gap-4">
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2">
           {#if user.picture_url}
             <img
               src={user.picture_url}
               alt={user.display_name}
               width="36"
               height="36"
-              class="rounded-circle object-fit-cover"
+              class="size-9 rounded-full object-cover"
             />
           {/if}
           <div>
-            <div class="fw-semibold small">{user.display_name}</div>
-            <div class="text-muted" style="font-size: 0.75rem;">{user.currency_code} · {user.timezone}</div>
+            <div class="font-semibold text-sm">{user.display_name}</div>
+            <div class="text-xs text-base-content/60">{user.currency_code} · {user.timezone}</div>
           </div>
         </div>
         <span
-          class="badge rounded-pill"
-          class:text-bg-success={liffEnv.inClient}
-          class:text-bg-secondary={!liffEnv.inClient}
+          class="badge badge-sm"
+          class:badge-success={liffEnv.inClient}
+          class:badge-neutral={!liffEnv.inClient}
         >
           {t(lang, liffEnv.inClient ? 'liff.inLineApp' : 'liff.externalBrowser')}
         </span>
       </div>
 
-      <h2 class="h6 fw-semibold mb-2">{t(lang, 'liff.envCardTitle')}</h2>
-      <dl class="row mb-0 small">
-        <dt class="col-5 text-muted fw-medium">{t(lang, 'liff.osLabel')}</dt>
-        <dd class="col-7 mb-1 text-uppercase">{liffEnv.os}</dd>
+      <h2 class="text-base font-semibold mb-2">{t(lang, 'liff.envCardTitle')}</h2>
+      <dl class="grid grid-cols-12 gap-x-4 text-sm">
+        <dt class="col-span-5 text-base-content/60 font-medium">{t(lang, 'liff.osLabel')}</dt>
+        <dd class="col-span-7 mb-1 uppercase">{liffEnv.os}</dd>
 
         {#if liffEnv.lineVersion}
-          <dt class="col-5 text-muted fw-medium">{t(lang, 'liff.lineVersionLabel')}</dt>
-          <dd class="col-7 mb-1">{liffEnv.lineVersion}</dd>
+          <dt class="col-span-5 text-base-content/60 font-medium">{t(lang, 'liff.lineVersionLabel')}</dt>
+          <dd class="col-span-7 mb-1">{liffEnv.lineVersion}</dd>
         {/if}
       </dl>
 
       {#if liffEnv.inClient}
-        <div class="mt-3">
+        <div class="mt-4">
           <button
             type="button"
-            class="btn btn-outline-secondary btn-sm"
+            class="btn btn-sm"
             onclick={() => closeLiffWindow()}
           >
             {t(lang, 'liff.closeWindow')}
@@ -70,13 +70,13 @@
     </div>
   </div>
 
-  <div class="card card-compact border border-danger border-opacity-50 shadow-sm">
-    <div class="card-body p-3 p-sm-4">
-      <h2 class="h6 fw-semibold text-danger mb-1">{t(lang, 'settings.dangerZoneTitle')}</h2>
-      <p class="text-muted small mb-3">{t(lang, 'settings.dangerZoneDesc')}</p>
+  <div class="card bg-base-100 shadow-sm border border-error/30">
+    <div class="p-4 sm:p-6">
+      <h2 class="text-base font-semibold text-error mb-1">{t(lang, 'settings.dangerZoneTitle')}</h2>
+      <p class="text-sm text-base-content/60 mb-4">{t(lang, 'settings.dangerZoneDesc')}</p>
       <button
         type="button"
-        class="btn btn-outline-danger btn-sm"
+        class="btn btn-sm btn-outline btn-error"
         onclick={() => (deleteModalOpen = true)}
       >
         {t(lang, 'settings.deleteAccountBtn')}

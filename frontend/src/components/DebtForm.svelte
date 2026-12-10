@@ -256,30 +256,34 @@
   }
 </script>
 
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h1 class="h5 fw-semibold mb-0">
+<div class="flex items-center justify-between gap-2 mb-4">
+  <h1 class="text-lg font-semibold">
     {isEdit ? t(lang, 'debts.editTitle') : t(lang, 'debts.newTitle')}
   </h1>
-  <a href="#/debts" class="btn btn-outline-secondary btn-sm">{t(lang, 'tx.back')}</a>
+  <a href="#/debts" class="btn btn-ghost btn-sm">{t(lang, 'tx.back')}</a>
 </div>
 
 {#if errorMessage}
-  <div class="alert alert-danger" role="alert">{errorMessage}</div>
+  <div class="alert alert-error alert-soft mb-4" role="alert">{errorMessage}</div>
 {/if}
 {#if successMessage}
-  <div class="alert alert-success alert-dismissible small py-2" role="status">
-    {successMessage}
-    <button type="button" class="btn-close" aria-label={t(lang, 'tx.close')} onclick={() => (successMessage = '')}></button>
+  <div class="alert alert-success alert-soft text-sm py-2 mb-4 flex items-center justify-between gap-2" role="status">
+    <span>{successMessage}</span>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost btn-circle"
+      aria-label={t(lang, 'tx.close')}
+      onclick={() => (successMessage = '')}
+    >✕</button>
   </div>
 {/if}
 
 {#if loading}
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body py-5 text-center text-muted">
-      <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-        <span class="visually-hidden">{t(lang, 'tx.loading')}</span>
-      </div>
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2" role="status">
+      <span class="loading loading-spinner loading-sm text-primary"></span>
       <span>{t(lang, 'debts.loading')}</span>
+      <span class="sr-only">{t(lang, 'tx.loading')}</span>
     </div>
   </div>
 {:else}
@@ -296,17 +300,16 @@
     />
   {/if}
 
-  <div class="card card-compact border-0 shadow-sm">
-    <div class="card-body p-3 p-sm-4">
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-4 sm:p-6">
       <form onsubmit={handleSubmit} novalidate>
-        <div class="mb-3">
-          <label class="form-label fw-medium" for="debt-type-group">{t(lang, 'tx.type')}</label>
-          <div id="debt-type-group" class="btn-group w-100" role="group" aria-label={t(lang, 'tx.typeAria')}>
+        <div class="mb-4">
+          <label class="block text-sm font-medium mb-1.5" for="debt-type-group">{t(lang, 'tx.type')}</label>
+          <div id="debt-type-group" class="join w-full" role="group" aria-label={t(lang, 'tx.typeAria')}>
             <button
               type="button"
-              class="btn"
+              class="btn join-item flex-1"
               class:btn-success={direction === 'lent'}
-              class:btn-outline-secondary={direction !== 'lent'}
               aria-pressed={direction === 'lent'}
               onclick={() => (direction = 'lent')}
             >
@@ -314,9 +317,8 @@
             </button>
             <button
               type="button"
-              class="btn"
-              class:btn-danger={direction === 'borrowed'}
-              class:btn-outline-secondary={direction !== 'borrowed'}
+              class="btn join-item flex-1"
+              class:btn-error={direction === 'borrowed'}
               aria-pressed={direction === 'borrowed'}
               onclick={() => (direction = 'borrowed')}
             >
@@ -325,17 +327,17 @@
           </div>
         </div>
 
-        <div class="mb-3">
-          <label for="debt-date" class="form-label fw-medium">{t(lang, 'tx.date')}</label>
-          <input id="debt-date" type="date" class="form-control" bind:value={date} required />
+        <div class="mb-4">
+          <label for="debt-date" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.date')}</label>
+          <input id="debt-date" type="date" class="input w-full" bind:value={date} required />
         </div>
 
-        <div class="mb-3">
-          <label for="debt-person" class="form-label fw-medium">{t(lang, 'debts.personLabel')}</label>
+        <div class="mb-4">
+          <label for="debt-person" class="block text-sm font-medium mb-1.5">{t(lang, 'debts.personLabel')}</label>
           <input
             id="debt-person"
             type="text"
-            class="form-control"
+            class="input w-full"
             maxlength="128"
             autocomplete="off"
             placeholder={t(lang, 'debts.personPlaceholder')}
@@ -343,14 +345,13 @@
             required
           />
           {#if !isEdit && people.length > 0}
-            <div class="d-flex flex-wrap gap-1 mt-2">
+            <div class="flex flex-wrap gap-1 mt-2">
               {#each people as name (name)}
                 <button
                   type="button"
-                  class="badge rounded-pill border-0"
-                  class:text-bg-primary={counterparty.trim().toLowerCase() === name.toLowerCase()}
-                  class:bg-body-secondary={counterparty.trim().toLowerCase() !== name.toLowerCase()}
-                  class:text-body-secondary={counterparty.trim().toLowerCase() !== name.toLowerCase()}
+                  class="badge border-0 cursor-pointer"
+                  class:badge-primary={counterparty.trim().toLowerCase() === name.toLowerCase()}
+                  class:bg-base-300={counterparty.trim().toLowerCase() !== name.toLowerCase()}
                   onclick={() => (counterparty = name)}
                 >
                   {name}
@@ -360,53 +361,53 @@
           {/if}
         </div>
 
-        <div class="mb-3">
-          <label for="debt-amount" class="form-label fw-medium">{t(lang, 'tx.amount')}</label>
-          <div class="input-group">
-            <span class="input-group-text fw-semibold">{symbol}</span>
+        <div class="mb-4">
+          <label for="debt-amount" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
+          <label class="input input-lg w-full font-semibold">
+            <span class="font-medium opacity-60">{symbol}</span>
             <input
               id="debt-amount"
               type="number"
               inputmode={decimals > 0 ? 'decimal' : 'numeric'}
               min={decimals > 0 ? '0.01' : '1'}
               step={decimals > 0 ? '0.01' : '1'}
-              class="form-control"
+              class="grow"
               placeholder={decimals > 0 ? '0.00' : '0'}
               bind:value={amount}
               required
             />
-          </div>
-        </div>
-
-        <div class="mb-3">
-          <label for="debt-due-date" class="form-label fw-medium">
-            {t(lang, 'debts.dueDate')}
-            <span class="text-muted fw-normal">{t(lang, 'export.optional')}</span>
           </label>
-          <input id="debt-due-date" type="date" class="form-control" min={date} bind:value={dueDate} />
         </div>
 
         <div class="mb-4">
-          <label for="debt-note" class="form-label fw-medium">
+          <label for="debt-due-date" class="block text-sm font-medium mb-1.5">
+            {t(lang, 'debts.dueDate')}
+            <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
+          </label>
+          <input id="debt-due-date" type="date" class="input w-full" min={date} bind:value={dueDate} />
+        </div>
+
+        <div class="mb-6">
+          <label for="debt-note" class="block text-sm font-medium mb-1.5">
             {t(lang, 'tx.note')}
-            <span class="text-muted fw-normal">{t(lang, 'export.optional')}</span>
+            <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
           </label>
           <textarea
             id="debt-note"
-            class="form-control"
+            class="textarea w-full"
             rows="3"
             maxlength="500"
             placeholder={t(lang, 'debts.notePlaceholder')}
             bind:value={note}
           ></textarea>
-          <div class="form-text text-end">{note.trim().length}/500</div>
+          <span class="block text-xs text-base-content/60 text-end mt-1">{note.trim().length}/500</span>
         </div>
 
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           {#if isEdit}
             <button
               type="button"
-              class="btn btn-outline-danger"
+              class="btn btn-outline btn-error"
               disabled={saving || busy}
               onclick={() => (confirmAction = 'delete')}
             >
@@ -416,11 +417,11 @@
             <span></span>
           {/if}
 
-          <div class="d-flex align-items-center gap-2">
-            <a href="#/debts" class="btn btn-outline-secondary">{t(lang, 'tx.cancel')}</a>
+          <div class="flex items-center gap-2">
+            <a href="#/debts" class="btn btn-ghost">{t(lang, 'tx.cancel')}</a>
             <button type="submit" class="btn btn-primary" disabled={saving || busy}>
               {#if saving}
-                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
               {/if}
               {isEdit ? t(lang, 'tx.saveChanges') : t(lang, 'debts.save')}
             </button>

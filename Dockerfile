@@ -1,4 +1,4 @@
-# Stage 1: Build Svelte + Bootstrap 5 LIFF SPA
+# Stage 1: Build Svelte + Tailwind/daisyUI LIFF SPA
 FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
 

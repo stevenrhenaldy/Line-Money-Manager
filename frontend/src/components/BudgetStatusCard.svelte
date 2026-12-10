@@ -50,7 +50,7 @@
 
   function barColorClass(pct: number): string {
     if (pct >= 100) {
-      return 'bg-danger';
+      return 'bg-error';
     }
     if (pct >= 80) {
       return 'bg-warning';
@@ -60,12 +60,12 @@
 
   function badgeClass(pct: number): string {
     if (pct >= 100) {
-      return 'bg-danger-subtle text-danger';
+      return 'badge-error';
     }
     if (pct >= 80) {
-      return 'bg-warning-subtle text-warning';
+      return 'badge-warning';
     }
-    return 'bg-success-subtle text-success';
+    return 'badge-success';
   }
 
   function statusLabel(pct: number): string {
@@ -80,31 +80,31 @@
 </script>
 
 {#if hasBudgets}
-  <div class="card card-compact border-0 shadow-sm mb-3">
-    <div class="card-body p-3">
-      <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-        <h2 class="h6 fw-semibold mb-0">{t(lang, 'budget.title')}</h2>
+  <div class="card bg-base-100 shadow-sm mb-4">
+    <div class="p-4">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <h2 class="text-base font-semibold">{t(lang, 'budget.title')}</h2>
         {#if showManageLink}
-          <a href="#/settings" class="btn btn-outline-secondary btn-sm py-0 px-2 small">
+          <a href="#/settings" class="btn btn-xs btn-ghost">
             {t(lang, 'budget.manage')}
           </a>
         {/if}
       </div>
 
-      <div class="d-flex flex-column gap-3">
+      <div class="flex flex-col gap-4">
         {#each items as entry (entry.key)}
           {@const pct = Math.max(0, entry.item.percent)}
           {@const clampedPct = Math.min(100, pct)}
           {@const isExceeded = pct >= 100 || entry.item.remaining < 0}
           <div>
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1 small">
-              <div class="d-flex align-items-center gap-2 min-w-0">
-                <span class="fw-medium text-truncate">{entry.label}</span>
-                <span class="badge rounded-pill {badgeClass(pct)}">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1 text-sm">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-medium truncate">{entry.label}</span>
+                <span class="badge badge-sm badge-soft {badgeClass(pct)}">
                   {pct.toFixed(0)}% · {statusLabel(pct)}
                 </span>
               </div>
-              <span class="fw-semibold text-nowrap">
+              <span class="font-semibold amount">
                 {#if hideAmounts}
                   •••• / ••••
                 {:else}
@@ -114,7 +114,7 @@
             </div>
 
             <div
-              class="progress"
+              class="flex h-2 w-full overflow-hidden rounded-full bg-base-300"
               role="progressbar"
               aria-label={entry.label}
               aria-valuenow={Math.round(pct)}
@@ -123,13 +123,13 @@
               style="height: 8px;"
             >
               <div
-                class="progress-bar {barColorClass(pct)}"
+                class="h-full rounded-full {barColorClass(pct)}"
                 style="width: {clampedPct}%;"
               ></div>
             </div>
 
             {#if !hideAmounts}
-              <div class="small mt-1" class:text-danger={isExceeded} class:text-body-secondary={!isExceeded}>
+              <div class="text-sm mt-1 {isExceeded ? 'text-error' : 'text-base-content/60'}">
                 {#if isExceeded}
                   {t(lang, 'budget.overBy', {
                     amount: `${symbol}${formatNumber(Math.abs(entry.item.remaining), decimals)}`,

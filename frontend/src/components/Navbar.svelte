@@ -113,21 +113,21 @@
     <img
       src={user.picture_url}
       alt={user.display_name || t(lang, 'nav.userAvatar')}
-      class="rounded-circle avatar-img border"
+      class="size-7 rounded-full object-cover"
     />
   {:else}
     <span
-      class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center avatar-img small fw-semibold"
+      class="size-7 rounded-full bg-primary text-primary-content inline-flex items-center justify-center text-sm font-semibold"
     >
       {initial}
     </span>
   {/if}
 {/snippet}
 
-<nav class="navbar navbar-expand-md bg-body border-bottom shadow-sm sticky-top">
-  <div class="container navbar-container">
+<nav class="navbar bg-base-100 border-b border-base-300 sticky top-0 z-30">
+  <div class="w-full max-w-5xl mx-auto px-4 flex items-center gap-2 flex-wrap">
     <a
-      class="navbar-brand d-flex align-items-center gap-2 fw-semibold me-md-4"
+      class="flex shrink-0 items-center gap-2 font-semibold md:me-4"
       href="#/"
       onclick={closeMenus}
     >
@@ -138,15 +138,15 @@
         height="28"
         class="rounded"
       />
-      <span>{t(lang, 'app.title')}</span>
+      <!-- On narrow phones the logo alone leaves room for the ledger switcher. -->
+      <span class="hidden min-[420px]:inline">{t(lang, 'app.title')}</span>
     </a>
 
-    <ul class="navbar-nav d-none d-md-flex flex-row align-items-center gap-1 me-auto">
+    <ul class="menu menu-horizontal menu-sm gap-1 hidden md:flex me-auto">
       {#each desktopNavItems as item (item.route)}
-        <li class="nav-item">
+        <li>
           <a
-            class="nav-link nav-pill-link"
-            class:active={currentRoute === item.route}
+            class:menu-active={currentRoute === item.route}
             aria-current={currentRoute === item.route ? 'page' : undefined}
             href={item.href}
             onclick={closeMenus}
@@ -157,7 +157,7 @@
       {/each}
     </ul>
 
-    <div class="d-flex align-items-center gap-2 ms-auto">
+    <div class="flex min-w-0 items-center gap-1 ms-auto">
       {#if showLedgerSwitcher(ledgers)}
         <LedgerSwitcher {lang} {ledgers} onSwitch={onSwitchLedger} />
       {/if}
@@ -165,7 +165,7 @@
       <button
         id="theme-toggle-btn"
         type="button"
-        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center"
+        class="btn btn-sm btn-ghost btn-square"
         aria-label={themeToggleLabel}
         title={themeToggleLabel}
         onclick={() => toggleTheme()}
@@ -199,11 +199,11 @@
         {/if}
       </button>
 
-      <div class="position-relative d-none d-md-block" bind:this={userMenuContainer}>
+      <div class="relative hidden md:block" bind:this={userMenuContainer}>
         <button
           id="user-menu-btn"
           type="button"
-          class="btn btn-sm d-inline-flex align-items-center gap-1 rounded-pill border bg-body-tertiary px-2 py-1"
+          class="btn btn-sm btn-ghost gap-1 rounded-full px-1.5"
           aria-expanded={userMenuOpen}
           aria-haspopup="menu"
           aria-label={displayName}
@@ -217,7 +217,7 @@
             fill="currentColor"
             viewBox="0 0 16 16"
             aria-hidden="true"
-            class="text-body-secondary"
+            class="opacity-60"
           >
             <path
               fill-rule="evenodd"
@@ -228,17 +228,15 @@
 
         {#if userMenuOpen}
           <div
-            class="dropdown-menu dropdown-menu-end show shadow-sm mt-2"
+            class="absolute end-0 top-full mt-2 z-50 w-52 rounded-box bg-base-100 shadow-lg border border-base-300 p-1"
             role="menu"
-            style="min-width: 200px; top: 100%; right: 0; left: auto;"
           >
-            <div class="dropdown-header fw-semibold text-body text-truncate">
+            <div class="px-3 py-1.5 text-sm font-semibold truncate">
               {displayName}
             </div>
-            <hr class="dropdown-divider my-1" />
+            <hr class="my-1 border-base-300" />
             <a
-              class="dropdown-item"
-              class:active={currentRoute === 'settings'}
+              class="flex w-full items-center rounded-field px-3 py-2 text-sm text-start hover:bg-base-200 {currentRoute === 'settings' ? 'bg-primary/10 text-primary font-semibold' : ''}"
               href="#/settings"
               role="menuitem"
               onclick={closeMenus}
@@ -246,18 +244,17 @@
               {t(lang, 'nav.settings')}
             </a>
             <a
-              class="dropdown-item"
-              class:active={currentRoute === 'help'}
+              class="flex w-full items-center rounded-field px-3 py-2 text-sm text-start hover:bg-base-200 {currentRoute === 'help' ? 'bg-primary/10 text-primary font-semibold' : ''}"
               href="#/help"
               role="menuitem"
               onclick={closeMenus}
             >
               {t(lang, 'nav.help')}
             </a>
-            <hr class="dropdown-divider my-1" />
+            <hr class="my-1 border-base-300" />
             <button
               type="button"
-              class="dropdown-item text-danger"
+              class="flex w-full items-center rounded-field px-3 py-2 text-sm text-start text-error hover:bg-base-200"
               role="menuitem"
               onclick={handleLogoutClick}
             >
@@ -270,24 +267,35 @@
       <button
         id="mobile-menu-btn"
         type="button"
-        class="navbar-toggler d-md-none"
+        class="btn btn-sm btn-ghost btn-square md:hidden"
         aria-controls="mobileNavbarMenu"
         aria-expanded={mobileMenuOpen}
         aria-label={t(lang, 'nav.toggle')}
         onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
       >
-        <span class="navbar-toggler-icon"></span>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
       </button>
     </div>
 
     {#if mobileMenuOpen}
-      <div id="mobileNavbarMenu" class="w-100 d-md-none border-top mt-2 pt-2 pb-1">
-        <ul class="navbar-nav gap-1 mb-2">
+      <div id="mobileNavbarMenu" class="w-full md:hidden border-t border-base-300 mt-2 pt-2 pb-1">
+        <ul class="menu w-full gap-1 mb-2">
           {#each mobileNavItems as item (item.route)}
-            <li class="nav-item">
+            <li>
               <a
-                class="nav-link nav-pill-link"
-                class:active={currentRoute === item.route}
+                class:menu-active={currentRoute === item.route}
                 aria-current={currentRoute === item.route ? 'page' : undefined}
                 href={item.href}
                 onclick={closeMenus}
@@ -298,17 +306,17 @@
           {/each}
         </ul>
 
-        <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top">
-          <div class="d-flex align-items-center gap-2 min-w-0">
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-base-300">
+          <div class="flex items-center gap-2 min-w-0">
             {@render userAvatar()}
-            <span class="small fw-medium text-truncate" style="max-width: 180px;">
+            <span class="text-sm font-medium truncate max-w-[180px]">
               {displayName}
             </span>
           </div>
 
           <button
             type="button"
-            class="btn btn-outline-danger btn-sm flex-shrink-0"
+            class="btn btn-sm btn-outline btn-error shrink-0"
             onclick={handleLogoutClick}
           >
             {t(lang, 'nav.logout')}

@@ -89,49 +89,49 @@
   });
 </script>
 
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h1 class="h5 fw-semibold mb-0">{t(lang, 'help.title')}</h1>
-  <a href="#/" class="btn btn-outline-secondary btn-sm">{t(lang, 'help.backToDashboard')}</a>
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-lg font-semibold">{t(lang, 'help.title')}</h1>
+  <a href="#/" class="btn btn-sm">{t(lang, 'help.backToDashboard')}</a>
 </div>
 
-<div class="card card-compact border-0 shadow-sm mb-3">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-2">{t(lang, 'help.formatTitle')}</h2>
-    <div class="bg-body-tertiary border rounded px-3 py-2 mb-2">
-      <code class="fs-6 text-primary fw-semibold">{t(lang, 'help.formatPattern')}</code>
+<div class="card bg-base-100 shadow-sm mb-4">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-2">{t(lang, 'help.formatTitle')}</h2>
+    <div class="bg-base-200 border border-base-300 rounded-field px-4 py-2 mb-2">
+      <code class="font-mono text-base text-primary font-semibold">{t(lang, 'help.formatPattern')}</code>
     </div>
-    <p class="text-muted small mb-0">{t(lang, 'help.formatDesc')}</p>
+    <p class="text-sm text-base-content/60 mb-0">{t(lang, 'help.formatDesc')}</p>
   </div>
 </div>
 
-<div class="card card-compact border-0 shadow-sm mb-3">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-3">{t(lang, 'help.examplesTitle')}</h2>
-    <div class="list-group list-group-flush">
+<div class="card bg-base-100 shadow-sm mb-4">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-4">{t(lang, 'help.examplesTitle')}</h2>
+    <div class="flex flex-col">
       {#each examples as ex (ex.input)}
-        <div class="list-group-item px-0 py-2">
-          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-            <code class="bg-body-tertiary border rounded px-2 py-1 text-body fw-medium">{ex.input}</code>
+        <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <code class="font-mono text-sm bg-base-200 rounded px-1.5 py-0.5 font-medium">{ex.input}</code>
             <span
-              class="badge rounded-pill"
-              class:text-bg-success={ex.isIncome}
-              class:text-bg-danger={!ex.isIncome}
+              class="badge badge-sm"
+              class:badge-success={ex.isIncome}
+              class:badge-error={!ex.isIncome}
             >
               {t(lang, ex.isIncome ? 'help.exTypeIncome' : 'help.exTypeExpense')}
             </span>
           </div>
-          <div class="d-flex flex-wrap gap-3 small text-muted">
+          <div class="flex flex-wrap gap-4 text-sm text-base-content/60">
             <span>
               {t(lang, 'help.exCategory')}:
-              <strong class="text-body fw-medium">{translateCategory(lang, ex.categoryKey)}</strong>
+              <strong class="text-base-content font-medium">{translateCategory(lang, ex.categoryKey)}</strong>
             </span>
             <span>
               {t(lang, 'help.exAmount')}:
-              <strong class="text-body fw-medium">{ex.amount}</strong>
+              <strong class="text-base-content font-medium">{ex.amount}</strong>
             </span>
             <span>
               {t(lang, 'help.exNote')}:
-              <strong class="text-body fw-medium">{ex.note}</strong>
+              <strong class="text-base-content font-medium">{ex.note}</strong>
             </span>
           </div>
         </div>
@@ -140,27 +140,27 @@
   </div>
 </div>
 
-<div class="card card-compact border-0 shadow-sm mb-3">
-  <div class="card-body p-3 p-sm-4">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-      <h2 class="h6 fw-semibold mb-0">{t(lang, 'help.aliasesTitle')}</h2>
-      <a href="#/settings" class="btn btn-outline-primary btn-sm">
+<div class="card bg-base-100 shadow-sm mb-4">
+  <div class="p-4 sm:p-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <h2 class="text-base font-semibold">{t(lang, 'help.aliasesTitle')}</h2>
+      <a href="#/settings" class="btn btn-outline btn-primary btn-sm">
         {t(lang, 'help.manageAliasesBtn')}
       </a>
     </div>
-    <p class="text-muted small mb-3">{t(lang, 'help.aliasesDesc')}</p>
+    <p class="text-sm text-base-content/60 mb-4">{t(lang, 'help.aliasesDesc')}</p>
 
     {#if loading}
-      <div class="py-3 text-center text-muted small">
-        <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-          <span class="visually-hidden">{t(lang, 'help.loadingCategories')}</span>
-        </div>
+      <div class="py-4 text-center text-sm text-base-content/60 flex items-center justify-center gap-2">
+        <span class="loading loading-spinner loading-sm text-primary" role="status">
+          <span class="sr-only">{t(lang, 'help.loadingCategories')}</span>
+        </span>
         <span>{t(lang, 'help.loadingCategories')}</span>
       </div>
     {:else if loadError}
-      <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-0" role="alert">
-        <span class="small">{loadError}</span>
-        <button type="button" class="btn btn-outline-danger btn-sm" onclick={() => loadCategories()}>
+      <div class="alert alert-error alert-soft flex items-center justify-between gap-2 mb-0" role="alert">
+        <span class="text-sm">{loadError}</span>
+        <button type="button" class="btn btn-outline btn-error btn-sm" onclick={() => loadCategories()}>
           {t(lang, 'dashboard.retry')}
         </button>
       </div>
@@ -170,32 +170,32 @@
         { labelKey: 'help.exTypeIncome', isIncome: true, items: incomeCategories },
       ] as group (group.labelKey)}
         {#if group.items.length > 0}
-          <div class:mb-3={!group.isIncome}>
-            <div class="small fw-semibold text-uppercase text-muted mb-2">
+          <div class:mb-4={!group.isIncome}>
+            <div class="text-sm font-semibold uppercase text-base-content/60 mb-2">
               {t(lang, group.labelKey)}
             </div>
-            <div class="list-group list-group-flush">
+            <div class="flex flex-col">
               {#each group.items as cat (cat.id)}
-                <div class="list-group-item px-0 py-2">
-                  <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span
-                      class="badge rounded-pill"
-                      class:text-bg-success={group.isIncome}
-                      class:text-bg-danger={!group.isIncome}
+                      class="badge badge-sm"
+                      class:badge-success={group.isIncome}
+                      class:badge-error={!group.isIncome}
                     >
                       {t(lang, group.labelKey)}
                     </span>
-                    <span class="fw-medium">{translateCategory(lang, cat.name)}</span>
+                    <span class="font-medium">{translateCategory(lang, cat.name)}</span>
                     {#if cat.user_id != null}
-                      <span class="badge bg-body-secondary text-body border fw-normal">
+                      <span class="badge badge-sm badge-ghost font-normal">
                         {t(lang, 'help.customBadge')}
                       </span>
                     {/if}
                   </div>
                   {#if cat.aliases && cat.aliases.length > 0}
-                    <div class="d-flex flex-wrap gap-1 mt-2">
+                    <div class="flex flex-wrap gap-1 mt-2">
                       {#each cat.aliases as alias (alias)}
-                        <span class="badge rounded-pill bg-body-secondary text-body border fw-normal">
+                        <span class="badge badge-sm badge-ghost">
                           {alias}
                         </span>
                       {/each}
@@ -211,39 +211,39 @@
   </div>
 </div>
 
-<div class="card card-compact border-0 shadow-sm mb-3">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-3">{t(lang, 'help.commandsTitle')}</h2>
-    <div class="list-group list-group-flush">
-      <div class="list-group-item px-0 py-2">
-        <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
-          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">report</code>
-          <span class="text-muted small">/</span>
-          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">summary</code>
-          <span class="text-muted small">(<code>報表</code> / <code>laporan</code>)</span>
+<div class="card bg-base-100 shadow-sm mb-4">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-4">{t(lang, 'help.commandsTitle')}</h2>
+    <div class="flex flex-col">
+      <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
+        <div class="flex flex-wrap items-center gap-1 mb-1">
+          <code class="font-mono text-sm bg-base-200 rounded px-1.5 py-0.5">report</code>
+          <span class="text-sm text-base-content/60">/</span>
+          <code class="font-mono text-sm bg-base-200 rounded px-1.5 py-0.5">summary</code>
+          <span class="text-sm text-base-content/60">(<code class="font-mono text-sm bg-base-200 rounded px-1.5 py-0.5">報表</code> / <code class="font-mono text-sm bg-base-200 rounded px-1.5 py-0.5">laporan</code>)</span>
         </div>
-        <div class="small text-muted">{t(lang, 'help.cmdReportDesc')}</div>
+        <div class="text-sm text-base-content/60">{t(lang, 'help.cmdReportDesc')}</div>
       </div>
 
-      <div class="list-group-item px-0 py-2">
+      <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
         <div class="mb-1">
-          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">!cancel</code>
+          <code class="font-mono text-sm bg-base-200 rounded px-1.5 py-0.5">!cancel</code>
         </div>
-        <div class="small text-muted">{t(lang, 'help.cmdCancelDesc')}</div>
+        <div class="text-sm text-base-content/60">{t(lang, 'help.cmdCancelDesc')}</div>
       </div>
 
-      <div class="list-group-item px-0 py-2">
+      <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
         <div class="mb-1">
-          <code class="bg-body-tertiary border rounded px-2 py-0 text-body">help</code>
+          <code class="font-mono text-sm bg-base-200 rounded px-1.5 py-0.5">help</code>
         </div>
-        <div class="small text-muted">{t(lang, 'help.cmdHelpDesc')}</div>
+        <div class="text-sm text-base-content/60">{t(lang, 'help.cmdHelpDesc')}</div>
       </div>
 
-      <div class="list-group-item px-0 py-2">
+      <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
         <div class="mb-1">
-          <span class="badge text-bg-secondary">{t(lang, 'help.cmdUndoTitle')}</span>
+          <span class="badge badge-neutral">{t(lang, 'help.cmdUndoTitle')}</span>
         </div>
-        <div class="small text-muted">{t(lang, 'help.cmdUndoDesc')}</div>
+        <div class="text-sm text-base-content/60">{t(lang, 'help.cmdUndoDesc')}</div>
       </div>
     </div>
   </div>

@@ -48,9 +48,15 @@ function resolveTheme(mode: ThemeMode): ResolvedTheme {
   return 'light';
 }
 
+/** daisyUI theme names defined in app.css. */
+const DAISY_THEMES: Record<ResolvedTheme, string> = {
+  light: 'lmm-light',
+  dark: 'lmm-dark',
+};
+
 function applyTheme(resolved: ResolvedTheme): void {
   if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-bs-theme', resolved);
+    document.documentElement.setAttribute('data-theme', DAISY_THEMES[resolved]);
   }
 }
 

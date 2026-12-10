@@ -142,44 +142,44 @@
   }
 </script>
 
-<div class="card card-compact border-0 shadow-sm">
-  <div class="card-body p-3 p-sm-4">
-    <h2 class="h6 fw-semibold mb-1">{t(lang, 'ledgers.title')}</h2>
-    <p class="text-body-secondary small mb-3">{t(lang, 'ledgers.subtitle')}</p>
+<div class="card bg-base-100 shadow-sm">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-1">{t(lang, 'ledgers.title')}</h2>
+    <p class="text-sm text-base-content/60 mb-4">{t(lang, 'ledgers.subtitle')}</p>
 
     {#if errorMessage}
-      <div class="alert alert-danger small py-2 mb-3" role="alert">{errorMessage}</div>
+      <div class="alert alert-error alert-soft text-sm py-2 mb-4" role="alert">{errorMessage}</div>
     {/if}
     {#if successMessage}
-      <div class="alert alert-success small py-2 mb-3" role="status">{successMessage}</div>
+      <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="status">{successMessage}</div>
     {/if}
 
-    <div class="list-group list-group-flush mb-4">
+    <div class="flex flex-col mb-6">
       {#each ledgers as ledger (ledger.id)}
-        <div class="list-group-item px-0 py-2">
+        <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
           {#if editingId === ledger.id}
-            <div class="row g-2 align-items-end">
-              <div class="col-12 col-sm-5">
-                <label for={`ledger-name-${ledger.id}`} class="form-label small fw-medium mb-1">
+            <div class="grid grid-cols-12 gap-2 items-end">
+              <div class="col-span-12 sm:col-span-5">
+                <label for={`ledger-name-${ledger.id}`} class="block text-xs font-medium mb-1">
                   {t(lang, 'ledgers.nameLabel')}
                 </label>
                 <input
                   id={`ledger-name-${ledger.id}`}
                   type="text"
-                  class="form-control form-control-sm"
+                  class="input input-sm w-full"
                   maxlength={LEDGER_NAME_MAX}
                   placeholder={ledger.currency_code}
                   bind:value={editName}
                   disabled={busyId === ledger.id}
                 />
               </div>
-              <div class="col-12 col-sm-4">
-                <label for={`ledger-currency-${ledger.id}`} class="form-label small fw-medium mb-1">
+              <div class="col-span-12 sm:col-span-4">
+                <label for={`ledger-currency-${ledger.id}`} class="block text-xs font-medium mb-1">
                   {t(lang, 'ledgers.currencyLabel')}
                 </label>
                 <select
                   id={`ledger-currency-${ledger.id}`}
-                  class="form-select form-select-sm"
+                  class="select select-sm w-full"
                   bind:value={editCurrencyId}
                   disabled={busyId === ledger.id}
                 >
@@ -188,10 +188,10 @@
                   {/each}
                 </select>
               </div>
-              <div class="col-12 col-sm-3 d-flex gap-2">
+              <div class="col-span-12 sm:col-span-3 flex gap-2">
                 <button
                   type="button"
-                  class="btn btn-primary btn-sm flex-fill"
+                  class="btn btn-primary btn-sm flex-1"
                   disabled={busyId === ledger.id}
                   onclick={() => saveEdit(ledger)}
                 >
@@ -199,17 +199,17 @@
                 </button>
                 <button
                   type="button"
-                  class="btn btn-outline-secondary btn-sm flex-fill"
+                  class="btn btn-sm flex-1"
                   disabled={busyId === ledger.id}
                   onclick={() => (editingId = null)}
                 >
                   {t(lang, 'ledgers.cancel')}
                 </button>
               </div>
-              <div class="col-12">
-                <div class="form-text small mt-0">{t(lang, 'ledgers.currencyChangeHint')}</div>
+              <div class="col-span-12">
+                <span class="block text-xs text-base-content/60">{t(lang, 'ledgers.currencyChangeHint')}</span>
               </div>
-              <div class="col-12">
+              <div class="col-span-12">
                 <HideCentsCheck
                   {lang}
                   id={`ledger-hide-cents-${ledger.id}`}
@@ -220,29 +220,27 @@
               </div>
             </div>
           {:else}
-            <div
-              class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2"
-            >
-              <div class="min-w-0 d-flex align-items-center gap-2 flex-wrap">
-                <span class="fw-medium small text-break" class:text-body-secondary={ledger.archived}>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="min-w-0 flex items-center gap-2 flex-wrap">
+                <span class="font-medium text-sm break-words {ledger.archived ? 'text-base-content/60' : ''}">
                   {ledgerLabel(lang, ledger.display_name)}
                 </span>
-                <span class="badge text-bg-secondary-subtle text-secondary-emphasis">{currencyText(ledger)}</span>
+                <span class="badge badge-ghost badge-sm">{currencyText(ledger)}</span>
                 {#if ledger.active}
-                  <span class="badge text-bg-primary">{t(lang, 'ledgers.active')}</span>
+                  <span class="badge badge-primary badge-sm">{t(lang, 'ledgers.active')}</span>
                 {/if}
                 {#if ledger.line_default}
-                  <span class="badge text-bg-success">{t(lang, 'ledgers.lineBadge')}</span>
+                  <span class="badge badge-success badge-sm">{t(lang, 'ledgers.lineBadge')}</span>
                 {/if}
                 {#if ledger.archived}
-                  <span class="badge text-bg-light border">{t(lang, 'ledgers.archivedBadge')}</span>
+                  <span class="badge badge-ghost badge-sm border border-base-300">{t(lang, 'ledgers.archivedBadge')}</span>
                 {/if}
               </div>
-              <div class="d-flex flex-wrap gap-1 flex-shrink-0">
+              <div class="flex flex-wrap gap-1 shrink-0">
                 {#if !ledger.active && !ledger.archived}
                   <button
                     type="button"
-                    class="btn btn-outline-primary btn-sm"
+                    class="btn btn-outline btn-primary btn-sm"
                     disabled={busyId !== null}
                     onclick={() => use(ledger)}
                   >
@@ -252,7 +250,7 @@
                 {#if !ledger.line_default && !ledger.archived}
                   <button
                     type="button"
-                    class="btn btn-outline-success btn-sm"
+                    class="btn btn-soft btn-success btn-sm"
                     disabled={busyId !== null}
                     onclick={() => useForLine(ledger)}
                   >
@@ -261,7 +259,7 @@
                 {/if}
                 <button
                   type="button"
-                  class="btn btn-outline-secondary btn-sm"
+                  class="btn btn-sm"
                   disabled={busyId !== null}
                   onclick={() => startEdit(ledger)}
                 >
@@ -270,7 +268,7 @@
                 {#if !ledger.active && !ledger.line_default}
                   <button
                     type="button"
-                    class="btn btn-outline-secondary btn-sm"
+                    class="btn btn-sm"
                     disabled={busyId !== null}
                     onclick={() => setArchived(ledger, !ledger.archived)}
                   >
