@@ -26,36 +26,24 @@
   let mobileMenuOpen = $state(false);
   let userMenuContainer = $state<HTMLDivElement | undefined>(undefined);
 
-  const primaryNavItems = [
-    { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
-    { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
-    { route: 'debts', href: '#/debts', labelKey: 'nav.debts' },
-    { route: 'export', href: '#/export', labelKey: 'nav.export' },
-  ] as const;
+  const isTwdUser = $derived(user.currency_code === 'TWD');
 
+  /** Main sections, left to right. Invoices (Taiwan e-invoices) only for TWD ledgers. */
+  const primaryNavItems = $derived(
+    [
+      { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
+      { route: 'debts', href: '#/debts', labelKey: 'nav.debts' },
+      { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
+      { route: 'invoices', href: '#/invoices', labelKey: 'nav.invoices' },
+    ].filter((item) => isTwdUser || item.route !== 'invoices'),
+  );
+
+  /** Less frequent pages: the avatar menu on desktop, below the main links on phones. */
   const secondaryNavItems = [
-    { route: 'invoices', href: '#/invoices', labelKey: 'nav.invoices' },
+    { route: 'export', href: '#/export', labelKey: 'nav.export' },
     { route: 'settings', href: '#/settings', labelKey: 'nav.settings' },
     { route: 'help', href: '#/help', labelKey: 'nav.help' },
   ] as const;
-
-  const isTwdUser = $derived(user.currency_code === 'TWD');
-  const desktopNavItems = $derived(
-    isTwdUser
-      ? [
-          { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
-          { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
-          { route: 'debts', href: '#/debts', labelKey: 'nav.debts' },
-          { route: 'invoices', href: '#/invoices', labelKey: 'nav.invoices' },
-          { route: 'export', href: '#/export', labelKey: 'nav.export' },
-        ]
-      : [...primaryNavItems],
-  );
-  const mobileNavItems = $derived(
-    isTwdUser
-      ? [...primaryNavItems, ...secondaryNavItems]
-      : [...primaryNavItems, ...secondaryNavItems.filter((item) => item.route !== 'invoices')],
-  );
 
   function closeMenus() {
     userMenuOpen = false;
@@ -143,7 +131,7 @@
     </a>
 
     <ul class="menu menu-horizontal menu-sm gap-1 hidden md:flex me-auto">
-      {#each desktopNavItems as item (item.route)}
+      {#each primaryNavItems as item (item.route)}
         <li>
           <a
             class:menu-active={currentRoute === item.route}
@@ -235,22 +223,17 @@
               {displayName}
             </div>
             <hr class="my-1 border-base-300" />
-            <a
-              class="flex w-full items-center rounded-field px-3 py-2 text-sm text-start hover:bg-base-200 {currentRoute === 'settings' ? 'bg-primary/10 text-primary font-semibold' : ''}"
-              href="#/settings"
-              role="menuitem"
-              onclick={closeMenus}
-            >
-              {t(lang, 'nav.settings')}
-            </a>
-            <a
-              class="flex w-full items-center rounded-field px-3 py-2 text-sm text-start hover:bg-base-200 {currentRoute === 'help' ? 'bg-primary/10 text-primary font-semibold' : ''}"
-              href="#/help"
-              role="menuitem"
-              onclick={closeMenus}
-            >
-              {t(lang, 'nav.help')}
-            </a>
+            {#each secondaryNavItems as item (item.route)}
+              <a
+                class="flex w-full items-center rounded-field px-3 py-2 text-sm text-start hover:bg-base-200 {currentRoute === item.route ? 'bg-primary/10 text-primary font-semibold' : ''}"
+                href={item.href}
+                role="menuitem"
+                aria-current={currentRoute === item.route ? 'page' : undefined}
+                onclick={closeMenus}
+              >
+                {t(lang, item.labelKey)}
+              </a>
+            {/each}
             <hr class="my-1 border-base-300" />
             <button
               type="button"
@@ -291,8 +274,23 @@
 
     {#if mobileMenuOpen}
       <div id="mobileNavbarMenu" class="w-full md:hidden border-t border-base-300 mt-2 pt-2 pb-1">
-        <ul class="menu w-full gap-1 mb-2">
-          {#each mobileNavItems as item (item.route)}
+        <ul class="menu w-full gap-1">
+          {#each primaryNavItems as item (item.route)}
+            <li>
+              <a
+                class:menu-active={currentRoute === item.route}
+                aria-current={currentRoute === item.route ? 'page' : undefined}
+                href={item.href}
+                onclick={closeMenus}
+              >
+                {t(lang, item.labelKey)}
+              </a>
+            </li>
+          {/each}
+        </ul>
+
+        <ul class="menu w-full gap-1 mt-2 pt-2 border-t border-base-300 mb-2">
+          {#each secondaryNavItems as item (item.route)}
             <li>
               <a
                 class:menu-active={currentRoute === item.route}
