@@ -27,15 +27,53 @@ func isDebtListCommand(text string) bool {
 	}
 }
 
-func parseDebtDirectionVerb(tok string) (string, bool) {
-	switch strings.ToLower(strings.TrimSpace(tok)) {
-	case "lent", "lend", "借出", "借給", "pinjamkan", "piutang":
-		return model.DebtDirectionLent, true
-	case "borrowed", "borrow", "借入", "欠", "pinjam", "hutang":
-		return model.DebtDirectionBorrowed, true
-	default:
-		return "", false
+// debtDirectionPhrases maps the words that start a lending or borrowing message to
+// its direction. Phrases may be one or two words; longer phrases are matched first.
+// Indonesian covers the everyday spoken forms: pinjem/pinjam, -in/-kan for lending,
+// di- for "was lent to me", and kasih pinjam / kasbon.
+var debtDirectionPhrases = map[string]string{
+	// Lent: I lend money to someone.
+	"lent": model.DebtDirectionLent, "lend": model.DebtDirectionLent,
+	"借出": model.DebtDirectionLent, "借給": model.DebtDirectionLent,
+	"pinjamkan": model.DebtDirectionLent, "pinjemkan": model.DebtDirectionLent,
+	"pinjamin": model.DebtDirectionLent, "pinjemin": model.DebtDirectionLent,
+	"minjamin": model.DebtDirectionLent, "minjemin": model.DebtDirectionLent,
+	"meminjamkan": model.DebtDirectionLent, "piutang": model.DebtDirectionLent,
+	"utangin": model.DebtDirectionLent, "hutangin": model.DebtDirectionLent,
+	"ngutangin":    model.DebtDirectionLent,
+	"kasih pinjam": model.DebtDirectionLent, "kasih pinjem": model.DebtDirectionLent,
+	"kasi pinjam": model.DebtDirectionLent, "kasi pinjem": model.DebtDirectionLent,
+	"kasih utang": model.DebtDirectionLent, "kasih hutang": model.DebtDirectionLent,
+
+	// Borrowed: I borrow money from someone.
+	"borrowed": model.DebtDirectionBorrowed, "borrow": model.DebtDirectionBorrowed,
+	"借入": model.DebtDirectionBorrowed, "欠": model.DebtDirectionBorrowed,
+	"pinjam": model.DebtDirectionBorrowed, "pinjem": model.DebtDirectionBorrowed,
+	"minjam": model.DebtDirectionBorrowed, "minjem": model.DebtDirectionBorrowed,
+	"meminjam":   model.DebtDirectionBorrowed,
+	"dipinjamin": model.DebtDirectionBorrowed, "dipinjemin": model.DebtDirectionBorrowed,
+	"dipinjamkan": model.DebtDirectionBorrowed, "dipinjemkan": model.DebtDirectionBorrowed,
+	"hutang": model.DebtDirectionBorrowed, "utang": model.DebtDirectionBorrowed,
+	"ngutang": model.DebtDirectionBorrowed, "kasbon": model.DebtDirectionBorrowed,
+	"dikasih pinjam": model.DebtDirectionBorrowed, "dikasih pinjem": model.DebtDirectionBorrowed,
+	"dikasi pinjam": model.DebtDirectionBorrowed, "dikasi pinjem": model.DebtDirectionBorrowed,
+}
+
+// parseDebtDirection reads the lending or borrowing phrase at the start of fields and
+// returns its direction and how many words it used.
+func parseDebtDirection(fields []string) (dir string, words int, ok bool) {
+	if len(fields) >= 2 {
+		phrase := strings.ToLower(fields[0] + " " + fields[1])
+		if dir, ok := debtDirectionPhrases[phrase]; ok {
+			return dir, 2, true
+		}
 	}
+	if len(fields) >= 1 {
+		if dir, ok := debtDirectionPhrases[strings.ToLower(fields[0])]; ok {
+			return dir, 1, true
+		}
+	}
+	return "", 0, false
 }
 
 // ParseDebtQuickEntry parses single-line lending/borrowing messages such as:
@@ -43,6 +81,7 @@ func parseDebtDirectionVerb(tok string) (string, bool) {
 //   - "borrowed Bob 300 taxi"
 //   - "借出 Alex 500 晚餐" / "借入 Bob 300 計程車"
 //   - "pinjamkan Alex 500 makan" / "pinjam Bob 300 taksi"
+//   - "pinjemin Alex 500" / "kasih pinjam Alex 500" / "kasbon 300 Bob"
 func ParseDebtQuickEntry(text string) (*DebtQuickEntry, bool) {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" || strings.ContainsAny(trimmed, "\r\n") {
@@ -50,16 +89,15 @@ func ParseDebtQuickEntry(text string) (*DebtQuickEntry, bool) {
 	}
 
 	fields := strings.Fields(trimmed)
-	if len(fields) < 3 {
-		return nil, false
-	}
-
-	dir, ok := parseDebtDirectionVerb(fields[0])
+	dir, words, ok := parseDebtDirection(fields)
 	if !ok {
 		return nil, false
 	}
 
-	rest := fields[1:]
+	rest := fields[words:]
+	if len(rest) < 2 {
+		return nil, false
+	}
 	// Format A: <verb> <person> <amount> [note...]
 	if amt, _, _, ok := parseAmountToken(rest[1]); ok && amt > 0 {
 		person := strings.TrimSpace(rest[0])
