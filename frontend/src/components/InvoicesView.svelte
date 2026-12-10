@@ -504,17 +504,19 @@
         {/if}
       {:else if !loading && !loadError}
         <div class="alert py-2 px-3 text-sm" class:mb-4={Boolean(fallbackDraw)} class:mb-0={!fallbackDraw} role="status">
-          <div>{t(lang, 'invoices.notDrawnYet')}</div>
-          {#if nextDrawInfo.daysLeft > 0}
-            <div class="font-semibold text-primary mt-1" id="next-draw-countdown">
-              {t(lang, 'invoices.nextDrawCountdown', { date: nextDrawInfo.dateStr })}
-              <span class="badge badge-sm badge-primary badge-soft ms-1">{t(lang, 'invoices.daysLeft', { days: nextDrawInfo.daysLeft })}</span>
-            </div>
-          {:else if nextDrawInfo.daysLeft === 0}
-            <div class="font-semibold text-success mt-1" id="next-draw-countdown">
-              {t(lang, 'invoices.nextDrawToday', { date: nextDrawInfo.dateStr })}
-            </div>
-          {/if}
+          <div class="min-w-0">
+            <div>{t(lang, 'invoices.notDrawnYet')}</div>
+            {#if nextDrawInfo.daysLeft > 0}
+              <div class="flex flex-wrap items-center gap-x-1 gap-y-1 font-semibold text-primary mt-1" id="next-draw-countdown">
+                {t(lang, 'invoices.nextDrawCountdown', { date: nextDrawInfo.dateStr })}
+                <span class="badge badge-sm badge-primary badge-soft">{t(lang, 'invoices.daysLeft', { days: nextDrawInfo.daysLeft })}</span>
+              </div>
+            {:else if nextDrawInfo.daysLeft === 0}
+              <div class="font-semibold text-success mt-1" id="next-draw-countdown">
+                {t(lang, 'invoices.nextDrawToday', { date: nextDrawInfo.dateStr })}
+              </div>
+            {/if}
+          </div>
         </div>
 
         {#if fallbackDraw}

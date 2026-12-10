@@ -112,7 +112,7 @@
   {/if}
 {/snippet}
 
-<nav class="navbar bg-base-100 border-b border-base-300 sticky top-0 z-30">
+<nav class="navbar app-navbar bg-base-100 border-b border-base-300 sticky top-0 z-30">
   <div class="w-full max-w-5xl mx-auto px-4 flex items-center gap-2 flex-wrap">
     <a
       class="flex shrink-0 items-center gap-2 font-semibold md:me-4"
