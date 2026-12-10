@@ -189,3 +189,59 @@ func TestParseQuickEntry_IgnoresMultilineAndLiffSummaries(t *testing.T) {
 		t.Fatalf("expected isLiffSharedMessage(%q) = false", "lunch 120")
 	}
 }
+
+// TestParseAmountTokenSeparators covers Indonesian (50.000, 12,50) and Taiwan/US
+// (50,000, 12.50) number styles.
+func TestParseAmountTokenSeparators(t *testing.T) {
+	tests := []struct {
+		in     string
+		want   float64
+		wantOK bool
+	}{
+		// Plain and Taiwan/US style
+		{"150", 150, true},
+		{"12.50", 12.5, true},
+		{"1,200", 1200, true},
+		{"1,500,000", 1500000, true},
+		{"10,000.50", 10000.5, true},
+		{"NT$1,200", 1200, true},
+		// Indonesian style
+		{"50.000", 50000, true},
+		{"Rp50.000", 50000, true},
+		{"1.500.000", 1500000, true},
+		{"10.000,50", 10000.5, true},
+		{"12,50", 12.5, true},
+		{"12,5", 12.5, true},
+		// Edge cases
+		{"0.500", 0.5, true},
+		{"0,50", 0.5, true},
+		{"1.2345", 1.23, true},
+		{"1.5.0", 0, false},
+		{"1,000.000,5", 0, false},
+		{"10.00,5", 0, false},
+		{"0912345678", 0, false},
+		{"12:30", 0, false},
+	}
+	for _, tc := range tests {
+		got, _, _, ok := parseAmountToken(tc.in)
+		if ok != tc.wantOK || (ok && got != tc.want) {
+			t.Errorf("parseAmountToken(%q) = %v, %v; want %v, %v", tc.in, got, ok, tc.want, tc.wantOK)
+		}
+	}
+}
+
+// TestParseIndonesianAmountsInMessages checks whole chat messages and IOUs.
+func TestParseIndonesianAmountsInMessages(t *testing.T) {
+	entry, ok := ParseQuickEntry("makan 25.000")
+	if !ok || entry.Amount != 25000 {
+		t.Fatalf("makan 25.000 = %+v ok=%v, want 25000", entry, ok)
+	}
+	entry, ok = ParseQuickEntry("bensin Rp1.250.000 full tank")
+	if !ok || entry.Amount != 1250000 {
+		t.Fatalf("bensin Rp1.250.000 = %+v ok=%v, want 1250000", entry, ok)
+	}
+	debt, ok := ParseDebtQuickEntry("pinjem joel 50.000")
+	if !ok || debt.Amount != 50000 {
+		t.Fatalf("pinjem joel 50.000 = %+v ok=%v, want 50000", debt, ok)
+	}
+}

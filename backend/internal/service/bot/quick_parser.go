@@ -176,8 +176,8 @@ func parseAmountToken(tok string) (amount float64, explicitType *model.Transacti
 		}
 	}
 
-	s = strings.TrimSpace(strings.ReplaceAll(s, ",", ""))
-	if s == "" {
+	s, ok = normalizeAmountSeparators(strings.TrimSpace(s))
+	if !ok || s == "" {
 		return 0, nil, false, false
 	}
 
@@ -252,4 +252,69 @@ func buildNote(startWords, endWords []string) string {
 	default:
 		return strings.Join(startWords, " ")
 	}
+}
+
+// normalizeAmountSeparators turns an amount written with "." or "," separators into
+// plain "1234.5" form. It decides by the number's shape, so Indonesian (50.000,
+// 10.000,50) and Taiwan/US (50,000, 10,000.50) styles both work:
+//   - both separators: the last one is the decimal point ("10.000,50" -> 10000.50)
+//   - one separator used twice or more: thousands ("1.500.000" -> 1500000)
+//   - one separator followed by exactly 3 digits: thousands ("50.000" -> 50000),
+//     unless the whole part is 0 ("0.500" -> 0.5)
+//   - one separator followed by 1, 2 or 4+ digits: decimal ("12,50" -> 12.50)
+//
+// Thousands groups must be exactly 3 digits, so "1.5.0" is not an amount.
+func normalizeAmountSeparators(s string) (string, bool) {
+	lastDot := strings.LastIndex(s, ".")
+	lastComma := strings.LastIndex(s, ",")
+
+	switch {
+	case lastDot < 0 && lastComma < 0:
+		return s, true
+
+	case lastDot >= 0 && lastComma >= 0:
+		decimalSep, thousandsSep := ".", ","
+		if lastComma > lastDot {
+			decimalSep, thousandsSep = ",", "."
+		}
+		cut := strings.LastIndex(s, decimalSep)
+		whole, frac := s[:cut], s[cut+1:]
+		if strings.Contains(frac, thousandsSep) || strings.Contains(whole, decimalSep) {
+			return "", false
+		}
+		whole, ok := joinThousands(whole, thousandsSep)
+		if !ok {
+			return "", false
+		}
+		return whole + "." + frac, true
+	}
+
+	sep := "."
+	if lastComma >= 0 {
+		sep = ","
+	}
+	if strings.Count(s, sep) >= 2 {
+		return joinThousands(s, sep)
+	}
+	cut := strings.Index(s, sep)
+	whole, frac := s[:cut], s[cut+1:]
+	if len(frac) == 3 && whole != "0" && whole != "" {
+		return whole + frac, true
+	}
+	return whole + "." + frac, true
+}
+
+// joinThousands removes thousands separators after checking each group after the
+// first has exactly 3 digits.
+func joinThousands(s, sep string) (string, bool) {
+	groups := strings.Split(s, sep)
+	if groups[0] == "" {
+		return "", false
+	}
+	for _, g := range groups[1:] {
+		if len(g) != 3 {
+			return "", false
+		}
+	}
+	return strings.Join(groups, ""), true
 }
