@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"gorm.io/datatypes"
 )
 
@@ -20,20 +23,20 @@ type fakeTxSearcher struct {
 	err     error
 
 	called     bool
-	userID     uint64
-	ledgerID   uint64
+	userID     uuid.UUID
+	ledgerID   uuid.UUID
 	query      string
 	txType     *model.TransactionType
-	categoryID *uint64
+	categoryID *uuid.UUID
 	limit      int
 }
 
 func (f *fakeTxSearcher) SearchCompleted(
 	_ context.Context,
-	userID, ledgerID uint64,
+	userID, ledgerID uuid.UUID,
 	query string,
 	txType *model.TransactionType,
-	categoryID *uint64,
+	categoryID *uuid.UUID,
 	limit int,
 ) ([]model.Transaction, error) {
 	f.called = true
@@ -146,11 +149,11 @@ func TestSearchService_IndexTransaction(t *testing.T) {
 	}
 	svc.IndexTransactionAsync(nil)
 
-	catID := uint64(9)
+	catID := testutil.UUID(9)
 	txDate := time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC)
 	tx := &model.Transaction{
-		ID:         42,
-		UserID:     7,
+		ID:         testutil.UUID(42),
+		UserID:     testutil.UUID(7),
 		Type:       model.TypeExpense,
 		CategoryID: &catID,
 		Category: &model.Category{
@@ -175,7 +178,7 @@ func TestSearchService_IndexTransaction(t *testing.T) {
 		t.Fatalf("expected 1 indexed doc, got %d", len(gotDocs))
 	}
 	doc := gotDocs[0]
-	if doc.ID != 42 || doc.UserID != 7 || doc.Type != model.TypeExpense || doc.CategoryID != 9 ||
+	if doc.ID != testutil.UUID(42) || doc.UserID != testutil.UUID(7) || doc.Type != model.TypeExpense || doc.CategoryID != testutil.UUID(9) ||
 		doc.CategoryName != "Coffee" || !reflect.DeepEqual(doc.CategoryAliases, []string{"cafe", "latte"}) ||
 		doc.Amount != 125.5 || doc.Date != "2026-03-15" || doc.Note != "oat latte" {
 		t.Fatalf("unexpected doc payload: %+v", doc)
@@ -196,10 +199,10 @@ func TestSearchService_Search(t *testing.T) {
 		_, _ = w.Write([]byte(`{
 			"hits": [
 				{
-					"id": 101,
-					"user_id": 55,
+					"id": "00000000-0000-0000-0000-000000000065",
+					"user_id": "00000000-0000-0000-0000-000000000037",
 					"type": 2,
-					"category_id": 12,
+					"category_id": "00000000-0000-0000-0000-00000000000c",
 					"category_name": "Food",
 					"category_aliases": ["lunch"],
 					"amount": 180.5,
@@ -217,8 +220,8 @@ func TestSearchService_Search(t *testing.T) {
 	}, nil)
 
 	user := &model.User{
-		ID:             55,
-		ActiveLedgerID: ptrUint64(9),
+		ID:             testutil.UUID(55),
+		ActiveLedgerID: ptrUUID(testutil.UUID(9)),
 		Currency: &model.Currency{
 			Code:     "TWD",
 			Symbol:   "NT$",
@@ -226,14 +229,19 @@ func TestSearchService_Search(t *testing.T) {
 		},
 	}
 	txType := model.TypeExpense
-	catID := uint64(12)
+	catID := testutil.UUID(12)
 
 	res, err := svc.Search(context.Background(), user, " noodles ", &txType, &catID, 25)
 	if err != nil {
 		t.Fatalf("Search failed: %v", err)
 	}
 
-	wantFilters := []string{"user_id = 55", "ledger_id = 9", "type = 2", "category_id = 12"}
+	wantFilters := []string{
+		fmt.Sprintf(`user_id = "%s"`, testutil.UUID(55)),
+		fmt.Sprintf(`ledger_id = "%s"`, testutil.UUID(9)),
+		"type = 2",
+		fmt.Sprintf(`category_id = "%s"`, testutil.UUID(12)),
+	}
 	if !reflect.DeepEqual(gotReq.Filter, wantFilters) {
 		t.Fatalf("filters = %v, want %v", gotReq.Filter, wantFilters)
 	}
@@ -244,7 +252,7 @@ func TestSearchService_Search(t *testing.T) {
 		t.Fatalf("unexpected search response: %+v", res)
 	}
 	item := res.Items[0]
-	if item.ID != 101 || item.CategoryID == nil || *item.CategoryID != 12 ||
+	if item.ID != testutil.UUID(101) || item.CategoryID == nil || *item.CategoryID != testutil.UUID(12) ||
 		item.CategoryName != "Food" || item.Amount != 180.5 || item.Date != "2026-04-01" ||
 		item.Note != "beef noodles" || item.CurrencySymbol != "NT$" || item.CurrencyDecimals != 0 {
 		t.Fatalf("unexpected mapped item: %+v", item)
@@ -253,11 +261,11 @@ func TestSearchService_Search(t *testing.T) {
 
 func TestSearchService_SearchFallbackPostgres(t *testing.T) {
 	txDate := time.Date(2026, 4, 2, 0, 0, 0, 0, time.UTC)
-	catID := uint64(3)
+	catID := testutil.UUID(3)
 	fakeResults := []model.Transaction{
 		{
-			ID:         77,
-			UserID:     10,
+			ID:         testutil.UUID(77),
+			UserID:     testutil.UUID(10),
 			Type:       model.TypeExpense,
 			CategoryID: &catID,
 			Category:   &model.Category{ID: catID, Name: "Transport"},
@@ -268,8 +276,8 @@ func TestSearchService_SearchFallbackPostgres(t *testing.T) {
 	}
 
 	user := &model.User{
-		ID:             10,
-		ActiveLedgerID: ptrUint64(3),
+		ID:             testutil.UUID(10),
+		ActiveLedgerID: ptrUUID(testutil.UUID(3)),
 		Currency: &model.Currency{
 			Code:     "USD",
 			Symbol:   "$",
@@ -292,13 +300,13 @@ func TestSearchService_SearchFallbackPostgres(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Search fallback failed: %v", err)
 		}
-		if !fakeRepo.called || fakeRepo.userID != 10 || fakeRepo.ledgerID != 3 || fakeRepo.query != "mrt" || fakeRepo.limit != 50 {
+		if !fakeRepo.called || fakeRepo.userID != testutil.UUID(10) || fakeRepo.ledgerID != testutil.UUID(3) || fakeRepo.query != "mrt" || fakeRepo.limit != 50 {
 			t.Fatalf("unexpected repo call: %+v", fakeRepo)
 		}
 		if res.Engine != "postgres" || res.Total != 1 || len(res.Items) != 1 {
 			t.Fatalf("unexpected fallback response: %+v", res)
 		}
-		if res.Items[0].ID != 77 || res.Items[0].CategoryName != "Transport" || res.Items[0].CurrencySymbol != "$" {
+		if res.Items[0].ID != testutil.UUID(77) || res.Items[0].CategoryName != "Transport" || res.Items[0].CurrencySymbol != "$" {
 			t.Fatalf("unexpected fallback item: %+v", res.Items[0])
 		}
 	})
@@ -348,8 +356,8 @@ func TestSearchService_IndexBatchAsyncAndWait(t *testing.T) {
 
 	svc := NewSearchService(&config.Config{MeiliHost: srv.URL}, nil)
 	svc.IndexBatchAsync([]model.Transaction{
-		{ID: 1, UserID: 1, Type: model.TypeExpense, Amount: 50, Note: "lunch"},
-		{ID: 2, UserID: 1, Type: model.TypeExpense, Amount: 80, Note: "dinner"},
+		{ID: testutil.UUID(1), UserID: testutil.UUID(1), Type: model.TypeExpense, Amount: 50, Note: "lunch"},
+		{ID: testutil.UUID(2), UserID: testutil.UUID(1), Type: model.TypeExpense, Amount: 80, Note: "dinner"},
 	})
 	svc.Wait()
 

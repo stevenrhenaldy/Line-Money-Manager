@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
 )
@@ -50,7 +51,7 @@ func TestBuildCSVBufferSanitizesCells(t *testing.T) {
 	}
 	txs := []model.Transaction{
 		{
-			ID:       1,
+			ID:       testutil.UUID(1),
 			Type:     model.TypeExpense,
 			Category: &model.Category{Name: "=Food"},
 			Amount:   12.5,
@@ -58,7 +59,7 @@ func TestBuildCSVBufferSanitizesCells(t *testing.T) {
 			Note:     "@SUM(A1)",
 		},
 		{
-			ID:       2,
+			ID:       testutil.UUID(2),
 			Type:     model.TypeIncome,
 			Category: &model.Category{Name: "Salary"},
 			Amount:   100,
@@ -176,7 +177,7 @@ func TestBuildExcelBufferSanitizesFormulas(t *testing.T) {
 	}
 	txs := []model.Transaction{
 		{
-			ID:       1,
+			ID:       testutil.UUID(1),
 			Type:     model.TypeExpense,
 			Category: &model.Category{Name: "=Food"},
 			Amount:   12.5,
@@ -221,7 +222,7 @@ type fakeNoteExportSource struct {
 	tags     []string
 }
 
-func (f *fakeNoteExportSource) List(_ context.Context, _ uint64, view, _, tag string, offset, limit int) ([]model.Note, error) {
+func (f *fakeNoteExportSource) List(_ context.Context, _ uuid.UUID, view, _, tag string, offset, limit int) ([]model.Note, error) {
 	f.views = append(f.views, view)
 	f.tags = append(f.tags, tag)
 	src := f.active
@@ -247,7 +248,7 @@ func TestLoadExportNotesActiveAndArchivedOnly(t *testing.T) {
 	svc := &ExportService{}
 	svc.SetNoteRepository(src)
 
-	notes, err := svc.loadExportNotes(context.Background(), 5, "")
+	notes, err := svc.loadExportNotes(context.Background(), testutil.UUID(5), "")
 	if err != nil {
 		t.Fatalf("loadExportNotes: %v", err)
 	}
@@ -270,7 +271,7 @@ func TestLoadExportNotesPagesThroughLargeSets(t *testing.T) {
 	svc := &ExportService{}
 	svc.SetNoteRepository(src)
 
-	notes, err := svc.loadExportNotes(context.Background(), 5, "tokyo")
+	notes, err := svc.loadExportNotes(context.Background(), testutil.UUID(5), "tokyo")
 	if err != nil {
 		t.Fatalf("loadExportNotes: %v", err)
 	}
@@ -286,7 +287,7 @@ func TestLoadExportNotesPagesThroughLargeSets(t *testing.T) {
 
 func TestLoadExportNotesWithoutRepositoryIsEmpty(t *testing.T) {
 	svc := &ExportService{}
-	notes, err := svc.loadExportNotes(context.Background(), 5, "")
+	notes, err := svc.loadExportNotes(context.Background(), testutil.UUID(5), "")
 	if err != nil || notes != nil {
 		t.Fatalf("without a note source, want no notes and no error, got %v %v", notes, err)
 	}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"log/slog"
 	"time"
 
@@ -17,9 +18,9 @@ import (
 var ErrInvalidMerchantPattern = errors.New("invalid merchant pattern; expected at least 2 characters or tax:<8 digits>")
 
 type merchantRuleRepository interface {
-	ListByUser(ctx context.Context, userID uint64) ([]model.MerchantCategoryRule, error)
-	Upsert(ctx context.Context, userID uint64, merchantKey, displayPattern string, categoryID uint64) (*model.MerchantCategoryRule, error)
-	DeleteByIDAndUser(ctx context.Context, id, userID uint64) (int64, error)
+	ListByUser(ctx context.Context, userID uuid.UUID) ([]model.MerchantCategoryRule, error)
+	Upsert(ctx context.Context, userID uuid.UUID, merchantKey, displayPattern string, categoryID uuid.UUID) (*model.MerchantCategoryRule, error)
+	DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error)
 }
 
 type MerchantRuleService struct {
@@ -39,7 +40,7 @@ func newMerchantRuleServiceWithRepo(repo merchantRuleRepository, catFinder categ
 	return &MerchantRuleService{repo: repo, catFinder: catFinder}
 }
 
-func (s *MerchantRuleService) List(ctx context.Context, userID uint64) ([]dto.MerchantRuleItem, error) {
+func (s *MerchantRuleService) List(ctx context.Context, userID uuid.UUID) ([]dto.MerchantRuleItem, error) {
 	rules, err := s.repo.ListByUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -51,7 +52,7 @@ func (s *MerchantRuleService) List(ctx context.Context, userID uint64) ([]dto.Me
 	return items, nil
 }
 
-func (s *MerchantRuleService) ListLookups(ctx context.Context, userID uint64) ([]match.MerchantRuleLookup, error) {
+func (s *MerchantRuleService) ListLookups(ctx context.Context, userID uuid.UUID) ([]match.MerchantRuleLookup, error) {
 	if s == nil || s.repo == nil {
 		return nil, nil
 	}
@@ -69,7 +70,7 @@ func (s *MerchantRuleService) ListLookups(ctx context.Context, userID uint64) ([
 	return out, nil
 }
 
-func (s *MerchantRuleService) Upsert(ctx context.Context, userID uint64, req dto.UpsertMerchantRuleRequest) (*dto.MerchantRuleItem, error) {
+func (s *MerchantRuleService) Upsert(ctx context.Context, userID uuid.UUID, req dto.UpsertMerchantRuleRequest) (*dto.MerchantRuleItem, error) {
 	key, display := textutil.NormalizeMerchantKey(req.Pattern)
 	if key == "" {
 		return nil, ErrInvalidMerchantPattern
@@ -96,7 +97,7 @@ func (s *MerchantRuleService) Upsert(ctx context.Context, userID uint64, req dto
 	return &item, nil
 }
 
-func (s *MerchantRuleService) Delete(ctx context.Context, userID, ruleID uint64) error {
+func (s *MerchantRuleService) Delete(ctx context.Context, userID, ruleID uuid.UUID) error {
 	affected, err := s.repo.DeleteByIDAndUser(ctx, ruleID, userID)
 	if err != nil {
 		return err
@@ -108,8 +109,8 @@ func (s *MerchantRuleService) Delete(ctx context.Context, userID, ruleID uint64)
 }
 
 // LearnBestEffort stores or updates a user merchant rule without failing the caller on error.
-func (s *MerchantRuleService) LearnBestEffort(ctx context.Context, userID uint64, rawPattern string, categoryID uint64) {
-	if s == nil || s.repo == nil || userID == 0 || categoryID == 0 {
+func (s *MerchantRuleService) LearnBestEffort(ctx context.Context, userID uuid.UUID, rawPattern string, categoryID uuid.UUID) {
+	if s == nil || s.repo == nil || userID == uuid.Nil || categoryID == uuid.Nil {
 		return
 	}
 	key, display := textutil.NormalizeMerchantKey(rawPattern)

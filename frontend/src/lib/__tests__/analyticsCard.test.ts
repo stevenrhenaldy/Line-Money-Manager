@@ -9,6 +9,7 @@ import {
   SHARE_CARD_THEME_TOKENS,
 } from '../analyticsCard';
 import type { AnalyticsResponse } from '../types';
+import { uuid } from './uuids';
 
 function makeAnalytics(overrides: Partial<AnalyticsResponse> = {}): AnalyticsResponse {
   return {
@@ -39,10 +40,10 @@ function makeAnalytics(overrides: Partial<AnalyticsResponse> = {}): AnalyticsRes
     weekday_avg_expense: 1200,
     weekend_avg_expense: 1600,
     expense_categories: [
-      { category_id: 1, category_name: 'food', amount: 10000, percentage: 50, count: 10 },
-      { category_id: 2, category_name: 'transport', amount: 5000, percentage: 25, count: 5 },
-      { category_id: 3, category_name: 'shopping', amount: 3000, percentage: 15, count: 2 },
-      { category_id: 4, category_name: 'bills', amount: 2000, percentage: 10, count: 1 },
+      { category_id: uuid(1), category_name: 'food', amount: 10000, percentage: 50, count: 10 },
+      { category_id: uuid(2), category_name: 'transport', amount: 5000, percentage: 25, count: 5 },
+      { category_id: uuid(3), category_name: 'shopping', amount: 3000, percentage: 15, count: 2 },
+      { category_id: uuid(4), category_name: 'bills', amount: 2000, percentage: 10, count: 1 },
     ],
     income_categories: [],
     category_trends: [],

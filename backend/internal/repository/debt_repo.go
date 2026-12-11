@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
@@ -37,10 +38,10 @@ func NewDebtRepository(db *gorm.DB) *DebtRepository {
 }
 
 // ListByLedger returns the IOUs of one of the user's ledgers, filtered by status.
-func (r *DebtRepository) ListByLedger(ctx context.Context, userID, ledgerID uint64, status string) ([]model.Debt, error) {
+func (r *DebtRepository) ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID, status string) ([]model.Debt, error) {
 	q := r.db.WithContext(ctx).
 		Preload("Payments", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("date DESC, id DESC")
+			return tx.Order("date DESC, created_at DESC, id DESC")
 		}).
 		Where("user_id = ? AND ledger_id = ?", userID, ledgerID)
 
@@ -52,15 +53,15 @@ func (r *DebtRepository) ListByLedger(ctx context.Context, userID, ledgerID uint
 	}
 
 	var debts []model.Debt
-	err := q.Order("date DESC, id DESC").Find(&debts).Error
+	err := q.Order("date DESC, created_at DESC, id DESC").Find(&debts).Error
 	return debts, err
 }
 
-func (r *DebtRepository) FindByIDAndUser(ctx context.Context, id, userID uint64) (*model.Debt, error) {
+func (r *DebtRepository) FindByIDAndUser(ctx context.Context, id, userID uuid.UUID) (*model.Debt, error) {
 	var d model.Debt
 	err := r.db.WithContext(ctx).
 		Preload("Payments", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("date DESC, id DESC")
+			return tx.Order("date DESC, created_at DESC, id DESC")
 		}).
 		Where("id = ? AND user_id = ?", id, userID).
 		First(&d).Error
@@ -70,11 +71,11 @@ func (r *DebtRepository) FindByIDAndUser(ctx context.Context, id, userID uint64)
 	return &d, nil
 }
 
-func (r *DebtRepository) FindOpenByCounterparty(ctx context.Context, userID, ledgerID uint64, counterpartyKey string) ([]model.Debt, error) {
+func (r *DebtRepository) FindOpenByCounterparty(ctx context.Context, userID, ledgerID uuid.UUID, counterpartyKey string) ([]model.Debt, error) {
 	var debts []model.Debt
 	err := r.db.WithContext(ctx).
 		Where("user_id = ? AND ledger_id = ? AND counterparty_key = ? AND status IN ?", userID, ledgerID, counterpartyKey, []string{model.DebtStatusOpen, model.DebtStatusPartial}).
-		Order("date ASC, id ASC").
+		Order("date ASC, created_at ASC, id ASC").
 		Find(&debts).Error
 	return debts, err
 }
@@ -85,7 +86,7 @@ func (r *DebtRepository) Create(ctx context.Context, debt *model.Debt) error {
 
 func (r *DebtRepository) RecordPayment(
 	ctx context.Context,
-	userID, debtID uint64,
+	userID, debtID uuid.UUID,
 	amount float64,
 	settleAll bool,
 	date time.Time,
@@ -158,7 +159,7 @@ func (r *DebtRepository) RecordPayment(
 }
 
 // Update edits an owned IOU under a row lock and recomputes its status from the new amount.
-func (r *DebtRepository) Update(ctx context.Context, userID, debtID uint64, u DebtUpdate) (*model.Debt, error) {
+func (r *DebtRepository) Update(ctx context.Context, userID, debtID uuid.UUID, u DebtUpdate) (*model.Debt, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var debt model.Debt
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -193,7 +194,7 @@ func (r *DebtRepository) Update(ctx context.Context, userID, debtID uint64, u De
 	return r.FindByIDAndUser(ctx, debtID, userID)
 }
 
-func (r *DebtRepository) DeleteByIDAndUser(ctx context.Context, id, userID uint64) (int64, error) {
+func (r *DebtRepository) DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", id, userID).
 		Delete(&model.Debt{})

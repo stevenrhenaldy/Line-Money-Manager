@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/atRestaurant/line-money-manager/backend/internal/idgen"
 	"github.com/google/uuid"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
@@ -52,7 +53,7 @@ const (
 )
 
 type Language struct {
-	ID        uint64    `gorm:"primaryKey" json:"id"`
+	ID        uuid.UUID `gorm:"primaryKey" json:"id"`
 	Code      string    `gorm:"size:16;uniqueIndex;not null" json:"code"`
 	Name      string    `gorm:"size:64;not null" json:"name"`
 	CreatedAt time.Time `json:"created_at"`
@@ -60,10 +61,10 @@ type Language struct {
 }
 
 type Currency struct {
-	ID     uint64 `gorm:"primaryKey" json:"id"`
-	Code   string `gorm:"size:16;uniqueIndex;not null" json:"code"`
-	Name   string `gorm:"size:64;not null" json:"name"`
-	Symbol string `gorm:"size:16;not null" json:"symbol"`
+	ID     uuid.UUID `gorm:"primaryKey" json:"id"`
+	Code   string    `gorm:"size:16;uniqueIndex;not null" json:"code"`
+	Name   string    `gorm:"size:64;not null" json:"name"`
+	Symbol string    `gorm:"size:16;not null" json:"symbol"`
 	// Decimals has no GORM default on purpose: with one, GORM leaves a zero value out of
 	// inserts, so the seeder's upsert would reset whole-unit currencies (TWD, IDR, ...)
 	// to the column default of 2. The column default lives in migration 002.
@@ -73,8 +74,8 @@ type Currency struct {
 }
 
 type Category struct {
-	ID        uint64          `gorm:"primaryKey" json:"id"`
-	UserID    *uint64         `gorm:"index" json:"user_id,omitempty"`
+	ID        uuid.UUID       `gorm:"primaryKey" json:"id"`
+	UserID    *uuid.UUID      `gorm:"index" json:"user_id,omitempty"`
 	Type      TransactionType `gorm:"type:smallint;not null;index" json:"type"`
 	Name      string          `gorm:"size:64;not null" json:"name"`
 	Aliases   datatypes.JSON  `gorm:"type:jsonb;default:'[]'" json:"aliases"`
@@ -85,13 +86,13 @@ type Category struct {
 // Ledger is a separate book with its own currency. Amounts are never converted
 // between ledgers; every user always has one active ledger.
 type Ledger struct {
-	ID     uint64 `gorm:"primaryKey" json:"id"`
-	UserID uint64 `gorm:"not null;index" json:"user_id"`
+	ID     uuid.UUID `gorm:"primaryKey" json:"id"`
+	UserID uuid.UUID `gorm:"not null;index" json:"user_id"`
 	// Name is empty for the default ledger; see DisplayName.
-	Name       string    `gorm:"size:64;not null;default:''" json:"name"`
-	CurrencyID *uint64   `json:"currency_id"`
-	Currency   *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
-	Archived   bool      `gorm:"not null;default:false" json:"archived"`
+	Name       string     `gorm:"size:64;not null;default:''" json:"name"`
+	CurrencyID *uuid.UUID `json:"currency_id"`
+	Currency   *Currency  `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
+	Archived   bool       `gorm:"not null;default:false" json:"archived"`
 	// HideCents shows this ledger's amounts in whole units even if its currency has cents.
 	HideCents bool      `gorm:"not null" json:"hide_cents"`
 	CreatedAt time.Time `json:"created_at"`
@@ -129,27 +130,27 @@ func (l *Ledger) DisplayName() string {
 }
 
 type User struct {
-	ID          uint64    `gorm:"primaryKey" json:"id"`
-	LineUserID  string    `gorm:"size:64;uniqueIndex;not null" json:"line_user_id"`
-	DisplayName string    `gorm:"size:128;not null;default:''" json:"display_name"`
-	PictureURL  string    `gorm:"type:text;not null;default:''" json:"picture_url"`
-	LanguageID  *uint64   `json:"language_id"`
-	Language    *Language `gorm:"foreignKey:LanguageID" json:"language,omitempty"`
+	ID          uuid.UUID  `gorm:"primaryKey" json:"id"`
+	LineUserID  string     `gorm:"size:64;uniqueIndex;not null" json:"line_user_id"`
+	DisplayName string     `gorm:"size:128;not null;default:''" json:"display_name"`
+	PictureURL  string     `gorm:"type:text;not null;default:''" json:"picture_url"`
+	LanguageID  *uuid.UUID `json:"language_id"`
+	Language    *Language  `gorm:"foreignKey:LanguageID" json:"language,omitempty"`
 	// CurrencyID is the currency picked at onboarding, used for new ledgers.
 	// Amounts are shown in the active ledger's currency (see CurrencySymbol).
-	CurrencyID *uint64   `json:"currency_id"`
-	Currency   *Currency `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
+	CurrencyID *uuid.UUID `json:"currency_id"`
+	Currency   *Currency  `gorm:"foreignKey:CurrencyID" json:"currency,omitempty"`
 	// ActiveLedgerID is the ledger the web app shows and saves to.
-	ActiveLedgerID *uint64 `json:"active_ledger_id"`
-	ActiveLedger   *Ledger `gorm:"foreignKey:ActiveLedgerID" json:"active_ledger,omitempty"`
+	ActiveLedgerID *uuid.UUID `json:"active_ledger_id"`
+	ActiveLedger   *Ledger    `gorm:"foreignKey:ActiveLedgerID" json:"active_ledger,omitempty"`
 	// LineLedgerID is the ledger LINE chat saves to, chosen separately so browsing
 	// another ledger in the app does not move where quick prompts go. NULL follows
 	// the active ledger.
-	LineLedgerID   *uint64 `json:"line_ledger_id"`
-	LineLedger     *Ledger `gorm:"foreignKey:LineLedgerID" json:"line_ledger,omitempty"`
-	Timezone       string  `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
-	CarrierCode    string  `gorm:"size:16;not null;default:''" json:"carrier_code"`
-	OnboardingStep int16   `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
+	LineLedgerID   *uuid.UUID `json:"line_ledger_id"`
+	LineLedger     *Ledger    `gorm:"foreignKey:LineLedgerID" json:"line_ledger,omitempty"`
+	Timezone       string     `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
+	CarrierCode    string     `gorm:"size:16;not null;default:''" json:"carrier_code"`
+	OnboardingStep int16      `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
 	// ChatMenuTheme is the LINE chat menu the user picked: auto (follow the web app), light or dark.
 	ChatMenuTheme string `gorm:"size:8;not null;default:'auto'" json:"chat_menu_theme"`
 	// ChatMenuAppTheme is the web app theme last reported (light or dark), used when ChatMenuTheme is auto.
@@ -160,17 +161,17 @@ type User struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
-// LedgerID returns the active ledger's ID, or 0 if the user has none yet.
-func (u *User) LedgerID() uint64 {
+// LedgerID returns the active ledger's ID, or uuid.Nil if the user has none yet.
+func (u *User) LedgerID() uuid.UUID {
 	if u != nil && u.ActiveLedgerID != nil {
 		return *u.ActiveLedgerID
 	}
-	return 0
+	return uuid.Nil
 }
 
 // LineLedgerIDOrActive returns the ledger LINE chat saves to: the LINE ledger if set,
 // else the active ledger.
-func (u *User) LineLedgerIDOrActive() uint64 {
+func (u *User) LineLedgerIDOrActive() uuid.UUID {
 	if u != nil && u.LineLedgerID != nil {
 		return *u.LineLedgerID
 	}
@@ -246,12 +247,12 @@ func (u *User) Now() time.Time {
 }
 
 type Transaction struct {
-	ID            uint64          `gorm:"primaryKey" json:"id"`
-	UserID        uint64          `gorm:"not null;index" json:"user_id"`
+	ID            uuid.UUID       `gorm:"primaryKey" json:"id"`
+	UserID        uuid.UUID       `gorm:"not null;index" json:"user_id"`
 	User          *User           `gorm:"foreignKey:UserID" json:"-"`
-	LedgerID      uint64          `gorm:"not null" json:"ledger_id"`
+	LedgerID      uuid.UUID       `gorm:"not null" json:"ledger_id"`
 	Type          TransactionType `gorm:"type:smallint;not null" json:"type"`
-	CategoryID    *uint64         `json:"category_id"`
+	CategoryID    *uuid.UUID      `json:"category_id"`
 	Category      *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
 	Amount        float64         `gorm:"type:numeric(14,2);not null;default:0" json:"amount"`
 	Date          *time.Time      `gorm:"type:date" json:"date"`
@@ -275,23 +276,23 @@ func (t *Transaction) TagList() []string {
 }
 
 type Budget struct {
-	ID         uint64    `gorm:"primaryKey" json:"id"`
-	UserID     uint64    `gorm:"not null;index" json:"user_id"`
-	LedgerID   uint64    `gorm:"not null" json:"ledger_id"`
-	CategoryID *uint64   `json:"category_id"`
-	Category   *Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
-	Amount     float64   `gorm:"type:numeric(14,2);not null" json:"amount"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         uuid.UUID  `gorm:"primaryKey" json:"id"`
+	UserID     uuid.UUID  `gorm:"not null;index" json:"user_id"`
+	LedgerID   uuid.UUID  `gorm:"not null" json:"ledger_id"`
+	CategoryID *uuid.UUID `json:"category_id"`
+	Category   *Category  `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	Amount     float64    `gorm:"type:numeric(14,2);not null" json:"amount"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 type RecurringTransaction struct {
-	ID          uint64          `gorm:"primaryKey" json:"id"`
-	UserID      uint64          `gorm:"not null;index" json:"user_id"`
+	ID          uuid.UUID       `gorm:"primaryKey" json:"id"`
+	UserID      uuid.UUID       `gorm:"not null;index" json:"user_id"`
 	User        *User           `gorm:"foreignKey:UserID" json:"-"`
-	LedgerID    uint64          `gorm:"not null" json:"ledger_id"`
+	LedgerID    uuid.UUID       `gorm:"not null" json:"ledger_id"`
 	Type        TransactionType `gorm:"type:smallint;not null" json:"type"`
-	CategoryID  uint64          `gorm:"not null" json:"category_id"`
+	CategoryID  uuid.UUID       `gorm:"not null" json:"category_id"`
 	Category    *Category       `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
 	Amount      float64         `gorm:"type:numeric(14,2);not null" json:"amount"`
 	Note        string          `gorm:"type:text;not null;default:''" json:"note"`
@@ -305,7 +306,7 @@ type RecurringTransaction struct {
 }
 
 type InvoiceDraw struct {
-	ID           uint64         `gorm:"primaryKey" json:"id"`
+	ID           uuid.UUID      `gorm:"primaryKey" json:"id"`
 	Year         int            `gorm:"not null;uniqueIndex:idx_invoice_draws_year_month" json:"year"`
 	StartMonth   int16          `gorm:"type:smallint;not null;uniqueIndex:idx_invoice_draws_year_month" json:"start_month"`
 	SpecialPrize string         `gorm:"size:8;not null;default:''" json:"special_prize"`
@@ -317,11 +318,11 @@ type InvoiceDraw struct {
 }
 
 type MerchantCategoryRule struct {
-	ID             uint64    `gorm:"primaryKey" json:"id"`
-	UserID         uint64    `gorm:"not null;index" json:"user_id"`
+	ID             uuid.UUID `gorm:"primaryKey" json:"id"`
+	UserID         uuid.UUID `gorm:"not null;index" json:"user_id"`
 	MerchantKey    string    `gorm:"size:128;not null" json:"merchant_key"`
 	DisplayPattern string    `gorm:"size:128;not null" json:"display_pattern"`
-	CategoryID     uint64    `gorm:"not null" json:"category_id"`
+	CategoryID     uuid.UUID `gorm:"not null" json:"category_id"`
 	Category       *Category `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
 	HitCount       int       `gorm:"not null;default:1" json:"hit_count"`
 	CreatedAt      time.Time `json:"created_at"`
@@ -350,9 +351,9 @@ func DebtStatusFor(amount, paid float64) string {
 }
 
 type Debt struct {
-	ID              uint64        `gorm:"primaryKey" json:"id"`
-	UserID          uint64        `gorm:"not null;index" json:"user_id"`
-	LedgerID        uint64        `gorm:"not null" json:"ledger_id"`
+	ID              uuid.UUID     `gorm:"primaryKey" json:"id"`
+	UserID          uuid.UUID     `gorm:"not null;index" json:"user_id"`
+	LedgerID        uuid.UUID     `gorm:"not null" json:"ledger_id"`
 	Direction       string        `gorm:"size:16;not null" json:"direction"`
 	Counterparty    string        `gorm:"size:128;not null" json:"counterparty"`
 	CounterpartyKey string        `gorm:"size:128;not null" json:"counterparty_key"`
@@ -368,9 +369,9 @@ type Debt struct {
 }
 
 type DebtPayment struct {
-	ID        uint64    `gorm:"primaryKey" json:"id"`
-	DebtID    uint64    `gorm:"not null;index" json:"debt_id"`
-	UserID    uint64    `gorm:"not null;index" json:"user_id"`
+	ID        uuid.UUID `gorm:"primaryKey" json:"id"`
+	DebtID    uuid.UUID `gorm:"not null;index" json:"debt_id"`
+	UserID    uuid.UUID `gorm:"not null;index" json:"user_id"`
 	Amount    float64   `gorm:"type:numeric(14,2);not null" json:"amount"`
 	Date      time.Time `gorm:"type:date;not null" json:"date"`
 	Note      string    `gorm:"type:text;not null;default:''" json:"note"`
@@ -390,7 +391,7 @@ const (
 // Trash have DeletedAt set (GORM soft delete, so default queries skip them).
 type Note struct {
 	ID         uuid.UUID      `gorm:"type:uuid;primaryKey" json:"id"`
-	UserID     uint64         `gorm:"not null" json:"user_id"`
+	UserID     uuid.UUID      `gorm:"not null" json:"user_id"`
 	Body       string         `gorm:"type:text;not null" json:"body"`
 	Tags       datatypes.JSON `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
 	Pinned     bool           `gorm:"not null;default:false" json:"pinned"`
@@ -411,3 +412,50 @@ func (n *Note) TagList() []string {
 	}
 	return out
 }
+
+// ensureID gives a new row a UUIDv7 when the caller did not set one.
+func ensureID(id *uuid.UUID) error {
+	if *id == uuid.Nil {
+		*id = idgen.New()
+	}
+	return nil
+}
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Language) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Currency) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Category) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *User) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Ledger) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Transaction) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Budget) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *RecurringTransaction) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *InvoiceDraw) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *MerchantCategoryRule) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Debt) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *DebtPayment) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *Note) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }

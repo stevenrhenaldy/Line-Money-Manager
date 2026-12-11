@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -32,7 +33,7 @@ var ErrInvalidExportFormat = errors.New("invalid format, must be xlsx, csv, or p
 
 // noteExportSource lists a user's notes by view. repository.NoteRepository implements it.
 type noteExportSource interface {
-	List(ctx context.Context, userID uint64, view, q, tag string, offset, limit int) ([]model.Note, error)
+	List(ctx context.Context, userID uuid.UUID, view, q, tag string, offset, limit int) ([]model.Note, error)
 }
 
 type ExportService struct {
@@ -66,7 +67,7 @@ func (s *ExportService) Wait() {
 	s.wg.Wait()
 }
 
-func (s *ExportService) loadExportData(ctx context.Context, userID uint64, startDateStr, endDateStr, tag string) (*model.User, []model.Transaction, error) {
+func (s *ExportService) loadExportData(ctx context.Context, userID uuid.UUID, startDateStr, endDateStr, tag string) (*model.User, []model.Transaction, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, nil, err
@@ -95,7 +96,7 @@ func (s *ExportService) loadExportData(ctx context.Context, userID uint64, start
 	return user, transactions, nil
 }
 
-func (s *ExportService) BuildExcel(ctx context.Context, userID uint64, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
+func (s *ExportService) BuildExcel(ctx context.Context, userID uuid.UUID, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
 	var tagFilter string
 	if len(tag) > 0 {
 		tagFilter = tag[0]
@@ -144,7 +145,7 @@ func isCSVFormulaPrefix(b byte) bool {
 }
 
 // BuildCSV builds a formula-safe CSV statement for the user's completed transactions.
-func (s *ExportService) BuildCSV(ctx context.Context, userID uint64, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
+func (s *ExportService) BuildCSV(ctx context.Context, userID uuid.UUID, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
 	var tagFilter string
 	if len(tag) > 0 {
 		tagFilter = tag[0]
@@ -164,7 +165,7 @@ func (s *ExportService) BuildCSV(ctx context.Context, userID uint64, startDateSt
 }
 
 // BuildPDF builds a paginated PDF 1.4 statement for the user's completed transactions.
-func (s *ExportService) BuildPDF(ctx context.Context, userID uint64, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
+func (s *ExportService) BuildPDF(ctx context.Context, userID uuid.UUID, startDateStr, endDateStr string, tag ...string) (*bytes.Buffer, string, error) {
 	var tagFilter string
 	if len(tag) > 0 {
 		tagFilter = tag[0]
@@ -183,7 +184,7 @@ func (s *ExportService) BuildPDF(ctx context.Context, userID uint64, startDateSt
 	return buf, filename, nil
 }
 
-func (s *ExportService) ExportAndEmail(ctx context.Context, userID uint64, req dto.ExportRequest) error {
+func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, req dto.ExportRequest) error {
 	format := strings.ToLower(strings.TrimSpace(req.Format))
 	if format == "" {
 		format = "xlsx"
@@ -240,7 +241,7 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uint64, req d
 
 // loadExportNotes returns the user's active and archived notes, never Trash, with the
 // tag filter applied when one is given. Notes have no date, so the date range does not apply.
-func (s *ExportService) loadExportNotes(ctx context.Context, userID uint64, tag string) ([]model.Note, error) {
+func (s *ExportService) loadExportNotes(ctx context.Context, userID uuid.UUID, tag string) ([]model.Note, error) {
 	if s.noteRepo == nil {
 		return nil, nil
 	}

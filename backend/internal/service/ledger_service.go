@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"strings"
 	"unicode/utf8"
 
@@ -27,22 +28,22 @@ var (
 )
 
 type ledgerStore interface {
-	ListByUser(ctx context.Context, userID uint64) ([]model.Ledger, error)
-	FindOwned(ctx context.Context, userID, ledgerID uint64) (*model.Ledger, error)
-	CountByUser(ctx context.Context, userID uint64) (int64, error)
+	ListByUser(ctx context.Context, userID uuid.UUID) ([]model.Ledger, error)
+	FindOwned(ctx context.Context, userID, ledgerID uuid.UUID) (*model.Ledger, error)
+	CountByUser(ctx context.Context, userID uuid.UUID) (int64, error)
 	Create(ctx context.Context, ledger *model.Ledger) error
-	UpdateOwned(ctx context.Context, userID, ledgerID uint64, u repository.LedgerUpdate) (*model.Ledger, error)
+	UpdateOwned(ctx context.Context, userID, ledgerID uuid.UUID, u repository.LedgerUpdate) (*model.Ledger, error)
 }
 
 type ledgerUserStore interface {
-	FindByID(ctx context.Context, id uint64) (*model.User, error)
-	SetActiveLedger(ctx context.Context, userID, ledgerID uint64) error
-	SetLineLedger(ctx context.Context, userID, ledgerID uint64) error
-	Invalidate(ctx context.Context, userID uint64)
+	FindByID(ctx context.Context, id uuid.UUID) (*model.User, error)
+	SetActiveLedger(ctx context.Context, userID, ledgerID uuid.UUID) error
+	SetLineLedger(ctx context.Context, userID, ledgerID uuid.UUID) error
+	Invalidate(ctx context.Context, userID uuid.UUID)
 }
 
 type ledgerCurrencyFinder interface {
-	FindCurrencyByID(ctx context.Context, id uint64) (*model.Currency, error)
+	FindCurrencyByID(ctx context.Context, id uuid.UUID) (*model.Currency, error)
 }
 
 // LedgerService manages a user's ledgers: separate books, each in its own currency.
@@ -67,7 +68,7 @@ func newLedgerServiceWithDeps(ledgers ledgerStore, users ledgerUserStore, curren
 	return &LedgerService{ledgers: ledgers, users: users, currencies: currencies}
 }
 
-func (s *LedgerService) List(ctx context.Context, userID uint64) (*dto.LedgerListResponse, error) {
+func (s *LedgerService) List(ctx context.Context, userID uuid.UUID) (*dto.LedgerListResponse, error) {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -84,7 +85,7 @@ func (s *LedgerService) List(ctx context.Context, userID uint64) (*dto.LedgerLis
 }
 
 // Create adds a ledger. It does not switch to it; call Activate for that.
-func (s *LedgerService) Create(ctx context.Context, userID uint64, req dto.CreateLedgerRequest) (*dto.LedgerItem, error) {
+func (s *LedgerService) Create(ctx context.Context, userID uuid.UUID, req dto.CreateLedgerRequest) (*dto.LedgerItem, error) {
 	name, err := normalizeLedgerName(req.Name)
 	if err != nil {
 		return nil, err
@@ -115,7 +116,7 @@ func (s *LedgerService) Create(ctx context.Context, userID uint64, req dto.Creat
 
 // Update renames a ledger, changes its currency (a relabel: amounts are not converted)
 // or archives it. The active ledger and the LINE ledger cannot be archived.
-func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uint64, req dto.UpdateLedgerRequest) (*dto.LedgerItem, error) {
+func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uuid.UUID, req dto.UpdateLedgerRequest) (*dto.LedgerItem, error) {
 	name, err := normalizeLedgerName(req.Name)
 	if err != nil {
 		return nil, err
@@ -154,20 +155,20 @@ func (s *LedgerService) Update(ctx context.Context, userID, ledgerID uint64, req
 
 // Activate makes one of the user's unarchived ledgers the one the web app shows and
 // saves to. Where LINE chat saves is unchanged.
-func (s *LedgerService) Activate(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error) {
+func (s *LedgerService) Activate(ctx context.Context, userID, ledgerID uuid.UUID) (*dto.LedgerItem, error) {
 	return s.setCurrent(ctx, userID, ledgerID, s.users.SetActiveLedger)
 }
 
 // SetLineDefault makes one of the user's unarchived ledgers the one LINE chat saves to.
 // The ledger the web app shows is unchanged.
-func (s *LedgerService) SetLineDefault(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error) {
+func (s *LedgerService) SetLineDefault(ctx context.Context, userID, ledgerID uuid.UUID) (*dto.LedgerItem, error) {
 	return s.setCurrent(ctx, userID, ledgerID, s.users.SetLineLedger)
 }
 
 func (s *LedgerService) setCurrent(
 	ctx context.Context,
-	userID, ledgerID uint64,
-	set func(ctx context.Context, userID, ledgerID uint64) error,
+	userID, ledgerID uuid.UUID,
+	set func(ctx context.Context, userID, ledgerID uuid.UUID) error,
 ) (*dto.LedgerItem, error) {
 	ledger, err := s.ledgers.FindOwned(ctx, userID, ledgerID)
 	if err != nil {
@@ -187,8 +188,8 @@ func (s *LedgerService) setCurrent(
 	return &item, nil
 }
 
-func (s *LedgerService) checkCurrency(ctx context.Context, currencyID uint64) error {
-	if currencyID == 0 {
+func (s *LedgerService) checkCurrency(ctx context.Context, currencyID uuid.UUID) error {
+	if currencyID == uuid.Nil {
 		return ErrInvalidLedgerCurrency
 	}
 	if _, err := s.currencies.FindCurrencyByID(ctx, currencyID); err != nil {

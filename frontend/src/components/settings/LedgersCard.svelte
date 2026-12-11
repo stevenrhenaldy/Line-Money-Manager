@@ -12,17 +12,17 @@
     currencies: Currency[];
     /** Reloads the shared ledger list after a change. */
     onLedgersChanged: () => Promise<void>;
-    onSwitchLedger: (ledgerId: number) => Promise<void>;
+    onSwitchLedger: (ledgerId: string) => Promise<void>;
     onUnauthorized: () => void;
   }
 
   let { lang, ledgers, currencies, onLedgersChanged, onSwitchLedger, onUnauthorized }: Props = $props();
 
-  let editingId = $state<number | null>(null);
+  let editingId = $state<string | null>(null);
   let editName = $state('');
-  let editCurrencyId = $state<number | ''>('');
+  let editCurrencyId = $state<string>('');
   let editHideCents = $state(false);
-  let busyId = $state<number | null>(null);
+  let busyId = $state<string | null>(null);
 
   let errorMessage = $state('');
   let successMessage = $state('');
@@ -36,7 +36,7 @@
   }
 
   /** Runs a ledger action with shared busy, error and 401 handling. */
-  async function run(id: number | null, action: () => Promise<void>, success: string): Promise<boolean> {
+  async function run(id: string | null, action: () => Promise<void>, success: string): Promise<boolean> {
     errorMessage = '';
     successMessage = '';
     busyId = id;
@@ -67,7 +67,7 @@
     );
   }
 
-  function currencyById(id: number | ''): Currency | undefined {
+  function currencyById(id: string): Currency | undefined {
     return currencies.find((c) => c.id === id);
   }
 
@@ -89,7 +89,7 @@
       async () => {
         await updateLedger(ledger.id, {
           name: editName.trim(),
-          currency_id: Number(editCurrencyId),
+          currency_id: editCurrencyId,
           archived: ledger.archived,
           hide_cents: editHideCents,
         });

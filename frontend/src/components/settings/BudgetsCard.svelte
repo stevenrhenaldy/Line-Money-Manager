@@ -29,10 +29,10 @@
     onUnauthorized,
   }: Props = $props();
 
-  let budgetCategoryId = $state<number | ''>('');
+  let budgetCategoryId = $state<string>('');
   let budgetAmount = $state('');
   let savingBudget = $state(false);
-  let deletingBudgetId = $state<number | null>(null);
+  let deletingBudgetId = $state<string | null>(null);
   let budgetSuccess = $state('');
   let budgetError = $state('');
 
@@ -70,7 +70,7 @@
     savingBudget = true;
     try {
       await upsertBudget({
-        category_id: budgetCategoryId === '' ? null : Number(budgetCategoryId),
+        category_id: budgetCategoryId === '' ? null : budgetCategoryId,
         amount: parsedAmount,
       });
       onBudgetsChange(await getBudgets());
@@ -87,7 +87,7 @@
     }
   }
 
-  async function handleDeleteBudget(id: number): Promise<void> {
+  async function handleDeleteBudget(id: string): Promise<void> {
     budgetSuccess = '';
     budgetError = '';
     deletingBudgetId = id;

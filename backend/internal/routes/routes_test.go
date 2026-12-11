@@ -15,11 +15,13 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
-func makeTestToken(t *testing.T, secret string, userID uint64) string {
+func makeTestToken(t *testing.T, secret string, userID uuid.UUID) string {
 	t.Helper()
 	now := time.Now()
 	claims := middleware.JWTClaims{
@@ -186,7 +188,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 	})
 
 	t.Run("Analytics route is matched before :id route", func(t *testing.T) {
-		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/transactions/analytics?year=1999", nil)
 		req.Header.Set("Authorization", "Bearer "+tok)
 		w := httptest.NewRecorder()
@@ -197,7 +199,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 	})
 
 	t.Run("Trends route is matched before :id route", func(t *testing.T) {
-		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/transactions/trends?months=13", nil)
 		req.Header.Set("Authorization", "Bearer "+tok)
 		w := httptest.NewRecorder()
@@ -208,7 +210,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 	})
 
 	t.Run("Validation errors return 400", func(t *testing.T) {
-		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
 
 		cases := []struct {
 			method string
@@ -229,10 +231,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 			{http.MethodGet, "/api/v1/transactions/search?q=coffee&type=3"},
 			{http.MethodGet, "/api/v1/transactions/search?q=coffee&category_id=0"},
 			{http.MethodGet, "/api/v1/transactions/search?q=coffee&limit=101"},
-			{http.MethodGet, "/api/v1/transactions/abc"},
-			{http.MethodDelete, "/api/v1/transactions/0"},
 			{http.MethodGet, "/api/v1/categories?type=3"},
-			{http.MethodDelete, "/api/v1/categories/0"},
 			{http.MethodGet, "/api/v1/export/download?format=xml"},
 		}
 		for _, tc := range cases {
@@ -322,7 +321,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 			t.Fatalf("POST /api/v1/auth/liff expected 400, got %d: %s", w.Code, w.Body.String())
 		}
 
-		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
 		req = httptest.NewRequest(http.MethodPost, "/api/v1/export", strings.NewReader(`{}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+tok)
@@ -377,7 +376,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}
 	})
 	t.Run("Body size limit returns 413 for oversized payloads", func(t *testing.T) {
-		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
 
 		oversizedJSON := bytes.Repeat([]byte("a"), (1<<20)+100)
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/transactions", bytes.NewReader(oversizedJSON))
@@ -450,8 +449,39 @@ func TestFeatureRoutes(t *testing.T) {
 		}
 	})
 
+	t.Run("Malformed path ids return 404 like a missing record", func(t *testing.T) {
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
+
+		cases := []struct {
+			method string
+			path   string
+			body   string
+		}{
+			{http.MethodGet, "/api/v1/transactions/abc", ""},
+			{http.MethodGet, "/api/v1/transactions/0", ""},
+			{http.MethodDelete, "/api/v1/transactions/0", ""},
+			{http.MethodDelete, "/api/v1/categories/0", ""},
+			{http.MethodDelete, "/api/v1/budgets/0", ""},
+			{http.MethodPatch, "/api/v1/recurring/0", `{"active":true}`},
+			{http.MethodDelete, "/api/v1/recurring/0", ""},
+			{http.MethodDelete, "/api/v1/recurring/42", ""},
+		}
+		for _, tc := range cases {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			req.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusNotFound {
+				t.Fatalf("%s %s expected 404, got %d: %s", tc.method, tc.path, w.Code, w.Body.String())
+			}
+		}
+	})
+
 	t.Run("Feature routes validate request inputs with 400", func(t *testing.T) {
-		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
 
 		cases := []struct {
 			method string
@@ -462,11 +492,8 @@ func TestFeatureRoutes(t *testing.T) {
 			{http.MethodGet, "/api/v1/budgets?month=13", ""},
 			{http.MethodPut, "/api/v1/budgets", `{}`},
 			{http.MethodPut, "/api/v1/budgets", `{"amount":-10}`},
-			{http.MethodDelete, "/api/v1/budgets/0", ""},
 			{http.MethodPost, "/api/v1/recurring", `{}`},
-			{http.MethodPatch, "/api/v1/recurring/0", `{"active":true}`},
-			{http.MethodPatch, "/api/v1/recurring/1", `{}`},
-			{http.MethodDelete, "/api/v1/recurring/0", ""},
+			{http.MethodPatch, "/api/v1/recurring/00000000-0000-0000-0000-000000000001", `{}`},
 			{http.MethodGet, "/api/v1/invoices?year=1999", ""},
 			{http.MethodGet, "/api/v1/invoices?start_month=2", ""},
 			{http.MethodGet, "/api/v1/invoices/draws?year=1999", ""},
@@ -544,7 +571,7 @@ func TestFeatureRoutes(t *testing.T) {
 			t.Fatalf("expected 401 without token, got %d", unauthW.Code)
 		}
 
-		tok := makeTestToken(t, cfg.JWTSecret, 1)
+		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/transactions/scan-receipt", nil)
 		req.Header.Set("Authorization", "Bearer "+tok)
 		w := httptest.NewRecorder()

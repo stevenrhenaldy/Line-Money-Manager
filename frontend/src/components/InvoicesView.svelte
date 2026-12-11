@@ -124,7 +124,7 @@
   );
 
   const prizeMap = $derived.by(() => {
-    const map = new Map<number, InvoicePrizeResult>();
+    const map = new Map<string, InvoicePrizeResult>();
     if (!checkResult) {
       return map;
     }

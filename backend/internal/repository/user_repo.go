@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/database"
@@ -26,11 +27,11 @@ func NewUserRepository(db *gorm.DB, cache *database.Cache) *UserRepository {
 // Cache keys carry a version so entries cached with an older User shape (before
 // ledgers, before the LINE ledger) are never read.
 func userLineCacheKey(lineUserID string) string {
-	return fmt.Sprintf("user:v3:line:%s", lineUserID)
+	return fmt.Sprintf("user:v4:line:%s", lineUserID)
 }
 
-func userIDCacheKey(id uint64) string {
-	return fmt.Sprintf("user:v3:id:%d", id)
+func userIDCacheKey(id uuid.UUID) string {
+	return fmt.Sprintf("user:v4:id:%s", id)
 }
 
 // loadUser reads a user with their language and currencies, giving them an active
@@ -77,10 +78,10 @@ func (r *UserRepository) CreateOrGetByLineID(ctx context.Context, lineUserID, di
 // EnsureActiveLedger gives the user an active ledger if they have none: their first
 // unarchived ledger, or a new default ledger in their onboarding currency.
 // The user row is locked so concurrent logins cannot create two default ledgers.
-func (r *UserRepository) EnsureActiveLedger(ctx context.Context, userID uint64) error {
+func (r *UserRepository) EnsureActiveLedger(ctx context.Context, userID uuid.UUID) error {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var user model.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", userID).First(&user).Error; err != nil {
 			return err
 		}
 		if user.ActiveLedgerID != nil {
@@ -88,7 +89,7 @@ func (r *UserRepository) EnsureActiveLedger(ctx context.Context, userID uint64) 
 		}
 
 		var ledger model.Ledger
-		err := tx.Where("user_id = ? AND archived = FALSE", userID).Order("id ASC").First(&ledger).Error
+		err := tx.Where("user_id = ? AND archived = FALSE", userID).Order("created_at ASC, id ASC").First(&ledger).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ledger = model.Ledger{UserID: userID, CurrencyID: user.CurrencyID}
 			err = tx.Create(&ledger).Error
@@ -111,7 +112,7 @@ func (r *UserRepository) EnsureActiveLedger(ctx context.Context, userID uint64) 
 
 // SetActiveLedger switches the user's active ledger. The caller must have checked
 // that the ledger belongs to the user and is not archived.
-func (r *UserRepository) SetActiveLedger(ctx context.Context, userID, ledgerID uint64) error {
+func (r *UserRepository) SetActiveLedger(ctx context.Context, userID, ledgerID uuid.UUID) error {
 	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).
 		Updates(map[string]any{"active_ledger_id": ledgerID, "updated_at": time.Now()}).Error; err != nil {
 		return err
@@ -122,7 +123,7 @@ func (r *UserRepository) SetActiveLedger(ctx context.Context, userID, ledgerID u
 
 // SetLineLedger sets the ledger LINE chat saves to. The caller must have checked that
 // the ledger belongs to the user and is not archived.
-func (r *UserRepository) SetLineLedger(ctx context.Context, userID, ledgerID uint64) error {
+func (r *UserRepository) SetLineLedger(ctx context.Context, userID, ledgerID uuid.UUID) error {
 	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).
 		Updates(map[string]any{"line_ledger_id": ledgerID, "updated_at": time.Now()}).Error; err != nil {
 		return err
@@ -132,7 +133,7 @@ func (r *UserRepository) SetLineLedger(ctx context.Context, userID, ledgerID uin
 }
 
 // Invalidate drops the cached copies of a user, e.g. after their active ledger changed.
-func (r *UserRepository) Invalidate(ctx context.Context, userID uint64) {
+func (r *UserRepository) Invalidate(ctx context.Context, userID uuid.UUID) {
 	var lineUserID string
 	_ = r.db.WithContext(ctx).Model(&model.User{}).Select("line_user_id").Where("id = ?", userID).Take(&lineUserID).Error
 	keys := []string{userIDCacheKey(userID)}
@@ -158,7 +159,7 @@ func (r *UserRepository) FindByLineID(ctx context.Context, lineUserID string) (*
 	return u, nil
 }
 
-func (r *UserRepository) FindByID(ctx context.Context, id uint64) (*model.User, error) {
+func (r *UserRepository) FindByID(ctx context.Context, id uuid.UUID) (*model.User, error) {
 	var cached model.User
 	if hit, err := r.cache.GetJSON(ctx, userIDCacheKey(id), &cached); err == nil && hit {
 		return &cached, nil
@@ -172,7 +173,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id uint64) (*model.User, 
 	return u, nil
 }
 
-func (r *UserRepository) UserExists(ctx context.Context, id uint64) (bool, error) {
+func (r *UserRepository) UserExists(ctx context.Context, id uuid.UUID) (bool, error) {
 	var cached model.User
 	if hit, err := r.cache.GetJSON(ctx, userIDCacheKey(id), &cached); err == nil && hit {
 		return true, nil
@@ -185,21 +186,21 @@ func (r *UserRepository) UserExists(ctx context.Context, id uint64) (bool, error
 	return count > 0, nil
 }
 
-func (r *UserRepository) invalidateByLineUserID(ctx context.Context, lineUserID string, userID uint64) {
+func (r *UserRepository) invalidateByLineUserID(ctx context.Context, lineUserID string, userID uuid.UUID) {
 	keys := []string{userLineCacheKey(lineUserID)}
-	if userID > 0 {
+	if userID != uuid.Nil {
 		keys = append(keys, userIDCacheKey(userID))
 	}
 	_ = r.cache.Delete(ctx, keys...)
 }
 
-func (r *UserRepository) lookupUserIDByLineID(ctx context.Context, lineUserID string) uint64 {
+func (r *UserRepository) lookupUserIDByLineID(ctx context.Context, lineUserID string) uuid.UUID {
 	var cached model.User
-	if hit, err := r.cache.GetJSON(ctx, userLineCacheKey(lineUserID), &cached); err == nil && hit && cached.ID > 0 {
+	if hit, err := r.cache.GetJSON(ctx, userLineCacheKey(lineUserID), &cached); err == nil && hit && cached.ID != uuid.Nil {
 		return cached.ID
 	}
-	var id uint64
-	_ = r.db.WithContext(ctx).Model(&model.User{}).Select("id").Where("line_user_id = ?", lineUserID).Take(&id).Error
+	var id uuid.UUID
+	_ = r.db.WithContext(ctx).Model(&model.User{}).Select("id").Where("line_user_id = ?", lineUserID).Limit(1).Row().Scan(&id)
 	return id
 }
 
@@ -211,7 +212,7 @@ func (r *UserRepository) ListOnboarded(ctx context.Context) ([]model.User, error
 	var users []model.User
 	if err := r.db.WithContext(ctx).
 		Where("onboarding_step = ?", model.OnboardingCompleted).
-		Order("id ASC").
+		Order("created_at ASC, id ASC").
 		Find(&users).Error; err != nil {
 		return nil, err
 	}

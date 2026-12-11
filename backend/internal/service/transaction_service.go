@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"slices"
 	"strings"
 	"time"
@@ -34,26 +36,26 @@ var (
 
 type transactionRepository interface {
 	Create(ctx context.Context, tx *model.Transaction) error
-	FindByID(ctx context.Context, id uint64) (*model.Transaction, error)
-	ListCompletedByMonth(ctx context.Context, userID, ledgerID uint64, year, month int) ([]model.Transaction, error)
-	UpdateFields(ctx context.Context, id uint64, fields map[string]any) error
-	DeleteByID(ctx context.Context, id uint64) (int64, error)
-	SearchCompleted(ctx context.Context, userID, ledgerID uint64, query string, txType *model.TransactionType, categoryID *uint64, limit int) ([]model.Transaction, error)
-	GetMonthlyAggregates(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]repository.MonthlyAggregateRow, error)
-	GetCategoryExpenseAggregates(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]repository.CategoryAggregateRow, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*model.Transaction, error)
+	ListCompletedByMonth(ctx context.Context, userID, ledgerID uuid.UUID, year, month int) ([]model.Transaction, error)
+	UpdateFields(ctx context.Context, id uuid.UUID, fields map[string]any) error
+	DeleteByID(ctx context.Context, id uuid.UUID) (int64, error)
+	SearchCompleted(ctx context.Context, userID, ledgerID uuid.UUID, query string, txType *model.TransactionType, categoryID *uuid.UUID, limit int) ([]model.Transaction, error)
+	GetMonthlyAggregates(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]repository.MonthlyAggregateRow, error)
+	GetCategoryExpenseAggregates(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]repository.CategoryAggregateRow, error)
 }
 
 type userFinder interface {
-	FindByID(ctx context.Context, id uint64) (*model.User, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*model.User, error)
 }
 
 // ownedLedgerFinder finds a ledger only if it belongs to the user.
 type ownedLedgerFinder interface {
-	FindOwned(ctx context.Context, userID, ledgerID uint64) (*model.Ledger, error)
+	FindOwned(ctx context.Context, userID, ledgerID uuid.UUID) (*model.Ledger, error)
 }
 
 type categoryFinder interface {
-	FindCategoryByID(ctx context.Context, id uint64) (*model.Category, error)
+	FindCategoryByID(ctx context.Context, id uuid.UUID) (*model.Category, error)
 }
 
 type TransactionService struct {
@@ -108,7 +110,7 @@ func (s *TransactionService) SetMerchantRuleService(mr merchantRuleStore) {
 	s.merchantRules = mr
 }
 
-func (s *TransactionService) validateCategoryForUser(ctx context.Context, userID, categoryID uint64, txType model.TransactionType) error {
+func (s *TransactionService) validateCategoryForUser(ctx context.Context, userID, categoryID uuid.UUID, txType model.TransactionType) error {
 	if s.catFinder == nil {
 		return nil
 	}
@@ -125,7 +127,7 @@ func (s *TransactionService) validateCategoryForUser(ctx context.Context, userID
 	return nil
 }
 
-func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, year, month int) (*dto.MonthlyTransactionsResponse, error) {
+func (s *TransactionService) ListMonthly(ctx context.Context, userID uuid.UUID, year, month int) (*dto.MonthlyTransactionsResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -200,7 +202,7 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uint64, yea
 }
 
 // GetTrends returns chronological monthly income, expense, and balance totals for the trailing months (1..12, default 6).
-func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, months int) (*dto.MonthlyTrendsResponse, error) {
+func (s *TransactionService) GetTrends(ctx context.Context, userID uuid.UUID, months int) (*dto.MonthlyTrendsResponse, error) {
 	if months <= 0 {
 		months = 6
 	} else if months > 12 {
@@ -214,7 +216,7 @@ func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, month
 
 	now := user.Now()
 	endMonthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-	startMonth := endMonthStart.AddDate(0, -(months-1), 0)
+	startMonth := endMonthStart.AddDate(0, -(months - 1), 0)
 	endExclusive := endMonthStart.AddDate(0, 1, 0)
 
 	rows, err := s.txRepo.GetMonthlyAggregates(ctx, userID, user.LedgerID(), startMonth, endExclusive)
@@ -265,7 +267,7 @@ func (s *TransactionService) GetTrends(ctx context.Context, userID uint64, month
 
 // GetAnalytics returns comprehensive monthly analytics, daily series, weekday/weekend spending stats,
 // category breakdowns, trailing 3-month category trends, and top expenses for the given month.
-func (s *TransactionService) GetAnalytics(ctx context.Context, userID uint64, year, month int) (*dto.AnalyticsResponse, error) {
+func (s *TransactionService) GetAnalytics(ctx context.Context, userID uuid.UUID, year, month int) (*dto.AnalyticsResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -431,7 +433,7 @@ func (s *TransactionService) GetAnalytics(ctx context.Context, userID uint64, ye
 }
 
 type categoryAcc struct {
-	categoryID *uint64
+	categoryID *uuid.UUID
 	name       string
 	amount     money.Cents
 	count      int
@@ -566,11 +568,8 @@ func buildTopExpenses(expenses []model.Transaction, symbol string, decimals, lim
 		if cmp := compareDatesDesc(a.Date, b.Date); cmp != 0 {
 			return cmp
 		}
-		if a.ID > b.ID {
-			return -1
-		}
-		if a.ID < b.ID {
-			return 1
+		if cmp := bytes.Compare(b.ID[:], a.ID[:]); cmp != 0 {
+			return cmp
 		}
 		return 0
 	})
@@ -642,7 +641,7 @@ func toTransactionItem(tx model.Transaction, symbol string, decimals int) dto.Tr
 	}
 }
 
-func (s *TransactionService) GetOwned(ctx context.Context, userID, txID uint64) (*dto.TransactionItem, error) {
+func (s *TransactionService) GetOwned(ctx context.Context, userID, txID uuid.UUID) (*dto.TransactionItem, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -659,7 +658,7 @@ func (s *TransactionService) GetOwned(ctx context.Context, userID, txID uint64) 
 	return &item, nil
 }
 
-func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.CreateTransactionRequest) (*model.Transaction, error) {
+func (s *TransactionService) Create(ctx context.Context, userID uuid.UUID, req dto.CreateTransactionRequest) (*model.Transaction, error) {
 	parsedDate, err := time.Parse("2006-01-02", req.Date)
 	if err != nil {
 		return nil, ErrInvalidDate
@@ -707,7 +706,7 @@ func (s *TransactionService) Create(ctx context.Context, userID uint64, req dto.
 	return tx, nil
 }
 
-func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint64, req dto.UpdateTransactionRequest) error {
+func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uuid.UUID, req dto.UpdateTransactionRequest) error {
 	tx, err := s.txRepo.FindByID(ctx, txID)
 	if err != nil {
 		return err
@@ -761,7 +760,7 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uint6
 }
 
 // checkMoveTarget allows moving a transaction only to one of the user's open ledgers.
-func (s *TransactionService) checkMoveTarget(ctx context.Context, userID, ledgerID uint64) error {
+func (s *TransactionService) checkMoveTarget(ctx context.Context, userID, ledgerID uuid.UUID) error {
 	if s.ledgerFinder == nil {
 		return ErrLedgerUnavailable
 	}
@@ -778,7 +777,7 @@ func (s *TransactionService) checkMoveTarget(ctx context.Context, userID, ledger
 	return nil
 }
 
-func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uint64) error {
+func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uuid.UUID) error {
 	tx, err := s.txRepo.FindByID(ctx, txID)
 	if err != nil {
 		return err
@@ -796,11 +795,11 @@ func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uint6
 }
 
 type bulkTxRepository interface {
-	BulkUpdateCategory(ctx context.Context, userID uint64, ids []uint64, categoryID uint64, txType model.TransactionType) (int64, []model.Transaction, error)
-	BulkDeleteByUserAndIDs(ctx context.Context, userID uint64, ids []uint64) (int64, error)
+	BulkUpdateCategory(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, categoryID uuid.UUID, txType model.TransactionType) (int64, []model.Transaction, error)
+	BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) (int64, error)
 }
 
-func (s *TransactionService) BulkRecategorize(ctx context.Context, userID uint64, req dto.BulkRecategorizeRequest) (int64, error) {
+func (s *TransactionService) BulkRecategorize(ctx context.Context, userID uuid.UUID, req dto.BulkRecategorizeRequest) (int64, error) {
 	if s.catFinder == nil {
 		return 0, errors.New("category lookup unavailable")
 	}
@@ -844,7 +843,7 @@ func (s *TransactionService) BulkRecategorize(ctx context.Context, userID uint64
 	return affected, nil
 }
 
-func (s *TransactionService) BulkDelete(ctx context.Context, userID uint64, req dto.BulkDeleteRequest) (int64, error) {
+func (s *TransactionService) BulkDelete(ctx context.Context, userID uuid.UUID, req dto.BulkDeleteRequest) (int64, error) {
 	bulkRepo, ok := s.txRepo.(bulkTxRepository)
 	if !ok {
 		return 0, errors.New("bulk delete unsupported")
@@ -864,10 +863,10 @@ func (s *TransactionService) BulkDelete(ctx context.Context, userID uint64, req 
 // Search searches a user's completed transactions via Meilisearch when configured or PostgreSQL otherwise.
 func (s *TransactionService) Search(
 	ctx context.Context,
-	userID uint64,
+	userID uuid.UUID,
 	query string,
 	txType *model.TransactionType,
-	categoryID *uint64,
+	categoryID *uuid.UUID,
 	limit int,
 ) (*dto.SearchTransactionsResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 func logError(c *gin.Context, component, op string, err error) {
@@ -33,6 +34,17 @@ func bindJSON(c *gin.Context, dst any) bool {
 		return false
 	}
 	return true
+}
+
+// parseUUIDParam reads a UUID path parameter. A malformed id gets the same 404 as a
+// record that does not exist, so the response never reveals more than a missing record.
+func parseUUIDParam(c *gin.Context, notFound string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil || id == uuid.Nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": notFound})
+		return uuid.Nil, false
+	}
+	return id, true
 }
 
 func parseYearMonthQuery(c *gin.Context) (int, int, bool) {

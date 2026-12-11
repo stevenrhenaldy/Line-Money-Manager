@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 type stubUserChecker struct {
@@ -22,7 +24,7 @@ type stubUserChecker struct {
 	err    error
 }
 
-func (s stubUserChecker) UserExists(_ context.Context, _ uint64) (bool, error) {
+func (s stubUserChecker) UserExists(_ context.Context, _ uuid.UUID) (bool, error) {
 	return s.exists, s.err
 }
 
@@ -143,7 +145,7 @@ func TestJWTAuth(t *testing.T) {
 
 	validClaims := func() *JWTClaims {
 		return &JWTClaims{
-			UserID:     42,
+			UserID:     testutil.UUID(42),
 			LineUserID: "U123",
 			RegisteredClaims: jwt.RegisteredClaims{
 				Issuer:    JWTIssuer,
@@ -156,7 +158,7 @@ func TestJWTAuth(t *testing.T) {
 		r := gin.New()
 		r.Use(JWTAuth(secret))
 		r.GET("/me", func(c *gin.Context) {
-			if GetAuthUserID(c) != 42 {
+			if GetAuthUserID(c) != testutil.UUID(42) {
 				t.Fatalf("uid = %d", GetAuthUserID(c))
 			}
 			c.Status(http.StatusOK)
@@ -180,7 +182,7 @@ func TestJWTAuth(t *testing.T) {
 		noExp.ExpiresAt = nil
 
 		zeroUID := validClaims()
-		zeroUID.UserID = 0
+		zeroUID.UserID = testutil.UUID(0)
 
 		wrongIss := validClaims()
 		wrongIss.Issuer = "other-issuer"
@@ -305,5 +307,35 @@ func TestRequestLoggerSilencesHealthyProbes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Tokens issued before the UUID migration carry a numeric "uid". They must be rejected
+// with 401 so the web app signs in again.
+func TestJWTRejectsLegacyNumericUID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const secret = "super-secret-signing-key-32-bytes"
+
+	r := gin.New()
+	r.Use(JWTAuth(secret))
+	r.GET("/me", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	legacy := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"uid":      42,
+		"line_uid": "U123",
+		"iss":      JWTIssuer,
+		"exp":      time.Now().Add(time.Hour).Unix(),
+	})
+	signed, err := legacy.SignedString([]byte(secret))
+	if err != nil {
+		t.Fatalf("sign legacy token: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/me", nil)
+	req.Header.Set("Authorization", "Bearer "+signed)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("legacy numeric uid token: expected 401, got %d (%s)", w.Code, w.Body.String())
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 var (
 	ErrInvalidInvoicePeriod = errors.New("invalid start_month, must be one of 1, 3, 5, 7, 9, 11")
 	ErrInvalidWinningNumber = errors.New("winning numbers must be 8-digit numeric strings")
-	ErrCurrencyNotTWD        = errors.New("taiwan e-invoice lottery is only available for TWD currency")
+	ErrCurrencyNotTWD       = errors.New("taiwan e-invoice lottery is only available for TWD currency")
 )
 
 const (
@@ -33,11 +34,11 @@ const (
 )
 
 type invoiceTxRepository interface {
-	ListInvoicesByDateRange(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]model.Transaction, error)
+	ListInvoicesByDateRange(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]model.Transaction, error)
 }
 
 type invoiceLedgerFinder interface {
-	FindByCurrencyCode(ctx context.Context, userID uint64, code string, preferID uint64) (*model.Ledger, error)
+	FindByCurrencyCode(ctx context.Context, userID uuid.UUID, code string, preferID uuid.UUID) (*model.Ledger, error)
 }
 
 type InvoiceDrawFinder interface {
@@ -45,21 +46,21 @@ type InvoiceDrawFinder interface {
 }
 
 type InvoiceTransactionWriter interface {
-	FindByUserAndInvoiceNumber(ctx context.Context, userID uint64, invoiceNumber string) (*model.Transaction, error)
+	FindByUserAndInvoiceNumber(ctx context.Context, userID uuid.UUID, invoiceNumber string) (*model.Transaction, error)
 	Create(ctx context.Context, tx *model.Transaction) error
 }
 
 type BatchInvoiceTransactionWriter interface {
-	FindExistingInvoiceNumbers(ctx context.Context, userID uint64, invoiceNumbers []string) (map[string]struct{}, error)
+	FindExistingInvoiceNumbers(ctx context.Context, userID uuid.UUID, invoiceNumbers []string) (map[string]struct{}, error)
 	CreateBatch(ctx context.Context, items []model.Transaction) error
 }
 
 type InvoiceCategoryLister interface {
-	ListCategoriesForUser(ctx context.Context, userID uint64, txType *model.TransactionType) ([]model.Category, error)
+	ListCategoriesForUser(ctx context.Context, userID uuid.UUID, txType *model.TransactionType) ([]model.Category, error)
 }
 
 type InvoiceMerchantRuleLookup interface {
-	ListLookups(ctx context.Context, userID uint64) ([]match.MerchantRuleLookup, error)
+	ListLookups(ctx context.Context, userID uuid.UUID) ([]match.MerchantRuleLookup, error)
 }
 
 type InvoiceService struct {
@@ -149,7 +150,7 @@ func newInvoiceServiceWithDeps(txRepo invoiceTxRepository, userRepo userFinder) 
 	return svc
 }
 
-func (s *InvoiceService) ListByPeriod(ctx context.Context, userID uint64, year, startMonth int) (*dto.InvoiceListResponse, error) {
+func (s *InvoiceService) ListByPeriod(ctx context.Context, userID uuid.UUID, year, startMonth int) (*dto.InvoiceListResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -204,7 +205,7 @@ func (s *InvoiceService) ListByPeriod(ctx context.Context, userID uint64, year, 
 	}, nil
 }
 
-func (s *InvoiceService) CheckLottery(ctx context.Context, userID uint64, req dto.CheckLotteryRequest) (*dto.CheckLotteryResponse, error) {
+func (s *InvoiceService) CheckLottery(ctx context.Context, userID uuid.UUID, req dto.CheckLotteryRequest) (*dto.CheckLotteryResponse, error) {
 	special := strings.TrimSpace(req.SpecialPrize)
 	if special != "" && !isEightDigits(special) {
 		return nil, ErrInvalidWinningNumber
@@ -290,7 +291,7 @@ func (s *InvoiceService) CheckLottery(ctx context.Context, userID uint64, req dt
 }
 
 // GetDraw returns the synced official Taiwan e-invoice winning numbers for the given bi-monthly period.
-func (s *InvoiceService) GetDraw(ctx context.Context, userID uint64, year, startMonth int) (*dto.InvoiceDrawResponse, error) {
+func (s *InvoiceService) GetDraw(ctx context.Context, userID uuid.UUID, year, startMonth int) (*dto.InvoiceDrawResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -353,7 +354,7 @@ func (s *InvoiceService) GetDraw(ctx context.Context, userID uint64, year, start
 
 // ImportCarrierCSV parses a Taiwan e-invoice carrier CSV, deduplicates against the file and DB,
 // matches expense categories, creates expense transactions, and indexes them for search.
-func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, rawCSV []byte) (*dto.ImportInvoicesResponse, error) {
+func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uuid.UUID, rawCSV []byte) (*dto.ImportInvoicesResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -458,12 +459,12 @@ func (s *InvoiceService) ImportCarrierCSV(ctx context.Context, userID uint64, ra
 	return resp, nil
 }
 
-func buildCarrierInvoiceTransaction(userID, ledgerID uint64, inv ParsedCarrierInvoice, expenseCats []model.Category, rules []match.MerchantRuleLookup) model.Transaction {
+func buildCarrierInvoiceTransaction(userID, ledgerID uuid.UUID, inv ParsedCarrierInvoice, expenseCats []model.Category, rules []match.MerchantRuleLookup) model.Transaction {
 	matchedCat := match.MatchExpenseCategoryWithRules(match.ExpenseCategorizeInput{
 		Merchant: inv.StoreName,
 		Items:    inv.Items,
 	}, expenseCats, rules)
-	var catID *uint64
+	var catID *uuid.UUID
 	if matchedCat != nil {
 		id := matchedCat.ID
 		catID = &id
@@ -585,7 +586,7 @@ func resolveBiMonthlyPeriod(now time.Time, year, startMonth int) (int, int, int,
 		year = now.Year()
 	}
 	if startMonth == 0 {
-		startMonth = ((int(now.Month()) - 1) / 2) * 2 + 1
+		startMonth = ((int(now.Month())-1)/2)*2 + 1
 	}
 
 	switch startMonth {

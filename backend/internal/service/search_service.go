@@ -17,6 +17,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/google/uuid"
 )
 
 const (
@@ -26,15 +27,15 @@ const (
 )
 
 type transactionSearcher interface {
-	SearchCompleted(ctx context.Context, userID, ledgerID uint64, query string, txType *model.TransactionType, categoryID *uint64, limit int) ([]model.Transaction, error)
+	SearchCompleted(ctx context.Context, userID, ledgerID uuid.UUID, query string, txType *model.TransactionType, categoryID *uuid.UUID, limit int) ([]model.Transaction, error)
 }
 
 type searchDoc struct {
-	ID              uint64                `json:"id"`
-	UserID          uint64                `json:"user_id"`
-	LedgerID        uint64                `json:"ledger_id"`
+	ID              uuid.UUID             `json:"id"`
+	UserID          uuid.UUID             `json:"user_id"`
+	LedgerID        uuid.UUID             `json:"ledger_id"`
 	Type            model.TransactionType `json:"type"`
-	CategoryID      uint64                `json:"category_id"`
+	CategoryID      uuid.UUID             `json:"category_id"`
 	CategoryName    string                `json:"category_name"`
 	CategoryAliases []string              `json:"category_aliases"`
 	Amount          float64               `json:"amount"`
@@ -208,11 +209,11 @@ func (s *SearchService) IndexBatch(ctx context.Context, txs []model.Transaction)
 	return nil
 }
 
-func (s *SearchService) DeleteTransaction(ctx context.Context, txID uint64) error {
-	if !s.Enabled() || txID == 0 {
+func (s *SearchService) DeleteTransaction(ctx context.Context, txID uuid.UUID) error {
+	if !s.Enabled() || txID == uuid.Nil {
 		return nil
 	}
-	path := fmt.Sprintf("/indexes/%s/documents/%d", meiliTransactionsIndex, txID)
+	path := "/indexes/" + meiliTransactionsIndex + "/documents/" + txID.String()
 	status, body, err := s.doJSON(ctx, http.MethodDelete, path, nil)
 	if err != nil {
 		return err
@@ -223,8 +224,8 @@ func (s *SearchService) DeleteTransaction(ctx context.Context, txID uint64) erro
 	return nil
 }
 
-func (s *SearchService) DeleteTransactionAsync(txID uint64) {
-	if !s.Enabled() || txID == 0 {
+func (s *SearchService) DeleteTransactionAsync(txID uuid.UUID) {
+	if !s.Enabled() || txID == uuid.Nil {
 		return
 	}
 	s.runAsync(func(ctx context.Context) {
@@ -234,13 +235,13 @@ func (s *SearchService) DeleteTransactionAsync(txID uint64) {
 	})
 }
 
-func (s *SearchService) DeleteUserTransactionsAsync(userID uint64) {
-	if !s.Enabled() || userID == 0 {
+func (s *SearchService) DeleteUserTransactionsAsync(userID uuid.UUID) {
+	if !s.Enabled() || userID == uuid.Nil {
 		return
 	}
 	s.runAsync(func(ctx context.Context) {
 		payload := map[string]string{
-			"filter": fmt.Sprintf("user_id = %d", userID),
+			"filter": meiliEqual("user_id", userID.String()),
 		}
 		status, body, err := s.doJSON(ctx, http.MethodPost, "/indexes/"+meiliTransactionsIndex+"/documents/delete", payload)
 		if err != nil {
@@ -258,7 +259,7 @@ func (s *SearchService) Search(
 	user *model.User,
 	query string,
 	txType *model.TransactionType,
-	categoryID *uint64,
+	categoryID *uuid.UUID,
 	limit int,
 ) (*dto.SearchTransactionsResponse, error) {
 	if user == nil {
@@ -320,20 +321,20 @@ func (s *SearchService) Search(
 
 func (s *SearchService) searchMeili(
 	ctx context.Context,
-	userID, ledgerID uint64,
+	userID, ledgerID uuid.UUID,
 	query string,
 	txType *model.TransactionType,
-	categoryID *uint64,
+	categoryID *uuid.UUID,
 	limit int,
 	symbol string,
 	decimals int,
 ) (*dto.SearchTransactionsResponse, error) {
-	filters := []string{fmt.Sprintf("user_id = %d", userID), fmt.Sprintf("ledger_id = %d", ledgerID)}
+	filters := []string{meiliEqual("user_id", userID.String()), meiliEqual("ledger_id", ledgerID.String())}
 	if txType != nil {
 		filters = append(filters, fmt.Sprintf("type = %d", *txType))
 	}
 	if categoryID != nil {
-		filters = append(filters, fmt.Sprintf("category_id = %d", *categoryID))
+		filters = append(filters, meiliEqual("category_id", categoryID.String()))
 	}
 
 	reqBody := meiliSearchRequest{
@@ -358,8 +359,8 @@ func (s *SearchService) searchMeili(
 
 	items := make([]dto.TransactionItem, 0, len(meiliResp.Hits))
 	for _, hit := range meiliResp.Hits {
-		var catID *uint64
-		if hit.CategoryID > 0 {
+		var catID *uuid.UUID
+		if hit.CategoryID != uuid.Nil {
 			id := hit.CategoryID
 			catID = &id
 		}
@@ -387,6 +388,28 @@ func (s *SearchService) searchMeili(
 		Total:  total,
 		Items:  items,
 	}, nil
+}
+
+// meiliEqual builds a Meilisearch filter clause comparing an attribute to a quoted
+// string value. UUIDs contain hyphens, so they must be quoted.
+func meiliEqual(attr, value string) string {
+	return attr + ` = "` + strings.ReplaceAll(value, `"`, `\"`) + `"`
+}
+
+// ResetIndex deletes every document in the transactions index. Used before a full
+// reindex so documents written with the old integer ids do not linger.
+func (s *SearchService) ResetIndex(ctx context.Context) error {
+	if !s.Enabled() {
+		return nil
+	}
+	status, body, err := s.doJSON(ctx, http.MethodDelete, "/indexes/"+meiliTransactionsIndex+"/documents", nil)
+	if err != nil {
+		return err
+	}
+	if !isHTTPSuccess(status) && status != http.StatusNotFound {
+		return fmt.Errorf("meilisearch clear documents failed: status=%d body=%s", status, string(body))
+	}
+	return nil
 }
 
 func (s *SearchService) indexDocs(ctx context.Context, docs []searchDoc) error {
@@ -435,7 +458,7 @@ func (s *SearchService) doJSON(ctx context.Context, method, path string, payload
 }
 
 func toSearchDoc(tx *model.Transaction) searchDoc {
-	var catID uint64
+	var catID uuid.UUID
 	if tx.CategoryID != nil {
 		catID = *tx.CategoryID
 	}

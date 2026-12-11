@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"math"
 	"time"
 
@@ -28,17 +29,17 @@ var (
 )
 
 type budgetRepository interface {
-	ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.Budget, error)
-	Upsert(ctx context.Context, userID, ledgerID uint64, categoryID *uint64, amount float64) (*model.Budget, error)
-	DeleteOwned(ctx context.Context, userID, id uint64) error
+	ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID) ([]model.Budget, error)
+	Upsert(ctx context.Context, userID, ledgerID uuid.UUID, categoryID *uuid.UUID, amount float64) (*model.Budget, error)
+	DeleteOwned(ctx context.Context, userID, id uuid.UUID) error
 }
 
 type budgetTxRepository interface {
-	ListCompletedByMonth(ctx context.Context, userID, ledgerID uint64, year, month int) ([]model.Transaction, error)
+	ListCompletedByMonth(ctx context.Context, userID, ledgerID uuid.UUID, year, month int) ([]model.Transaction, error)
 }
 
 type budgetCategoryFinder interface {
-	FindCategoryByID(ctx context.Context, id uint64) (*model.Category, error)
+	FindCategoryByID(ctx context.Context, id uuid.UUID) (*model.Category, error)
 }
 
 type BudgetService struct {
@@ -84,7 +85,7 @@ func newBudgetServiceWithDeps(
 	}
 }
 
-func (s *BudgetService) GetStatus(ctx context.Context, userID uint64, year, month int) (*dto.BudgetStatusResponse, error) {
+func (s *BudgetService) GetStatus(ctx context.Context, userID uuid.UUID, year, month int) (*dto.BudgetStatusResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -116,7 +117,7 @@ func (s *BudgetService) statusFor(ctx context.Context, user *model.User, year, m
 	}
 
 	var totalExpense money.Cents
-	catSpent := make(map[uint64]money.Cents)
+	catSpent := make(map[uuid.UUID]money.Cents)
 	for _, tx := range txs {
 		if tx.Type != model.TypeExpense {
 			continue
@@ -157,14 +158,14 @@ func (s *BudgetService) statusFor(ctx context.Context, user *model.User, year, m
 	}, nil
 }
 
-func (s *BudgetService) Upsert(ctx context.Context, userID uint64, req dto.UpsertBudgetRequest) (*model.Budget, error) {
+func (s *BudgetService) Upsert(ctx context.Context, userID uuid.UUID, req dto.UpsertBudgetRequest) (*model.Budget, error) {
 	if req.Amount <= 0 || math.IsNaN(req.Amount) || math.IsInf(req.Amount, 0) {
 		return nil, ErrInvalidBudgetAmount
 	}
 
-	var categoryID *uint64
+	var categoryID *uuid.UUID
 	if req.CategoryID != nil {
-		if *req.CategoryID == 0 {
+		if *req.CategoryID == uuid.Nil {
 			return nil, ErrInvalidBudgetCategory
 		}
 		cat, err := s.refRepo.FindCategoryByID(ctx, *req.CategoryID)
@@ -188,7 +189,7 @@ func (s *BudgetService) Upsert(ctx context.Context, userID uint64, req dto.Upser
 	return s.budgetRepo.Upsert(ctx, userID, user.LedgerID(), categoryID, round2(req.Amount))
 }
 
-func (s *BudgetService) Delete(ctx context.Context, userID, id uint64) error {
+func (s *BudgetService) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	return s.budgetRepo.DeleteOwned(ctx, userID, id)
 }
 
@@ -199,7 +200,7 @@ func (s *BudgetService) Delete(ctx context.Context, userID, id uint64) error {
 func (s *BudgetService) CheckExpenseBudgetWarning(
 	ctx context.Context,
 	user *model.User,
-	categoryID *uint64,
+	categoryID *uuid.UUID,
 	txDate time.Time,
 	langCode string,
 ) string {
@@ -247,7 +248,7 @@ func (s *BudgetService) CheckExpenseBudgetWarning(
 	return i18n.T(langCode, "budget_warning_near", label, triggered.Percent, currencySymbol, spentStr, currencySymbol, limitStr)
 }
 
-func buildBudgetStatusItem(id uint64, categoryID *uint64, categoryName string, limit, spent float64) dto.BudgetStatusItem {
+func buildBudgetStatusItem(id uuid.UUID, categoryID *uuid.UUID, categoryName string, limit, spent float64) dto.BudgetStatusItem {
 	remaining := round2(limit - spent)
 	var percent float64
 	if limit > 0 {

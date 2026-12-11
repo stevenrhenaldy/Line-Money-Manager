@@ -9,7 +9,7 @@
     busy: boolean;
     onSelectAll: () => void;
     onClearSelection: () => void;
-    onRecategorize: (categoryId: number) => void;
+    onRecategorize: (categoryId: string) => void;
     onDeleteSelected: () => void;
   }
 
@@ -24,7 +24,7 @@
     onDeleteSelected,
   }: Props = $props();
 
-  let targetCategoryId = $state<number | ''>('');
+  let targetCategoryId = $state<string>('');
   let confirmingDelete = $state(false);
 
   $effect(() => {
@@ -34,10 +34,10 @@
   });
 
   function handleApplyCategory(): void {
-    if (targetCategoryId === '' || Number(targetCategoryId) <= 0 || selectedCount === 0 || busy) {
+    if (targetCategoryId === '' || selectedCount === 0 || busy) {
       return;
     }
-    onRecategorize(Number(targetCategoryId));
+    onRecategorize(targetCategoryId);
   }
 </script>
 

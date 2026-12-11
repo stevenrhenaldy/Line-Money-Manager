@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"gorm.io/datatypes"
 )
 
@@ -92,7 +94,7 @@ func TestParseQuickEntry(t *testing.T) {
 	}
 }
 
-func makeTestCategory(id uint64, userID *uint64, txType model.TransactionType, name string, aliases ...string) model.Category {
+func makeTestCategory(id uuid.UUID, userID *uuid.UUID, txType model.TransactionType, name string, aliases ...string) model.Category {
 	raw, _ := json.Marshal(aliases)
 	return model.Category{
 		ID:      id,
@@ -104,34 +106,34 @@ func makeTestCategory(id uint64, userID *uint64, txType model.TransactionType, n
 }
 
 func TestMatchBestCategory(t *testing.T) {
-	uid := uint64(42)
+	uid := testutil.UUID(42)
 	categories := []model.Category{
-		makeTestCategory(1, nil, model.TypeIncome, "salary", "paycheck", "薪水", "工資", "gaji"),
-		makeTestCategory(4, nil, model.TypeIncome, "other income"),
-		makeTestCategory(5, nil, model.TypeExpense, "food", "lunch", "dinner", "coffee", "午餐", "牛肉麵", "makan"),
-		makeTestCategory(6, nil, model.TypeExpense, "transport", "mrt", "uber", "taxi"),
-		makeTestCategory(11, nil, model.TypeExpense, "other expense"),
-		makeTestCategory(20, &uid, model.TypeExpense, "pets", "cat food", "vet"),
-		makeTestCategory(21, &uid, model.TypeIncome, "side hustle", "freelance"),
+		makeTestCategory(testutil.UUID(1), nil, model.TypeIncome, "salary", "paycheck", "薪水", "工資", "gaji"),
+		makeTestCategory(testutil.UUID(4), nil, model.TypeIncome, "other income"),
+		makeTestCategory(testutil.UUID(5), nil, model.TypeExpense, "food", "lunch", "dinner", "coffee", "午餐", "牛肉麵", "makan"),
+		makeTestCategory(testutil.UUID(6), nil, model.TypeExpense, "transport", "mrt", "uber", "taxi"),
+		makeTestCategory(testutil.UUID(11), nil, model.TypeExpense, "other expense"),
+		makeTestCategory(testutil.UUID(20), &uid, model.TypeExpense, "pets", "cat food", "vet"),
+		makeTestCategory(testutil.UUID(21), &uid, model.TypeIncome, "side hustle", "freelance"),
 	}
 
 	cases := []struct {
 		name     string
 		input    string
-		wantID   uint64
+		wantID   uuid.UUID
 		wantName string
 	}{
-		{"simple expense alias", "lunch 12.50", 5, "food"},
-		{"explicit +salary", "+salary 4500", 1, "salary"},
-		{"amount-first currency CJK", "NT$150 牛肉麵", 5, "food"},
-		{"glued CJK", "午餐150", 5, "food"},
-		{"glued +income", "+薪水45000", 1, "salary"},
-		{"custom category alias", "cat food 25", 20, "pets"},
-		{"custom income category", "+freelance 500", 21, "side hustle"},
-		{"typo tolerance salary", "slary +4500", 1, "salary"},
-		{"typo tolerance transport", "trnsport 20", 6, "transport"},
-		{"explicit + unknown falls back to other income", "+gift 100", 4, "other income"},
-		{"currency symbol unknown falls back to other expense", "boba $5.50", 11, "other expense"},
+		{"simple expense alias", "lunch 12.50", testutil.UUID(5), "food"},
+		{"explicit +salary", "+salary 4500", testutil.UUID(1), "salary"},
+		{"amount-first currency CJK", "NT$150 牛肉麵", testutil.UUID(5), "food"},
+		{"glued CJK", "午餐150", testutil.UUID(5), "food"},
+		{"glued +income", "+薪水45000", testutil.UUID(1), "salary"},
+		{"custom category alias", "cat food 25", testutil.UUID(20), "pets"},
+		{"custom income category", "+freelance 500", testutil.UUID(21), "side hustle"},
+		{"typo tolerance salary", "slary +4500", testutil.UUID(1), "salary"},
+		{"typo tolerance transport", "trnsport 20", testutil.UUID(6), "transport"},
+		{"explicit + unknown falls back to other income", "+gift 100", testutil.UUID(4), "other income"},
+		{"currency symbol unknown falls back to other expense", "boba $5.50", testutil.UUID(11), "other expense"},
 	}
 
 	for _, tc := range cases {

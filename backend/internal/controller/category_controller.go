@@ -11,6 +11,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -46,7 +47,7 @@ func (ctrl *CategoryController) List(c *gin.Context) {
 
 func (ctrl *CategoryController) Create(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	if userID == 0 {
+	if userID == uuid.Nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
@@ -76,14 +77,13 @@ func (ctrl *CategoryController) Create(c *gin.Context) {
 
 func (ctrl *CategoryController) Delete(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	if userID == 0 {
+	if userID == uuid.Nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
 
-	catID, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil || catID == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category id"})
+	catID, ok := parseUUIDParam(c, "category not found or cannot be deleted")
+	if !ok {
 		return
 	}
 

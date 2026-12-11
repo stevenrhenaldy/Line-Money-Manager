@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
@@ -11,18 +12,18 @@ type LiffAuthRequest struct {
 }
 
 type AuthUserResponse struct {
-	ID               uint64 `json:"id"`
-	LineUserID       string `json:"line_user_id"`
-	DisplayName      string `json:"display_name"`
-	PictureURL       string `json:"picture_url"`
-	CurrencyCode     string `json:"currency_code"`
-	CurrencySymbol   string `json:"currency_symbol"`
-	CurrencyDecimals int    `json:"currency_decimals"`
-	LanguageCode     string `json:"language_code"`
-	Timezone         string `json:"timezone"`
-	CarrierCode      string `json:"carrier_code"`
-	ChatMenuTheme    string `json:"chat_menu_theme"`
-	ActiveLedgerID   uint64 `json:"active_ledger_id"`
+	ID               uuid.UUID `json:"id"`
+	LineUserID       string    `json:"line_user_id"`
+	DisplayName      string    `json:"display_name"`
+	PictureURL       string    `json:"picture_url"`
+	CurrencyCode     string    `json:"currency_code"`
+	CurrencySymbol   string    `json:"currency_symbol"`
+	CurrencyDecimals int       `json:"currency_decimals"`
+	LanguageCode     string    `json:"language_code"`
+	Timezone         string    `json:"timezone"`
+	CarrierCode      string    `json:"carrier_code"`
+	ChatMenuTheme    string    `json:"chat_menu_theme"`
+	ActiveLedgerID   uuid.UUID `json:"active_ledger_id"`
 	// ActiveLedgerName is the ledger's name or currency code; "" means "use a localized default".
 	ActiveLedgerName string `json:"active_ledger_name"`
 }
@@ -48,15 +49,15 @@ func NewAuthUserResponse(user *model.User) AuthUserResponse {
 
 // LedgerItem is one ledger as shown in the switcher and settings.
 type LedgerItem struct {
-	ID   uint64 `json:"id"`
-	Name string `json:"name"`
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 	// DisplayName is Name, or the currency code when Name is empty.
-	DisplayName      string  `json:"display_name"`
-	CurrencyID       *uint64 `json:"currency_id"`
-	CurrencyCode     string  `json:"currency_code"`
-	CurrencySymbol   string  `json:"currency_symbol"`
-	CurrencyDecimals int     `json:"currency_decimals"`
-	Archived         bool    `json:"archived"`
+	DisplayName      string     `json:"display_name"`
+	CurrencyID       *uuid.UUID `json:"currency_id"`
+	CurrencyCode     string     `json:"currency_code"`
+	CurrencySymbol   string     `json:"currency_symbol"`
+	CurrencyDecimals int        `json:"currency_decimals"`
+	Archived         bool       `json:"archived"`
 	// Active marks the ledger the web app shows and saves to.
 	Active bool `json:"active"`
 	// LineDefault marks the ledger LINE chat saves to.
@@ -70,16 +71,16 @@ type LedgerListResponse struct {
 }
 
 type CreateLedgerRequest struct {
-	Name       string `json:"name"`
-	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
-	HideCents  bool   `json:"hide_cents"`
+	Name       string    `json:"name"`
+	CurrencyID uuid.UUID `json:"currency_id" binding:"required,gt=0"`
+	HideCents  bool      `json:"hide_cents"`
 }
 
 type UpdateLedgerRequest struct {
-	Name       string `json:"name"`
-	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
-	Archived   bool   `json:"archived"`
-	HideCents  bool   `json:"hide_cents"`
+	Name       string    `json:"name"`
+	CurrencyID uuid.UUID `json:"currency_id" binding:"required,gt=0"`
+	Archived   bool      `json:"archived"`
+	HideCents  bool      `json:"hide_cents"`
 }
 
 type LiffAuthResponse struct {
@@ -88,9 +89,9 @@ type LiffAuthResponse struct {
 }
 
 type TransactionItem struct {
-	ID               uint64                `json:"id"`
+	ID               uuid.UUID             `json:"id"`
 	Type             model.TransactionType `json:"type"`
-	CategoryID       *uint64               `json:"category_id"`
+	CategoryID       *uuid.UUID            `json:"category_id"`
 	CategoryName     string                `json:"category_name"`
 	Amount           float64               `json:"amount"`
 	Date             string                `json:"date"`
@@ -98,7 +99,7 @@ type TransactionItem struct {
 	CurrencySymbol   string                `json:"currency_symbol"`
 	CurrencyDecimals int                   `json:"currency_decimals"`
 	Tags             []string              `json:"tags"`
-	LedgerID         uint64                `json:"ledger_id"`
+	LedgerID         uuid.UUID             `json:"ledger_id"`
 }
 
 type DailyTransactionGroup struct {
@@ -173,11 +174,11 @@ type WeekdayStat struct {
 }
 
 type CategoryBreakdownItem struct {
-	CategoryID   *uint64 `json:"category_id"`
-	CategoryName string  `json:"category_name"`
-	Amount       float64 `json:"amount"`
-	Percentage   float64 `json:"percentage"`
-	Count        int     `json:"count"`
+	CategoryID   *uuid.UUID `json:"category_id"`
+	CategoryName string     `json:"category_name"`
+	Amount       float64    `json:"amount"`
+	Percentage   float64    `json:"percentage"`
+	Count        int        `json:"count"`
 }
 
 type CategoryTrendItem struct {
@@ -216,18 +217,18 @@ type SearchTransactionsResponse struct {
 type UpdateTransactionRequest struct {
 	Type       model.TransactionType `json:"type" binding:"required,oneof=1 2"`
 	Date       string                `json:"date" binding:"required"`
-	CategoryID uint64                `json:"category_id" binding:"required,gt=0"`
+	CategoryID uuid.UUID             `json:"category_id" binding:"required,gt=0"`
 	Amount     float64               `json:"amount" binding:"required,gt=0"`
 	Note       string                `json:"note" binding:"required,min=1,max=500"`
 	Tags       []string              `json:"tags,omitempty"`
 	// LedgerID moves the transaction to another of the user's open ledgers when set.
-	LedgerID *uint64 `json:"ledger_id,omitempty" binding:"omitempty,gt=0"`
+	LedgerID *uuid.UUID `json:"ledger_id,omitempty" binding:"omitempty,gt=0"`
 }
 
 type CreateTransactionRequest struct {
 	Type          model.TransactionType `json:"type" binding:"required,oneof=1 2"`
 	Date          string                `json:"date" binding:"required"`
-	CategoryID    uint64                `json:"category_id" binding:"required,gt=0"`
+	CategoryID    uuid.UUID             `json:"category_id" binding:"required,gt=0"`
 	Amount        float64               `json:"amount" binding:"required,gt=0"`
 	Note          string                `json:"note" binding:"required,min=1,max=500"`
 	InvoiceNumber string                `json:"invoice_number,omitempty" binding:"max=32"`
@@ -237,12 +238,12 @@ type CreateTransactionRequest struct {
 }
 
 type BulkRecategorizeRequest struct {
-	IDs        []uint64 `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
-	CategoryID uint64   `json:"category_id" binding:"required,gt=0"`
+	IDs        []uuid.UUID `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
+	CategoryID uuid.UUID   `json:"category_id" binding:"required,gt=0"`
 }
 
 type BulkDeleteRequest struct {
-	IDs []uint64 `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
+	IDs []uuid.UUID `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
 }
 
 type BulkActionResponse struct {
@@ -250,16 +251,16 @@ type BulkActionResponse struct {
 }
 
 type ReceiptScanResponse struct {
-	Source          string  `json:"source"`
-	Amount          float64 `json:"amount"`
-	Date            string  `json:"date"`
-	Note            string  `json:"note"`
-	CategoryID      *uint64 `json:"category_id"`
-	CategoryName    string  `json:"category_name"`
-	InvoiceNumber   string  `json:"invoice_number,omitempty"`
-	DuplicateOfDate string  `json:"duplicate_of_date,omitempty"`
-	Merchant        string  `json:"merchant,omitempty"`
-	SellerTaxID     string  `json:"seller_tax_id,omitempty"`
+	Source          string     `json:"source"`
+	Amount          float64    `json:"amount"`
+	Date            string     `json:"date"`
+	Note            string     `json:"note"`
+	CategoryID      *uuid.UUID `json:"category_id"`
+	CategoryName    string     `json:"category_name"`
+	InvoiceNumber   string     `json:"invoice_number,omitempty"`
+	DuplicateOfDate string     `json:"duplicate_of_date,omitempty"`
+	Merchant        string     `json:"merchant,omitempty"`
+	SellerTaxID     string     `json:"seller_tax_id,omitempty"`
 }
 
 type ExportRequest struct {
@@ -271,9 +272,9 @@ type ExportRequest struct {
 }
 
 type UpdatePreferencesRequest struct {
-	LanguageID uint64 `json:"language_id" binding:"required,gt=0"`
-	CurrencyID uint64 `json:"currency_id" binding:"required,gt=0"`
-	Timezone   string `json:"timezone" binding:"required,min=1,max=64"`
+	LanguageID uuid.UUID `json:"language_id" binding:"required,gt=0"`
+	CurrencyID uuid.UUID `json:"currency_id" binding:"required,gt=0"`
+	Timezone   string    `json:"timezone" binding:"required,min=1,max=64"`
 }
 
 type UpdateCarrierCodeRequest struct {
@@ -300,14 +301,14 @@ type CreateCategoryRequest struct {
 }
 
 type BudgetStatusItem struct {
-	ID           uint64  `json:"id"`
-	CategoryID   *uint64 `json:"category_id"`
-	CategoryName string  `json:"category_name"`
-	Limit        float64 `json:"limit"`
-	Spent        float64 `json:"spent"`
-	Remaining    float64 `json:"remaining"`
-	Percent      float64 `json:"percent"`
-	Status       string  `json:"status"`
+	ID           uuid.UUID  `json:"id"`
+	CategoryID   *uuid.UUID `json:"category_id"`
+	CategoryName string     `json:"category_name"`
+	Limit        float64    `json:"limit"`
+	Spent        float64    `json:"spent"`
+	Remaining    float64    `json:"remaining"`
+	Percent      float64    `json:"percent"`
+	Status       string     `json:"status"`
 }
 
 type BudgetStatusResponse struct {
@@ -320,14 +321,14 @@ type BudgetStatusResponse struct {
 }
 
 type UpsertBudgetRequest struct {
-	CategoryID *uint64 `json:"category_id"`
-	Amount     float64 `json:"amount" binding:"required,gt=0"`
+	CategoryID *uuid.UUID `json:"category_id"`
+	Amount     float64    `json:"amount" binding:"required,gt=0"`
 }
 
 type RecurringTransactionItem struct {
-	ID           uint64                `json:"id"`
+	ID           uuid.UUID             `json:"id"`
 	Type         model.TransactionType `json:"type"`
-	CategoryID   uint64                `json:"category_id"`
+	CategoryID   uuid.UUID             `json:"category_id"`
 	CategoryName string                `json:"category_name"`
 	Amount       float64               `json:"amount"`
 	Note         string                `json:"note"`
@@ -340,7 +341,7 @@ type RecurringTransactionItem struct {
 
 type CreateRecurringRequest struct {
 	Type       model.TransactionType `json:"type" binding:"required,oneof=1 2"`
-	CategoryID uint64                `json:"category_id" binding:"required,gt=0"`
+	CategoryID uuid.UUID             `json:"category_id" binding:"required,gt=0"`
 	Amount     float64               `json:"amount" binding:"required,gt=0"`
 	Note       string                `json:"note" binding:"required,min=1,max=500"`
 	Frequency  string                `json:"frequency" binding:"required,oneof=weekly monthly"`
@@ -353,12 +354,12 @@ type ToggleRecurringRequest struct {
 }
 
 type InvoiceItem struct {
-	ID            uint64  `json:"id"`
-	InvoiceNumber string  `json:"invoice_number"`
-	Date          string  `json:"date"`
-	Amount        float64 `json:"amount"`
-	Note          string  `json:"note"`
-	CategoryName  string  `json:"category_name"`
+	ID            uuid.UUID `json:"id"`
+	InvoiceNumber string    `json:"invoice_number"`
+	Date          string    `json:"date"`
+	Amount        float64   `json:"amount"`
+	Note          string    `json:"note"`
+	CategoryName  string    `json:"category_name"`
 }
 
 type InvoiceListResponse struct {
@@ -379,13 +380,13 @@ type CheckLotteryRequest struct {
 }
 
 type InvoicePrizeResult struct {
-	ID            uint64  `json:"id"`
-	InvoiceNumber string  `json:"invoice_number"`
-	Date          string  `json:"date"`
-	Amount        float64 `json:"amount"`
-	Note          string  `json:"note"`
-	PrizeTier     string  `json:"prize_tier"`
-	PrizeAmount   float64 `json:"prize_amount"`
+	ID            uuid.UUID `json:"id"`
+	InvoiceNumber string    `json:"invoice_number"`
+	Date          string    `json:"date"`
+	Amount        float64   `json:"amount"`
+	Note          string    `json:"note"`
+	PrizeTier     string    `json:"prize_tier"`
+	PrizeAmount   float64   `json:"prize_amount"`
 }
 
 type CheckLotteryResponse struct {
@@ -420,29 +421,29 @@ type ImportInvoicesResponse struct {
 }
 
 type MerchantRuleItem struct {
-	ID             uint64 `json:"id"`
-	MerchantKey    string `json:"merchant_key"`
-	DisplayPattern string `json:"display_pattern"`
-	CategoryID     uint64 `json:"category_id"`
-	CategoryName   string `json:"category_name"`
-	HitCount       int    `json:"hit_count"`
-	UpdatedAt      string `json:"updated_at"`
+	ID             uuid.UUID `json:"id"`
+	MerchantKey    string    `json:"merchant_key"`
+	DisplayPattern string    `json:"display_pattern"`
+	CategoryID     uuid.UUID `json:"category_id"`
+	CategoryName   string    `json:"category_name"`
+	HitCount       int       `json:"hit_count"`
+	UpdatedAt      string    `json:"updated_at"`
 }
 
 type UpsertMerchantRuleRequest struct {
-	Pattern    string `json:"pattern" binding:"required,min=2,max=128"`
-	CategoryID uint64 `json:"category_id" binding:"required,gt=0"`
+	Pattern    string    `json:"pattern" binding:"required,min=2,max=128"`
+	CategoryID uuid.UUID `json:"category_id" binding:"required,gt=0"`
 }
 
 type DebtPaymentItem struct {
-	ID     uint64  `json:"id"`
-	Amount float64 `json:"amount"`
-	Date   string  `json:"date"`
-	Note   string  `json:"note"`
+	ID     uuid.UUID `json:"id"`
+	Amount float64   `json:"amount"`
+	Date   string    `json:"date"`
+	Note   string    `json:"note"`
 }
 
 type DebtItem struct {
-	ID           uint64            `json:"id"`
+	ID           uuid.UUID         `json:"id"`
 	Direction    string            `json:"direction"`
 	Counterparty string            `json:"counterparty"`
 	Amount       float64           `json:"amount"`

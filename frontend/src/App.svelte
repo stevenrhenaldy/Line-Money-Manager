@@ -4,6 +4,7 @@
   import Navbar from './components/Navbar.svelte';
   import TransactionForm from './components/TransactionForm.svelte';
   import { parseNoteTab } from './lib/notes';
+  import { UUID_PATTERN } from './lib/ids';
   import {
     activateLedger,
     ApiError,
@@ -23,12 +24,12 @@
     | { name: 'analytics' }
     | { name: 'debts' }
     | { name: 'debtNew'; query: string }
-    | { name: 'debtEdit'; id: number }
+    | { name: 'debtEdit'; id: string }
     | { name: 'notes'; tab: NoteView }
     | { name: 'noteNew' }
     | { name: 'noteEdit'; id: string }
     | { name: 'new' }
-    | { name: 'edit'; id: number }
+    | { name: 'edit'; id: string }
     | { name: 'export' }
     | { name: 'invoices' }
     | { name: 'settings'; section: string }
@@ -72,17 +73,17 @@
     if (clean === '/debts/new') {
       return { name: 'debtNew', query };
     }
-    const debtEditMatch = /^\/debts\/(\d+)$/.exec(clean);
+    const debtEditMatch = new RegExp(`^/debts/(${UUID_PATTERN})$`, 'i').exec(clean);
     if (debtEditMatch) {
-      return { name: 'debtEdit', id: Number(debtEditMatch[1]) };
+      return { name: 'debtEdit', id: debtEditMatch[1] };
     }
-    const noteEditMatch = /^\/notes\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(clean);
+    const noteEditMatch = new RegExp(`^/notes/(${UUID_PATTERN})$`, 'i').exec(clean);
     if (noteEditMatch) {
       return { name: 'noteEdit', id: noteEditMatch[1] };
     }
-    const editMatch = /^\/transactions\/(\d+)$/.exec(clean);
+    const editMatch = new RegExp(`^/transactions/(${UUID_PATTERN})$`, 'i').exec(clean);
     if (editMatch) {
-      return { name: 'edit', id: Number(editMatch[1]) };
+      return { name: 'edit', id: editMatch[1] };
     }
     return { name: 'dashboard' };
   }
@@ -148,7 +149,7 @@
    * so its currency follows the ledger, and the view below is re-created to load the
    * new ledger's data.
    */
-  async function switchLedger(ledgerId: number): Promise<void> {
+  async function switchLedger(ledgerId: string): Promise<void> {
     try {
       await activateLedger(ledgerId);
       user = await getMe();
@@ -213,7 +214,15 @@
     authStatus = 'logged_out';
   }
 
+  /**
+   * A 401 means the token is no longer valid (for example after the backend moved to UUID
+   * ids and old tokens were dropped). Sign in again with LINE; several requests can fail at
+   * once, so only the first one starts the sign-in.
+   */
   function handleUnauthorized(): void {
+    if (authStatus !== 'authenticated') {
+      return;
+    }
     clearAuthToken();
     user = null;
     void authenticate();

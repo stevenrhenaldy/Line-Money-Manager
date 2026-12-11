@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/database"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
@@ -63,9 +64,9 @@ func TestRateLimitRedisErrorFailOpen(t *testing.T) {
 	_ = ln.Close()
 
 	client := redis.NewClient(&redis.Options{
-		Addr:            addr,
-		DialTimeout:     50 * time.Millisecond,
-		ReadTimeout:     50 * time.Millisecond,
+		Addr:         addr,
+		DialTimeout:  50 * time.Millisecond,
+		ReadTimeout:  50 * time.Millisecond,
 		WriteTimeout: 50 * time.Millisecond,
 		MaxRetries:   0,
 	})
@@ -254,10 +255,10 @@ func TestKeyByUserOrIP(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 		c.Request.RemoteAddr = "198.51.100.7:1234"
-		c.Set(ContextUserIDKey, uint64(42))
+		c.Set(ContextUserIDKey, testutil.UUID(42))
 
-		if got := KeyByUserOrIP(c); got != "user:42" {
-			t.Fatalf("expected user:42, got %q", got)
+		if got := KeyByUserOrIP(c); got != "user:"+testutil.UUID(42).String() {
+			t.Fatalf("expected user:%s, got %q", testutil.UUID(42), got)
 		}
 	})
 }

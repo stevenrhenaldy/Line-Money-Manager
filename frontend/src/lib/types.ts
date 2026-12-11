@@ -11,7 +11,7 @@ export interface AppConfig {
 export type ChatMenuTheme = 'auto' | 'light' | 'dark';
 
 export interface AuthUser {
-  id: number;
+  id: string;
   line_user_id: string;
   display_name: string;
   picture_url: string;
@@ -22,7 +22,7 @@ export interface AuthUser {
   timezone: string;
   carrier_code?: string;
   /** The ledger the app and bot read and write; its currency is currency_code. */
-  active_ledger_id: number;
+  active_ledger_id: string;
   /** Ledger name or currency code; empty means "show the localized default name". */
   active_ledger_name: string;
   /** LINE chat menu: follow the app's theme, or always light/dark. */
@@ -35,9 +35,9 @@ export interface LiffAuthResponse {
 }
 
 export interface TransactionItem {
-  id: number;
+  id: string;
   type: TransactionType;
-  category_id: number | null;
+  category_id: string | null;
   category_name: string;
   amount: number;
   date: string;
@@ -45,7 +45,7 @@ export interface TransactionItem {
   currency_symbol: string;
   currency_decimals: number;
   tags?: string[];
-  ledger_id?: number;
+  ledger_id?: string;
 }
 
 export interface DailyTransactionGroup {
@@ -97,8 +97,8 @@ export interface SearchTransactionsResponse {
 }
 
 export interface Category {
-  id: number;
-  user_id?: number | null;
+  id: string;
+  user_id?: string | null;
   type: TransactionType;
   name: string;
   aliases?: string[];
@@ -107,13 +107,13 @@ export interface Category {
 }
 
 export interface Language {
-  id: number;
+  id: string;
   code: string;
   name: string;
 }
 
 export interface Currency {
-  id: number;
+  id: string;
   code: string;
   name: string;
   symbol: string;
@@ -127,8 +127,8 @@ export interface SettingsOptions {
 }
 
 export interface UpdatePreferencesPayload {
-  language_id: number;
-  currency_id: number;
+  language_id: string;
+  currency_id: string;
   timezone: string;
 }
 
@@ -141,7 +141,7 @@ export interface CreateCategoryPayload {
 export interface CreateTransactionPayload {
   type: TransactionType;
   date: string;
-  category_id: number;
+  category_id: string;
   amount: number;
   note: string;
   invoice_number?: string;
@@ -159,7 +159,7 @@ export interface ReceiptScanResult {
   amount: number;
   date: string;
   note: string;
-  category_id: number | null;
+  category_id: string | null;
   category_name: string;
   invoice_number?: string;
   duplicate_of_date?: string;
@@ -170,12 +170,12 @@ export interface ReceiptScanResult {
 export interface UpdateTransactionPayload {
   type: TransactionType;
   date: string;
-  category_id: number;
+  category_id: string;
   amount: number;
   note: string;
   tags?: string[];
   /** Moves the transaction to another of the user's open ledgers. */
-  ledger_id?: number;
+  ledger_id?: string;
 }
 
 export interface ExportPayload {
@@ -220,7 +220,7 @@ export interface WeekdayStat {
 }
 
 export interface CategoryBreakdownItem {
-  category_id: number | null;
+  category_id: string | null;
   category_name: string;
   amount: number;
   percentage: number;
@@ -254,8 +254,8 @@ export interface AnalyticsResponse {
 }
 
 export interface BudgetStatusItem {
-  id: number;
-  category_id: number | null;
+  id: string;
+  category_id: string | null;
   category_name: string;
   limit: number;
   spent: number;
@@ -274,16 +274,16 @@ export interface BudgetStatusResponse {
 }
 
 export interface UpsertBudgetPayload {
-  category_id: number | null;
+  category_id: string | null;
   amount: number;
 }
 
 export type RecurringFrequency = 'weekly' | 'monthly';
 
 export interface RecurringTransactionItem {
-  id: number;
+  id: string;
   type: TransactionType;
-  category_id: number;
+  category_id: string;
   category_name: string;
   amount: number;
   note: string;
@@ -298,7 +298,7 @@ export interface RecurringTransactionItem {
 
 export interface CreateRecurringPayload {
   type: TransactionType;
-  category_id: number;
+  category_id: string;
   amount: number;
   note: string;
   frequency: RecurringFrequency;
@@ -307,7 +307,7 @@ export interface CreateRecurringPayload {
 }
 
 export interface InvoiceItem {
-  id: number;
+  id: string;
   invoice_number: string;
   date: string;
   amount: number;
@@ -335,7 +335,7 @@ export interface CheckLotteryPayload {
 }
 
 export interface InvoicePrizeResult {
-  id: number;
+  id: string;
   invoice_number: string;
   date: string;
   amount: number;
@@ -376,10 +376,10 @@ export interface ImportInvoicesResponse {
 }
 
 export interface MerchantRuleItem {
-  id: number;
+  id: string;
   merchant_key: string;
   display_pattern: string;
-  category_id: number;
+  category_id: string;
   category_name: string;
   hit_count: number;
   updated_at: string;
@@ -387,21 +387,21 @@ export interface MerchantRuleItem {
 
 export interface UpsertMerchantRulePayload {
   pattern: string;
-  category_id: number;
+  category_id: string;
 }
 
 export type DebtDirection = 'lent' | 'borrowed';
 export type DebtStatus = 'open' | 'partial' | 'settled';
 
 export interface DebtPaymentItem {
-  id: number;
+  id: string;
   amount: number;
   date: string;
   note: string;
 }
 
 export interface DebtItem {
-  id: number;
+  id: string;
   direction: DebtDirection;
   counterparty: string;
   amount: number;
@@ -454,11 +454,11 @@ export interface RecordDebtPaymentPayload {
 
 /** A separate book with its own currency. Amounts are never converted between ledgers. */
 export interface LedgerItem {
-  id: number;
+  id: string;
   name: string;
   /** name, or the currency code when name is empty. */
   display_name: string;
-  currency_id: number | null;
+  currency_id: string | null;
   currency_code: string;
   currency_symbol: string;
   currency_decimals: number;
@@ -477,13 +477,13 @@ export interface LedgerListResponse {
 
 export interface CreateLedgerPayload {
   name: string;
-  currency_id: number;
+  currency_id: string;
   hide_cents: boolean;
 }
 
 export interface UpdateLedgerPayload {
   name: string;
-  currency_id: number;
+  currency_id: string;
   archived: boolean;
   hide_cents: boolean;
 }

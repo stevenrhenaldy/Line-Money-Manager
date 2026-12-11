@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"strings"
 	"time"
 
@@ -33,7 +34,7 @@ func (r *ReferenceRepository) ListLanguages(ctx context.Context) ([]model.Langua
 	}
 
 	var items []model.Language
-	if err := r.db.WithContext(ctx).Order("id ASC").Find(&items).Error; err != nil {
+	if err := r.db.WithContext(ctx).Order("created_at ASC, id ASC").Find(&items).Error; err != nil {
 		return nil, err
 	}
 	if len(items) > 0 {
@@ -42,9 +43,9 @@ func (r *ReferenceRepository) ListLanguages(ctx context.Context) ([]model.Langua
 	return items, nil
 }
 
-func (r *ReferenceRepository) FindLanguageByID(ctx context.Context, id uint64) (*model.Language, error) {
+func (r *ReferenceRepository) FindLanguageByID(ctx context.Context, id uuid.UUID) (*model.Language, error) {
 	var item model.Language
-	if err := r.db.WithContext(ctx).First(&item, id).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&item).Error; err != nil {
 		return nil, err
 	}
 	return &item, nil
@@ -58,7 +59,7 @@ func (r *ReferenceRepository) ListCurrencies(ctx context.Context) ([]model.Curre
 	}
 
 	var items []model.Currency
-	if err := r.db.WithContext(ctx).Order("id ASC").Find(&items).Error; err != nil {
+	if err := r.db.WithContext(ctx).Order("created_at ASC, id ASC").Find(&items).Error; err != nil {
 		return nil, err
 	}
 	if len(items) > 0 {
@@ -67,9 +68,9 @@ func (r *ReferenceRepository) ListCurrencies(ctx context.Context) ([]model.Curre
 	return items, nil
 }
 
-func (r *ReferenceRepository) FindCurrencyByID(ctx context.Context, id uint64) (*model.Currency, error) {
+func (r *ReferenceRepository) FindCurrencyByID(ctx context.Context, id uuid.UUID) (*model.Currency, error) {
 	var item model.Currency
-	if err := r.db.WithContext(ctx).First(&item, id).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&item).Error; err != nil {
 		return nil, err
 	}
 	return &item, nil
@@ -85,7 +86,7 @@ func (r *ReferenceRepository) ListCategories(ctx context.Context, txType *model.
 		return cached, nil
 	}
 
-	q := r.db.WithContext(ctx).Order("id ASC")
+	q := r.db.WithContext(ctx).Order("created_at ASC, id ASC")
 	if txType != nil {
 		q = q.Where("type = ?", *txType)
 	}
@@ -99,18 +100,18 @@ func (r *ReferenceRepository) ListCategories(ctx context.Context, txType *model.
 	return items, nil
 }
 
-func (r *ReferenceRepository) FindCategoryByID(ctx context.Context, id uint64) (*model.Category, error) {
+func (r *ReferenceRepository) FindCategoryByID(ctx context.Context, id uuid.UUID) (*model.Category, error) {
 	var item model.Category
-	if err := r.db.WithContext(ctx).First(&item, id).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&item).Error; err != nil {
 		return nil, err
 	}
 	return &item, nil
 }
 
-func (r *ReferenceRepository) ListCategoriesForUser(ctx context.Context, userID uint64, txType *model.TransactionType) ([]model.Category, error) {
-	key := fmt.Sprintf("ref:categories:u:%d:type:all", userID)
+func (r *ReferenceRepository) ListCategoriesForUser(ctx context.Context, userID uuid.UUID, txType *model.TransactionType) ([]model.Category, error) {
+	key := fmt.Sprintf("ref:categories:u:%s:type:all", userID)
 	if txType != nil {
-		key = fmt.Sprintf("ref:categories:u:%d:type:%d", userID, *txType)
+		key = fmt.Sprintf("ref:categories:u:%s:type:%d", userID, *txType)
 	}
 	var cached []model.Category
 	if hit, err := r.cache.GetJSON(ctx, key, &cached); err == nil && hit {
@@ -119,7 +120,7 @@ func (r *ReferenceRepository) ListCategoriesForUser(ctx context.Context, userID 
 
 	q := r.db.WithContext(ctx).
 		Where("user_id IS NULL OR user_id = ?", userID).
-		Order("user_id NULLS FIRST, id ASC")
+		Order("user_id NULLS FIRST, created_at ASC, id ASC")
 	if txType != nil {
 		q = q.Where("type = ?", *txType)
 	}
@@ -133,7 +134,7 @@ func (r *ReferenceRepository) ListCategoriesForUser(ctx context.Context, userID 
 
 // FindNearestCategoryForUser matches a keyword against global or user-owned categories,
 // preferring user-owned categories on exact match and LIKE fallback.
-func (r *ReferenceRepository) FindNearestCategoryForUser(ctx context.Context, userID uint64, keyword string) (*model.Category, error) {
+func (r *ReferenceRepository) FindNearestCategoryForUser(ctx context.Context, userID uuid.UUID, keyword string) (*model.Category, error) {
 	kw := strings.TrimSpace(strings.ToLower(keyword))
 	if kw == "" {
 		return nil, gorm.ErrRecordNotFound
@@ -142,7 +143,7 @@ func (r *ReferenceRepository) FindNearestCategoryForUser(ctx context.Context, us
 	var cat model.Category
 	err := r.db.WithContext(ctx).
 		Where("(user_id IS NULL OR user_id = ?) AND (LOWER(name) = ? OR aliases @> to_jsonb(?::text))", userID, kw, kw).
-		Order("(user_id IS NOT NULL) DESC, id ASC").
+		Order("(user_id IS NOT NULL) DESC, created_at ASC, id ASC").
 		First(&cat).Error
 	if err == nil {
 		return &cat, nil
@@ -151,7 +152,7 @@ func (r *ReferenceRepository) FindNearestCategoryForUser(ctx context.Context, us
 	pattern := "%" + textutil.EscapeLike(kw) + "%"
 	err = r.db.WithContext(ctx).
 		Where(`(user_id IS NULL OR user_id = ?) AND (LOWER(name) LIKE ? ESCAPE '\' OR LOWER(aliases::text) LIKE ? ESCAPE '\')`, userID, pattern, pattern).
-		Order("(user_id IS NOT NULL) DESC, id ASC").
+		Order("(user_id IS NOT NULL) DESC, created_at ASC, id ASC").
 		First(&cat).Error
 	if err != nil {
 		return nil, err
@@ -159,7 +160,7 @@ func (r *ReferenceRepository) FindNearestCategoryForUser(ctx context.Context, us
 	return &cat, nil
 }
 
-func (r *ReferenceRepository) CreateUserCategory(ctx context.Context, userID uint64, txType model.TransactionType, name string, aliases []string) (*model.Category, error) {
+func (r *ReferenceRepository) CreateUserCategory(ctx context.Context, userID uuid.UUID, txType model.TransactionType, name string, aliases []string) (*model.Category, error) {
 	cleanName := strings.TrimSpace(strings.ToLower(name))
 	if cleanName == "" {
 		return nil, fmt.Errorf("category name cannot be empty")
@@ -191,7 +192,7 @@ func (r *ReferenceRepository) CreateUserCategory(ctx context.Context, userID uin
 	return cat, nil
 }
 
-func (r *ReferenceRepository) DeleteUserCategory(ctx context.Context, userID, catID uint64) (int64, error) {
+func (r *ReferenceRepository) DeleteUserCategory(ctx context.Context, userID, catID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", catID, userID).
 		Delete(&model.Category{})
@@ -203,15 +204,15 @@ func (r *ReferenceRepository) DeleteUserCategory(ctx context.Context, userID, ca
 }
 
 // InvalidateUserCategories clears cached category lists for a user.
-func (r *ReferenceRepository) InvalidateUserCategories(ctx context.Context, userID uint64) {
+func (r *ReferenceRepository) InvalidateUserCategories(ctx context.Context, userID uuid.UUID) {
 	r.invalidateUserCategoryCache(ctx, userID)
 }
 
-func (r *ReferenceRepository) invalidateUserCategoryCache(ctx context.Context, userID uint64) {
+func (r *ReferenceRepository) invalidateUserCategoryCache(ctx context.Context, userID uuid.UUID) {
 	_ = r.cache.Delete(
 		ctx,
-		fmt.Sprintf("ref:categories:u:%d:type:all", userID),
-		fmt.Sprintf("ref:categories:u:%d:type:%d", userID, model.TypeIncome),
-		fmt.Sprintf("ref:categories:u:%d:type:%d", userID, model.TypeExpense),
+		fmt.Sprintf("ref:categories:u:%s:type:all", userID),
+		fmt.Sprintf("ref:categories:u:%s:type:%d", userID, model.TypeIncome),
+		fmt.Sprintf("ref:categories:u:%s:type:%d", userID, model.TypeExpense),
 	)
 }

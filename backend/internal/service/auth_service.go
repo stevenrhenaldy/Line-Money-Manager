@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -32,7 +32,7 @@ type lineVerifyResponse struct {
 }
 
 type CategoryCacheInvalidator interface {
-	InvalidateUserCategories(ctx context.Context, userID uint64)
+	InvalidateUserCategories(ctx context.Context, userID uuid.UUID)
 }
 
 type AuthService struct {
@@ -64,7 +64,7 @@ func (s *AuthService) SetRichMenuUnlinker(fn func(lineUserID string) error) {
 	s.unlinkRichMenu = fn
 }
 
-func (s *AuthService) DeleteAccount(ctx context.Context, userID uint64) error {
+func (s *AuthService) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return err
@@ -114,7 +114,7 @@ func (s *AuthService) AuthenticateLiff(ctx context.Context, idToken string) (*dt
 		LineUserID: user.LineUserID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    middleware.JWTIssuer,
-			Subject:   strconv.FormatUint(user.ID, 10),
+			Subject:   user.ID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(s.cfg.JWTTTL)),

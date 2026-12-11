@@ -26,9 +26,9 @@ const (
 
 // NoteStore is the part of NoteService the LINE chat uses.
 type NoteStore interface {
-	CreateNote(ctx context.Context, userID uint64, body string, tags []string, source string) (*dto.NoteItem, error)
-	Trash(ctx context.Context, userID uint64, noteID uuid.UUID) error
-	List(ctx context.Context, userID uint64, f service.NoteListFilter) (*dto.NoteListResponse, error)
+	CreateNote(ctx context.Context, userID uuid.UUID, body string, tags []string, source string) (*dto.NoteItem, error)
+	Trash(ctx context.Context, userID uuid.UUID, noteID uuid.UUID) error
+	List(ctx context.Context, userID uuid.UUID, f service.NoteListFilter) (*dto.NoteListResponse, error)
 }
 
 // SetNoteService enables notes in the chat. Without it, note messages are not handled

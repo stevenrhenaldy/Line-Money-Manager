@@ -76,7 +76,7 @@
   let searchError = $state('');
   let searchResult = $state<SearchTransactionsResponse | null>(null);
   let selectMode = $state(false);
-  let selectedIds = $state<number[]>([]);
+  let selectedIds = $state<string[]>([]);
   let bulkBusy = $state(false);
   let allCategories = $state<Category[]>([]);
   let liffActionBusy = $state(false);
@@ -173,7 +173,7 @@
         : undefined,
   );
 
-  const selectedCategoryId = $derived.by<number | undefined>(() => {
+  const selectedCategoryId = $derived.by<string | undefined>(() => {
     if (!filterCategory || filterCategory === UNCATEGORIZED_FILTER_KEY || !data) {
       return undefined;
     }
@@ -301,7 +301,7 @@
     }
   }
 
-  function toggleSelectId(id: number): void {
+  function toggleSelectId(id: string): void {
     if (selectedIds.includes(id)) {
       selectedIds = selectedIds.filter((item) => item !== id);
     } else {
@@ -310,7 +310,7 @@
   }
 
   function selectAllVisible(): void {
-    const ids: number[] = [];
+    const ids: string[] = [];
     for (const day of filteredDays) {
       for (const item of day.items) {
         ids.push(item.id);
@@ -319,7 +319,7 @@
     selectedIds = ids;
   }
 
-  async function handleBulkRecategorize(categoryId: number): Promise<void> {
+  async function handleBulkRecategorize(categoryId: string): Promise<void> {
     if (selectedIds.length === 0 || bulkBusy) {
       return;
     }
@@ -428,7 +428,7 @@
     seq: number,
     q: string,
     typeVal: TransactionType | undefined,
-    catId: number | undefined,
+    catId: string | undefined,
   ): Promise<void> {
     try {
       const result = await searchTransactions(q, typeVal, catId);
@@ -489,7 +489,7 @@
     };
   });
 
-  function openTransaction(id: number): void {
+  function openTransaction(id: string): void {
     window.location.hash = `#/transactions/${id}`;
   }
 

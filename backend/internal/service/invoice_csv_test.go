@@ -13,6 +13,8 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"golang.org/x/text/encoding/traditionalchinese"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
@@ -23,10 +25,10 @@ type fakeInvoiceTxWriter struct {
 	created       []*model.Transaction
 	findErr       error
 	createErr     error
-	nextID        uint64
+	nextID        int
 }
 
-func (f *fakeInvoiceTxWriter) FindByUserAndInvoiceNumber(_ context.Context, _ uint64, invoiceNumber string) (*model.Transaction, error) {
+func (f *fakeInvoiceTxWriter) FindByUserAndInvoiceNumber(_ context.Context, _ uuid.UUID, invoiceNumber string) (*model.Transaction, error) {
 	if f.findErr != nil {
 		return nil, f.findErr
 	}
@@ -41,7 +43,7 @@ func (f *fakeInvoiceTxWriter) Create(_ context.Context, tx *model.Transaction) e
 		return f.createErr
 	}
 	f.nextID++
-	tx.ID = f.nextID
+	tx.ID = testutil.UUID(f.nextID)
 	f.created = append(f.created, tx)
 	return nil
 }
@@ -56,7 +58,7 @@ type fakeInvoiceCategoryLister struct {
 	err  error
 }
 
-func (f *fakeInvoiceCategoryLister) ListCategoriesForUser(_ context.Context, _ uint64, _ *model.TransactionType) ([]model.Category, error) {
+func (f *fakeInvoiceCategoryLister) ListCategoriesForUser(_ context.Context, _ uuid.UUID, _ *model.TransactionType) ([]model.Category, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -209,7 +211,7 @@ func TestInvoiceService_ImportCarrierCSV_TWDGatingDedupeCategoriesAndSearch(t *t
 	usdUser := newTestUser("en", "$", 2, "UTC")
 	usdUser.Currency.Code = "USD"
 	usdSvc := newInvoiceServiceWithDeps(&fakeInvoiceFullTxRepo{}, &fakeUserRepo{user: usdUser})
-	if _, err := usdSvc.ImportCarrierCSV(ctx, 7, []byte("invoice_number,date,amount\nAA12345678,2026-03-01,100\n")); !errors.Is(err, ErrCurrencyNotTWD) {
+	if _, err := usdSvc.ImportCarrierCSV(ctx, testutil.UUID(7), []byte("invoice_number,date,amount\nAA12345678,2026-03-01,100\n")); !errors.Is(err, ErrCurrencyNotTWD) {
 		t.Fatalf("expected ErrCurrencyNotTWD for USD user, got %v", err)
 	}
 
@@ -228,20 +230,20 @@ func TestInvoiceService_ImportCarrierCSV_TWDGatingDedupeCategoriesAndSearch(t *t
 
 	searchSvc := NewSearchService(&config.Config{MeiliHost: meiliSrv.URL}, nil)
 
-	uid := uint64(7)
+	uid := testutil.UUID(7)
 	txRepo := &fakeInvoiceFullTxRepo{
 		fakeInvoiceTxWriter: fakeInvoiceTxWriter{
 			existingByInv: map[string]*model.Transaction{
-				"AA11111111": {ID: 99, UserID: 7},
+				"AA11111111": {ID: testutil.UUID(99), UserID: testutil.UUID(7)},
 			},
 		},
 	}
 	catLister := &fakeInvoiceCategoryLister{
 		cats: []model.Category{
-			{ID: 1, Type: model.TypeExpense, Name: "food", Aliases: datatypes.JSON(`["coffee","lunch","7-eleven"]`)},
-			{ID: 2, Type: model.TypeExpense, Name: "transport", Aliases: datatypes.JSON(`["uber","mrt","taxi"]`)},
-			{ID: 3, UserID: &uid, Type: model.TypeExpense, Name: "Bubble Tea", Aliases: datatypes.JSON(`["boba","珍珠奶茶"]`)},
-			{ID: 4, Type: model.TypeExpense, Name: "other expense", Aliases: datatypes.JSON(`["misc","other"]`)},
+			{ID: testutil.UUID(1), Type: model.TypeExpense, Name: "food", Aliases: datatypes.JSON(`["coffee","lunch","7-eleven"]`)},
+			{ID: testutil.UUID(2), Type: model.TypeExpense, Name: "transport", Aliases: datatypes.JSON(`["uber","mrt","taxi"]`)},
+			{ID: testutil.UUID(3), UserID: &uid, Type: model.TypeExpense, Name: "Bubble Tea", Aliases: datatypes.JSON(`["boba","珍珠奶茶"]`)},
+			{ID: testutil.UUID(4), Type: model.TypeExpense, Name: "other expense", Aliases: datatypes.JSON(`["misc","other"]`)},
 		},
 	}
 
@@ -263,7 +265,7 @@ func TestInvoiceService_ImportCarrierCSV_TWDGatingDedupeCategoriesAndSearch(t *t
 		"M|手機條碼|/ABC|20260315|66666666|Voided|FF66666666|50|作廢",
 	}, "\n")
 
-	resp, err := svc.ImportCarrierCSV(ctx, 7, []byte(csvPayload))
+	resp, err := svc.ImportCarrierCSV(ctx, testutil.UUID(7), []byte(csvPayload))
 	if err != nil {
 		t.Fatalf("ImportCarrierCSV failed: %v", err)
 	}
@@ -279,26 +281,26 @@ func TestInvoiceService_ImportCarrierCSV_TWDGatingDedupeCategoriesAndSearch(t *t
 	tx0 := txRepo.created[0]
 	if tx0.Type != model.TypeExpense || tx0.Step != model.StepCompleteQuick ||
 		tx0.InvoiceNumber == nil || *tx0.InvoiceNumber != "BB22222222" ||
-		tx0.CategoryID == nil || *tx0.CategoryID != 1 ||
+		tx0.CategoryID == nil || *tx0.CategoryID != testutil.UUID(1) ||
 		tx0.Note != "7-ELEVEN - Coffee, Sandwich" || tx0.Amount != 120 {
 		t.Fatalf("unexpected tx0: %+v", tx0)
 	}
 
 	// Verify tx 1: 50嵐 - 珍珠奶茶 -> user custom category Bubble Tea (ID 3)
 	tx1 := txRepo.created[1]
-	if tx1.CategoryID == nil || *tx1.CategoryID != 3 || tx1.Note != "50嵐 - 珍珠奶茶" {
+	if tx1.CategoryID == nil || *tx1.CategoryID != testutil.UUID(3) || tx1.Note != "50嵐 - 珍珠奶茶" {
 		t.Fatalf("unexpected tx1: %+v", tx1)
 	}
 
 	// Verify tx 2: Mystery Shop -> fallback other expense (ID 4)
 	tx2 := txRepo.created[2]
-	if tx2.CategoryID == nil || *tx2.CategoryID != 4 || tx2.Note != "Mystery Shop" {
+	if tx2.CategoryID == nil || *tx2.CategoryID != testutil.UUID(4) || tx2.Note != "Mystery Shop" {
 		t.Fatalf("unexpected tx2: %+v", tx2)
 	}
 
 	// Verify tx 3: no store name & no items -> "Invoice EE55555555"
 	tx3 := txRepo.created[3]
-	if tx3.Note != "Invoice EE55555555" || tx3.CategoryID == nil || *tx3.CategoryID != 4 {
+	if tx3.Note != "Invoice EE55555555" || tx3.CategoryID == nil || *tx3.CategoryID != testutil.UUID(4) {
 		t.Fatalf("unexpected tx3: %+v", tx3)
 	}
 
@@ -388,10 +390,10 @@ func TestParseTaiwanCarrierCSV_RealMOFItemizedExport(t *testing.T) {
 
 type fakeInvoiceLedgerFinder struct {
 	ledger    *model.Ledger
-	gotPrefer uint64
+	gotPrefer uuid.UUID
 }
 
-func (f *fakeInvoiceLedgerFinder) FindByCurrencyCode(_ context.Context, _ uint64, code string, preferID uint64) (*model.Ledger, error) {
+func (f *fakeInvoiceLedgerFinder) FindByCurrencyCode(_ context.Context, _ uuid.UUID, code string, preferID uuid.UUID) (*model.Ledger, error) {
 	f.gotPrefer = preferID
 	if f.ledger == nil || code != "TWD" {
 		return nil, gorm.ErrRecordNotFound
@@ -405,33 +407,33 @@ func TestInvoiceService_ImportCarrierCSV_UsesTWDLedgerWhenAnotherIsActive(t *tes
 
 	idrUser := newTestUser("en", "Rp", 0, "Asia/Jakarta")
 	idrUser.Currency.Code = "IDR"
-	idrUser.ActiveLedgerID = ptrUint64(5)
+	idrUser.ActiveLedgerID = ptrUUID(testutil.UUID(5))
 
 	// No TWD ledger at all: invoices stay unavailable.
 	noTWD := newInvoiceServiceWithDeps(&fakeInvoiceFullTxRepo{}, &fakeUserRepo{user: idrUser})
 	noTWD.SetLedgerFinder(&fakeInvoiceLedgerFinder{})
-	if _, err := noTWD.ImportCarrierCSV(ctx, 7, csvPayload); !errors.Is(err, ErrCurrencyNotTWD) {
+	if _, err := noTWD.ImportCarrierCSV(ctx, testutil.UUID(7), csvPayload); !errors.Is(err, ErrCurrencyNotTWD) {
 		t.Fatalf("without a TWD ledger: err = %v, want ErrCurrencyNotTWD", err)
 	}
 
 	// With a TWD ledger: invoices go there, not to the active IDR ledger.
 	txRepo := &fakeInvoiceFullTxRepo{}
 	finder := &fakeInvoiceLedgerFinder{ledger: &model.Ledger{
-		ID: 9, UserID: 7, Currency: &model.Currency{Code: "TWD", Symbol: "NT$"},
+		ID: testutil.UUID(9), UserID: testutil.UUID(7), Currency: &model.Currency{Code: "TWD", Symbol: "NT$"},
 	}}
 	svc := newInvoiceServiceWithDeps(txRepo, &fakeUserRepo{user: idrUser})
 	svc.SetLedgerFinder(finder)
-	resp, err := svc.ImportCarrierCSV(ctx, 7, csvPayload)
+	resp, err := svc.ImportCarrierCSV(ctx, testutil.UUID(7), csvPayload)
 	if err != nil {
 		t.Fatalf("ImportCarrierCSV: %v", err)
 	}
 	if resp.Imported != 1 || len(txRepo.created) != 1 {
 		t.Fatalf("imported = %d, created = %d, want 1", resp.Imported, len(txRepo.created))
 	}
-	if got := txRepo.created[0].LedgerID; got != 9 {
+	if got := txRepo.created[0].LedgerID; got != testutil.UUID(9) {
 		t.Fatalf("invoice saved to ledger %d, want the TWD ledger 9", got)
 	}
-	if finder.gotPrefer != 5 {
+	if finder.gotPrefer != testutil.UUID(5) {
 		t.Fatalf("lookup preferred ledger %d, want the active ledger 5", finder.gotPrefer)
 	}
 }

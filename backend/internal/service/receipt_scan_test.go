@@ -10,6 +10,8 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
@@ -34,7 +36,7 @@ type stubCatLister struct {
 	cats []model.Category
 }
 
-func (s stubCatLister) ListCategoriesForUser(_ context.Context, _ uint64, _ *model.TransactionType) ([]model.Category, error) {
+func (s stubCatLister) ListCategoriesForUser(_ context.Context, _ uuid.UUID, _ *model.TransactionType) ([]model.Category, error) {
 	return s.cats, nil
 }
 
@@ -48,35 +50,35 @@ func (r *receiptScanTxRepoStub) Create(_ context.Context, tx *model.Transaction)
 	return nil
 }
 
-func (r *receiptScanTxRepoStub) FindByID(_ context.Context, _ uint64) (*model.Transaction, error) {
+func (r *receiptScanTxRepoStub) FindByID(_ context.Context, _ uuid.UUID) (*model.Transaction, error) {
 	return nil, gorm.ErrRecordNotFound
 }
 
-func (r *receiptScanTxRepoStub) ListCompletedByMonth(_ context.Context, _, _ uint64, _, _ int) ([]model.Transaction, error) {
+func (r *receiptScanTxRepoStub) ListCompletedByMonth(_ context.Context, _, _ uuid.UUID, _, _ int) ([]model.Transaction, error) {
 	return nil, nil
 }
 
-func (r *receiptScanTxRepoStub) UpdateFields(_ context.Context, _ uint64, _ map[string]any) error {
+func (r *receiptScanTxRepoStub) UpdateFields(_ context.Context, _ uuid.UUID, _ map[string]any) error {
 	return nil
 }
 
-func (r *receiptScanTxRepoStub) DeleteByID(_ context.Context, _ uint64) (int64, error) {
+func (r *receiptScanTxRepoStub) DeleteByID(_ context.Context, _ uuid.UUID) (int64, error) {
 	return 0, nil
 }
 
-func (r *receiptScanTxRepoStub) SearchCompleted(_ context.Context, _, _ uint64, _ string, _ *model.TransactionType, _ *uint64, _ int) ([]model.Transaction, error) {
+func (r *receiptScanTxRepoStub) SearchCompleted(_ context.Context, _, _ uuid.UUID, _ string, _ *model.TransactionType, _ *uuid.UUID, _ int) ([]model.Transaction, error) {
 	return nil, nil
 }
 
-func (r *receiptScanTxRepoStub) GetMonthlyAggregates(_ context.Context, _, _ uint64, _, _ time.Time) ([]repository.MonthlyAggregateRow, error) {
+func (r *receiptScanTxRepoStub) GetMonthlyAggregates(_ context.Context, _, _ uuid.UUID, _, _ time.Time) ([]repository.MonthlyAggregateRow, error) {
 	return nil, nil
 }
 
-func (r *receiptScanTxRepoStub) GetCategoryExpenseAggregates(_ context.Context, _, _ uint64, _, _ time.Time) ([]repository.CategoryAggregateRow, error) {
+func (r *receiptScanTxRepoStub) GetCategoryExpenseAggregates(_ context.Context, _, _ uuid.UUID, _, _ time.Time) ([]repository.CategoryAggregateRow, error) {
 	return nil, nil
 }
 
-func (r *receiptScanTxRepoStub) FindByUserAndInvoiceNumber(_ context.Context, _ uint64, invoiceNumber string) (*model.Transaction, error) {
+func (r *receiptScanTxRepoStub) FindByUserAndInvoiceNumber(_ context.Context, _ uuid.UUID, invoiceNumber string) (*model.Transaction, error) {
 	if tx, ok := r.existing[invoiceNumber]; ok {
 		return tx, nil
 	}
@@ -87,19 +89,19 @@ type receiptScanUserRepoStub struct {
 	user *model.User
 }
 
-func (u receiptScanUserRepoStub) FindByID(_ context.Context, _ uint64) (*model.User, error) {
+func (u receiptScanUserRepoStub) FindByID(_ context.Context, _ uuid.UUID) (*model.User, error) {
 	return u.user, nil
 }
 
 func TestTransactionServiceScanReceipt(t *testing.T) {
 	twdUser := &model.User{
-		ID:       7,
+		ID:       testutil.UUID(7),
 		Currency: &model.Currency{Code: "TWD", Symbol: "NT$", Decimals: 0},
 		Timezone: "Asia/Taipei",
 	}
 	cats := []model.Category{
-		{ID: 1, Type: model.TypeExpense, Name: "food", Aliases: datatypes.JSON(`["coffee","cafe"]`)},
-		{ID: 2, Type: model.TypeExpense, Name: "other expense"},
+		{ID: testutil.UUID(1), Type: model.TypeExpense, Name: "food", Aliases: datatypes.JSON(`["coffee","cafe"]`)},
+		{ID: testutil.UUID(2), Type: model.TypeExpense, Name: "other expense"},
 	}
 
 	t.Run("returns ErrScannerUnavailable when scanner not configured", func(t *testing.T) {
@@ -107,7 +109,7 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 			txRepo:   &receiptScanTxRepoStub{},
 			userRepo: receiptScanUserRepoStub{user: twdUser},
 		}
-		_, err := svc.ScanReceipt(context.Background(), 7, []byte("img"))
+		_, err := svc.ScanReceipt(context.Background(), testutil.UUID(7), []byte("img"))
 		if !errors.Is(err, receipt.ErrScannerUnavailable) {
 			t.Fatalf("err = %v, want ErrScannerUnavailable", err)
 		}
@@ -117,7 +119,7 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 		dupDate := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 		txRepo := &receiptScanTxRepoStub{
 			existing: map[string]*model.Transaction{
-				"AB12345678": {ID: 99, Date: &dupDate},
+				"AB12345678": {ID: testutil.UUID(99), Date: &dupDate},
 			},
 		}
 		scanner := &stubReceiptScanner{
@@ -136,7 +138,7 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 			receiptScanner: scanner,
 		}
 
-		resp, err := svc.ScanReceipt(context.Background(), 7, []byte("img"))
+		resp, err := svc.ScanReceipt(context.Background(), testutil.UUID(7), []byte("img"))
 		if err != nil {
 			t.Fatalf("ScanReceipt failed: %v", err)
 		}
@@ -146,7 +148,7 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 		if resp.InvoiceNumber != "AB12345678" || resp.DuplicateOfDate != "2026-12-01" {
 			t.Fatalf("unexpected invoice/duplicate response: %+v", resp)
 		}
-		if resp.CategoryID == nil || *resp.CategoryID != 2 {
+		if resp.CategoryID == nil || *resp.CategoryID != testutil.UUID(2) {
 			t.Fatalf("expected fallback to 'other expense' (ID 2), got %v", resp.CategoryID)
 		}
 	})
@@ -163,7 +165,7 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 			},
 		}
 		usdUser := &model.User{
-			ID:       8,
+			ID:       testutil.UUID(8),
 			Currency: &model.Currency{Code: "USD", Symbol: "$", Decimals: 2},
 			Timezone: "UTC",
 		}
@@ -174,14 +176,14 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 			receiptScanner: scanner,
 		}
 
-		resp, err := svc.ScanReceipt(context.Background(), 8, []byte("img"))
+		resp, err := svc.ScanReceipt(context.Background(), testutil.UUID(8), []byte("img"))
 		if err != nil {
 			t.Fatalf("ScanReceipt failed: %v", err)
 		}
 		if scanner.gotAllowTWQR {
 			t.Fatal("expected allowTaiwanQR=false for USD user")
 		}
-		if resp.CategoryID == nil || *resp.CategoryID != 1 {
+		if resp.CategoryID == nil || *resp.CategoryID != testutil.UUID(1) {
 			t.Fatalf("expected matched category 'food' (ID 1), got %v", resp.CategoryID)
 		}
 		if resp.Note != "Starbucks - Iced Latte" {
@@ -197,7 +199,7 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 				res: &receipt.ScanResult{Source: receipt.SourceGeminiOCR, Amount: 0},
 			},
 		}
-		_, err := svc.ScanReceipt(context.Background(), 7, []byte("img"))
+		_, err := svc.ScanReceipt(context.Background(), testutil.UUID(7), []byte("img"))
 		if !errors.Is(err, receipt.ErrNoReceiptDetected) {
 			t.Fatalf("err = %v, want ErrNoReceiptDetected", err)
 		}
@@ -206,13 +208,13 @@ func TestTransactionServiceScanReceipt(t *testing.T) {
 
 func TestTransactionServiceCreate_PersistsInvoiceNumber(t *testing.T) {
 	txRepo := &receiptScanTxRepoStub{}
-	user := &model.User{ID: 1, ActiveLedgerID: ptrUint64(42)}
+	user := &model.User{ID: testutil.UUID(1), ActiveLedgerID: ptrUUID(testutil.UUID(42))}
 	svc := &TransactionService{txRepo: txRepo, userRepo: &fakeUserRepo{user: user}}
 
-	tx, err := svc.Create(context.Background(), 1, dto.CreateTransactionRequest{
+	tx, err := svc.Create(context.Background(), testutil.UUID(1), dto.CreateTransactionRequest{
 		Type:          model.TypeExpense,
 		Date:          "2026-12-07",
-		CategoryID:    1,
+		CategoryID:    testutil.UUID(1),
 		Amount:        150,
 		Note:          "7-Eleven",
 		InvoiceNumber: " xy98765432 ",
@@ -223,7 +225,7 @@ func TestTransactionServiceCreate_PersistsInvoiceNumber(t *testing.T) {
 	if tx.InvoiceNumber == nil || *tx.InvoiceNumber != "XY98765432" {
 		t.Fatalf("InvoiceNumber = %v, want XY98765432", tx.InvoiceNumber)
 	}
-	if tx.LedgerID != 42 {
+	if tx.LedgerID != testutil.UUID(42) {
 		t.Fatalf("LedgerID = %d, want the active ledger 42", tx.LedgerID)
 	}
 }

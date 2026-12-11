@@ -7,8 +7,8 @@
     lang: string;
     ledgers: LedgerItem[];
     /** The ledger the transaction is in now; it stays listed even if archived. */
-    originalId: number;
-    value: number;
+    originalId: string;
+    value: string;
     disabled?: boolean;
   }
 

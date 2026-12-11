@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
@@ -20,19 +21,19 @@ func NewLedgerRepository(db *gorm.DB) *LedgerRepository {
 }
 
 // ListByUser returns the user's ledgers, oldest first, archived ones included.
-func (r *LedgerRepository) ListByUser(ctx context.Context, userID uint64) ([]model.Ledger, error) {
+func (r *LedgerRepository) ListByUser(ctx context.Context, userID uuid.UUID) ([]model.Ledger, error) {
 	var items []model.Ledger
 	err := r.db.WithContext(ctx).
 		Preload("Currency").
 		Where("user_id = ?", userID).
-		Order("id ASC").
+		Order("created_at ASC, id ASC").
 		Limit(ledgerListCap).
 		Find(&items).Error
 	return items, err
 }
 
 // FindOwned returns a ledger only if it belongs to the user (gorm.ErrRecordNotFound otherwise).
-func (r *LedgerRepository) FindOwned(ctx context.Context, userID, ledgerID uint64) (*model.Ledger, error) {
+func (r *LedgerRepository) FindOwned(ctx context.Context, userID, ledgerID uuid.UUID) (*model.Ledger, error) {
 	var item model.Ledger
 	err := r.db.WithContext(ctx).
 		Preload("Currency").
@@ -46,7 +47,7 @@ func (r *LedgerRepository) FindOwned(ctx context.Context, userID, ledgerID uint6
 
 // FindByCurrencyCode returns the user's first unarchived ledger in a currency,
 // preferring preferID (the active ledger) when it matches.
-func (r *LedgerRepository) FindByCurrencyCode(ctx context.Context, userID uint64, code string, preferID uint64) (*model.Ledger, error) {
+func (r *LedgerRepository) FindByCurrencyCode(ctx context.Context, userID uuid.UUID, code string, preferID uuid.UUID) (*model.Ledger, error) {
 	var item model.Ledger
 	err := r.db.WithContext(ctx).
 		Preload("Currency").
@@ -61,7 +62,7 @@ func (r *LedgerRepository) FindByCurrencyCode(ctx context.Context, userID uint64
 }
 
 // CountByUser counts all of the user's ledgers, archived ones included.
-func (r *LedgerRepository) CountByUser(ctx context.Context, userID uint64) (int64, error) {
+func (r *LedgerRepository) CountByUser(ctx context.Context, userID uuid.UUID) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&model.Ledger{}).Where("user_id = ?", userID).Count(&count).Error
 	return count, err
@@ -74,13 +75,13 @@ func (r *LedgerRepository) Create(ctx context.Context, ledger *model.Ledger) err
 // LedgerUpdate holds the editable ledger fields.
 type LedgerUpdate struct {
 	Name       string
-	CurrencyID uint64
+	CurrencyID uuid.UUID
 	Archived   bool
 	HideCents  bool
 }
 
 // UpdateOwned updates a ledger that belongs to the user and returns the reloaded row.
-func (r *LedgerRepository) UpdateOwned(ctx context.Context, userID, ledgerID uint64, u LedgerUpdate) (*model.Ledger, error) {
+func (r *LedgerRepository) UpdateOwned(ctx context.Context, userID, ledgerID uuid.UUID, u LedgerUpdate) (*model.Ledger, error) {
 	res := r.db.WithContext(ctx).Model(&model.Ledger{}).
 		Where("id = ? AND user_id = ?", ledgerID, userID).
 		Updates(map[string]any{

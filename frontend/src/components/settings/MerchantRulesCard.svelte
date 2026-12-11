@@ -26,9 +26,9 @@
   );
 
   let pattern = $state('');
-  let selectedCategoryId = $state<number | ''>('');
+  let selectedCategoryId = $state<string>('');
   let saving = $state(false);
-  let deletingId = $state<number | null>(null);
+  let deletingId = $state<string | null>(null);
   let errorMessage = $state('');
   let successMessage = $state('');
 
@@ -48,7 +48,7 @@
       errorMessage = t(lang, 'rules.invalidPattern');
       return;
     }
-    if (selectedCategoryId === '' || Number(selectedCategoryId) <= 0) {
+    if (selectedCategoryId === '') {
       return;
     }
 
@@ -56,7 +56,7 @@
     try {
       const saved = await upsertMerchantRule({
         pattern: trimmed,
-        category_id: Number(selectedCategoryId),
+        category_id: selectedCategoryId,
       });
       const filtered = rules.filter((r) => r.id !== saved.id && r.merchant_key !== saved.merchant_key);
       onRulesChange([saved, ...filtered]);
@@ -73,7 +73,7 @@
     }
   }
 
-  async function handleDelete(id: number): Promise<void> {
+  async function handleDelete(id: string): Promise<void> {
     errorMessage = '';
     successMessage = '';
     deletingId = id;

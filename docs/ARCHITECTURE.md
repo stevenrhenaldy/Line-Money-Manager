@@ -168,8 +168,19 @@ erDiagram
 ```
 
 ### Key Indexes & Constraints
-| Migration | Highlights |
-| :--- | :--- |
+The schema is one baseline, `backend/database/migrations/001_schema.sql`. Every primary and
+foreign key is a UUID. Key constraints:
+
+- GIN index on `categories.aliases` and `transactions.tags`; `(user_id, date DESC)` and `(user_id, step)` on `transactions`.
+- `categories`: partial unique indexes on `(type, name) WHERE user_id IS NULL` (shared) and `(user_id, type, name) WHERE user_id IS NOT NULL` (custom).
+- `transactions.invoice_number` with a partial index `WHERE invoice_number IS NOT NULL` for e-Invoice deduplication.
+- `budgets`: unique per ledger, overall (`WHERE category_id IS NULL`) and per category.
+- `invoice_draws` unique on `(year, start_month)`; `merchant_category_rules` unique on `(user_id, merchant_key)`.
+- `debts`, `debt_payments`, `ledgers`, `notes` with the indexes used by their list queries.
+
+Databases from the old integer-key migrations (001-016) are copied with `cli db:import-legacy`; see [UUID_MIGRATION.md](UUID_MIGRATION.md).
+
+--- | :--- |
 | `001_init.sql` | Core tables (`languages`, `currencies`, `categories`, `users`, `transactions`), GIN index on `categories.aliases`, `(user_id, date DESC)` and `(user_id, step)` indexes |
 | `002_timezone_numeric_currencies.sql` | `users.timezone`, `currencies.decimals`, `transactions.amount` upgraded to `NUMERIC(14,2)` |
 | `003_user_custom_categories.sql` | `categories.user_id` + partial unique indexes (`WHERE user_id IS NULL` vs `WHERE user_id IS NOT NULL`) |

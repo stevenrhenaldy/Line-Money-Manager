@@ -22,6 +22,7 @@ import {
   upsertMerchantRule,
   writeOffDebt,
 } from '../api';
+import { uuid } from './uuids';
 
 class MemoryStorage implements Storage {
   private store = new Map<string, string>();
@@ -183,7 +184,7 @@ describe('scanReceipt', () => {
           amount: 185,
           date: '2026-12-07',
           note: 'Invoice AB12345678',
-          category_id: 2,
+          category_id: uuid(2),
           category_name: 'other expense',
           invoice_number: 'AB12345678',
         }),
@@ -238,15 +239,15 @@ describe('bulk transaction actions', () => {
       return new Response(JSON.stringify({ affected: 2 }), { status: 200 });
     };
 
-    const recat = await bulkRecategorizeTransactions([1, 2], 5);
+    const recat = await bulkRecategorizeTransactions([uuid(1), uuid(2)], uuid(5));
     assert.equal(recat.affected, 2);
-    const del = await bulkDeleteTransactions([1, 2]);
+    const del = await bulkDeleteTransactions([uuid(1), uuid(2)]);
     assert.equal(del.affected, 2);
 
     assert.equal(calls[0].url, '/api/v1/transactions/bulk-recategorize');
-    assert.deepEqual(calls[0].body, { ids: [1, 2], category_id: 5 });
+    assert.deepEqual(calls[0].body, { ids: [uuid(1), uuid(2)], category_id: uuid(5) });
     assert.equal(calls[1].url, '/api/v1/transactions/bulk-delete');
-    assert.deepEqual(calls[1].body, { ids: [1, 2] });
+    assert.deepEqual(calls[1].body, { ids: [uuid(1), uuid(2)] });
   });
 });
 
@@ -261,7 +262,7 @@ describe('updateCarrierCode', () => {
       capturedUrl = String(input);
       capturedMethod = init?.method || '';
       capturedBody = String(init?.body || '');
-      return new Response(JSON.stringify({ id: 1, carrier_code: '/AB12+-.' }), { status: 200 });
+      return new Response(JSON.stringify({ id: uuid(1), carrier_code: '/AB12+-.' }), { status: 200 });
     };
 
     const user = await updateCarrierCode('/ab12+-.');
@@ -286,21 +287,21 @@ describe('merchant rules API', () => {
         return new Response(JSON.stringify({ status: 'deleted' }), { status: 200 });
       }
       if (init?.method === 'PUT') {
-        return new Response(JSON.stringify({ id: 7, merchant_key: '統一超商', category_id: 1 }), { status: 200 });
+        return new Response(JSON.stringify({ id: uuid(7), merchant_key: '統一超商', category_id: uuid(1) }), { status: 200 });
       }
       return new Response(JSON.stringify([]), { status: 200 });
     };
 
     await getMerchantRules();
-    const saved = await upsertMerchantRule({ pattern: '統一超商', category_id: 1 });
+    const saved = await upsertMerchantRule({ pattern: '統一超商', category_id: uuid(1) });
     await deleteMerchantRule(saved.id);
 
     assert.equal(calls[0].url, '/api/v1/merchant-rules');
     assert.equal(calls[0].method, 'GET');
     assert.equal(calls[1].url, '/api/v1/merchant-rules');
     assert.equal(calls[1].method, 'PUT');
-    assert.deepEqual(JSON.parse(calls[1].body || '{}'), { pattern: '統一超商', category_id: 1 });
-    assert.equal(calls[2].url, '/api/v1/merchant-rules/7');
+    assert.deepEqual(JSON.parse(calls[1].body || '{}'), { pattern: '統一超商', category_id: uuid(1) });
+    assert.equal(calls[2].url, `/api/v1/merchant-rules/${uuid(7)}`);
     assert.equal(calls[2].method, 'DELETE');
   });
 });
@@ -311,21 +312,21 @@ describe('debts API', () => {
     const calls: Array<{ url: string; method: string }> = [];
     globalThis.fetch = async (input, init) => {
       calls.push({ url: String(input), method: init?.method || 'GET' });
-      return new Response(JSON.stringify({ id: 9, debts: [] }), { status: 200 });
+      return new Response(JSON.stringify({ id: uuid(9), debts: [] }), { status: 200 });
     };
 
     await getDebts('open');
     await createDebt({ direction: 'lent', counterparty: 'Alex', amount: 500 });
-    await recordDebtPayment(9, { amount: 200 });
-    await writeOffDebt(9);
-    await deleteDebt(9);
+    await recordDebtPayment(uuid(9), { amount: 200 });
+    await writeOffDebt(uuid(9));
+    await deleteDebt(uuid(9));
 
     assert.deepEqual(calls, [
       { url: '/api/v1/debts?status=open', method: 'GET' },
       { url: '/api/v1/debts', method: 'POST' },
-      { url: '/api/v1/debts/9/payments', method: 'POST' },
-      { url: '/api/v1/debts/9/write-off', method: 'POST' },
-      { url: '/api/v1/debts/9', method: 'DELETE' },
+      { url: `/api/v1/debts/${uuid(9)}/payments`, method: 'POST' },
+      { url: `/api/v1/debts/${uuid(9)}/write-off`, method: 'POST' },
+      { url: `/api/v1/debts/${uuid(9)}`, method: 'DELETE' },
     ]);
   });
 });

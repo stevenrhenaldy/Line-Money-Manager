@@ -25,17 +25,17 @@ func NewNoteRepository(db *gorm.DB) *NoteRepository {
 
 // List returns one page of a user's notes. view is model.NoteViewActive, NoteViewArchived
 // or NoteViewTrash. q is a case-insensitive substring of the body; tag is a normalized tag.
-func (r *NoteRepository) List(ctx context.Context, userID uint64, view, q, tag string, offset, limit int) ([]model.Note, error) {
+func (r *NoteRepository) List(ctx context.Context, userID uuid.UUID, view, q, tag string, offset, limit int) ([]model.Note, error) {
 	tx := r.db.WithContext(ctx).Where("user_id = ?", userID)
 
 	var order string
 	switch view {
 	case model.NoteViewArchived:
 		tx = tx.Where("archived_at IS NOT NULL")
-		order = "archived_at DESC, id DESC"
+		order = "archived_at DESC, created_at DESC, id DESC"
 	case model.NoteViewTrash:
 		tx = tx.Unscoped().Where("deleted_at IS NOT NULL")
-		order = "deleted_at DESC, id DESC"
+		order = "deleted_at DESC, created_at DESC, id DESC"
 	default:
 		tx = tx.Where("archived_at IS NULL")
 		order = "pinned DESC, created_at DESC, id DESC"
@@ -55,7 +55,7 @@ func (r *NoteRepository) List(ctx context.Context, userID uint64, view, q, tag s
 }
 
 // Get returns a note that is not in Trash (active or archived).
-func (r *NoteRepository) Get(ctx context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error) {
+func (r *NoteRepository) Get(ctx context.Context, userID uuid.UUID, noteID uuid.UUID) (*model.Note, error) {
 	var n model.Note
 	err := r.db.WithContext(ctx).Where("id = ? AND user_id = ?", noteID, userID).First(&n).Error
 	if err != nil {
@@ -65,7 +65,7 @@ func (r *NoteRepository) Get(ctx context.Context, userID uint64, noteID uuid.UUI
 }
 
 // GetAny returns a note in any state, including Trash.
-func (r *NoteRepository) GetAny(ctx context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error) {
+func (r *NoteRepository) GetAny(ctx context.Context, userID uuid.UUID, noteID uuid.UUID) (*model.Note, error) {
 	var n model.Note
 	err := r.db.WithContext(ctx).Unscoped().Where("id = ? AND user_id = ?", noteID, userID).First(&n).Error
 	if err != nil {
@@ -105,7 +105,7 @@ func (r *NoteRepository) Save(ctx context.Context, note *model.Note) error {
 
 // Trash moves an owned note that is not already in Trash into Trash (soft delete).
 // It returns the number of rows changed.
-func (r *NoteRepository) Trash(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
+func (r *NoteRepository) Trash(ctx context.Context, userID uuid.UUID, noteID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", noteID, userID).
 		Delete(&model.Note{})
@@ -113,7 +113,7 @@ func (r *NoteRepository) Trash(ctx context.Context, userID uint64, noteID uuid.U
 }
 
 // Restore clears deleted_at on an owned note in Trash. It returns the number of rows changed.
-func (r *NoteRepository) Restore(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
+func (r *NoteRepository) Restore(ctx context.Context, userID uuid.UUID, noteID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).Unscoped().Model(&model.Note{}).
 		Where("id = ? AND user_id = ? AND deleted_at IS NOT NULL", noteID, userID).
 		Update("deleted_at", nil)
@@ -121,7 +121,7 @@ func (r *NoteRepository) Restore(ctx context.Context, userID uint64, noteID uuid
 }
 
 // DeletePermanent removes an owned note, but only if it is in Trash.
-func (r *NoteRepository) DeletePermanent(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
+func (r *NoteRepository) DeletePermanent(ctx context.Context, userID uuid.UUID, noteID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).Unscoped().
 		Where("id = ? AND user_id = ? AND deleted_at IS NOT NULL", noteID, userID).
 		Delete(&model.Note{})
@@ -129,7 +129,7 @@ func (r *NoteRepository) DeletePermanent(ctx context.Context, userID uint64, not
 }
 
 // EmptyTrash removes every note of one user that is in Trash.
-func (r *NoteRepository) EmptyTrash(ctx context.Context, userID uint64) (int64, error) {
+func (r *NoteRepository) EmptyTrash(ctx context.Context, userID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).Unscoped().
 		Where("user_id = ? AND deleted_at IS NOT NULL", userID).
 		Delete(&model.Note{})

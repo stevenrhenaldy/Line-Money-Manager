@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"log/slog"
 	"math"
 	"strings"
@@ -20,21 +21,21 @@ var (
 )
 
 type recurringRepository interface {
-	ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.RecurringTransaction, error)
+	ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID) ([]model.RecurringTransaction, error)
 	Create(ctx context.Context, item *model.RecurringTransaction) error
-	SetActiveOwned(ctx context.Context, userID, id uint64, active bool) error
-	DeleteOwned(ctx context.Context, userID, id uint64) error
+	SetActiveOwned(ctx context.Context, userID, id uuid.UUID, active bool) error
+	DeleteOwned(ctx context.Context, userID, id uuid.UUID) error
 	ListDue(ctx context.Context, asOfDate time.Time) ([]model.RecurringTransaction, error)
-	UpdateNextRunDate(ctx context.Context, id uint64, nextDate time.Time) error
+	UpdateNextRunDate(ctx context.Context, id uuid.UUID, nextDate time.Time) error
 }
 
 type recurringTxRepository interface {
 	Create(ctx context.Context, tx *model.Transaction) error
-	FindByID(ctx context.Context, id uint64) (*model.Transaction, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*model.Transaction, error)
 }
 
 type recurringCategoryFinder interface {
-	FindCategoryByID(ctx context.Context, id uint64) (*model.Category, error)
+	FindCategoryByID(ctx context.Context, id uuid.UUID) (*model.Category, error)
 }
 
 type recurringAtomicProcessor interface {
@@ -94,7 +95,7 @@ func (s *RecurringService) SetSearchService(searchSvc *SearchService) {
 	s.searchSvc = searchSvc
 }
 
-func (s *RecurringService) List(ctx context.Context, userID uint64) ([]dto.RecurringTransactionItem, error) {
+func (s *RecurringService) List(ctx context.Context, userID uuid.UUID) ([]dto.RecurringTransactionItem, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -111,7 +112,7 @@ func (s *RecurringService) List(ctx context.Context, userID uint64) ([]dto.Recur
 	return res, nil
 }
 
-func (s *RecurringService) Create(ctx context.Context, userID uint64, req dto.CreateRecurringRequest) (*dto.RecurringTransactionItem, error) {
+func (s *RecurringService) Create(ctx context.Context, userID uuid.UUID, req dto.CreateRecurringRequest) (*dto.RecurringTransactionItem, error) {
 	if req.Amount <= 0 || math.IsNaN(req.Amount) || math.IsInf(req.Amount, 0) {
 		return nil, ErrInvalidRecurringAmount
 	}
@@ -172,11 +173,11 @@ func (s *RecurringService) Create(ctx context.Context, userID uint64, req dto.Cr
 	return &out, nil
 }
 
-func (s *RecurringService) SetActive(ctx context.Context, userID, id uint64, active bool) error {
+func (s *RecurringService) SetActive(ctx context.Context, userID, id uuid.UUID, active bool) error {
 	return s.recurringRepo.SetActiveOwned(ctx, userID, id, active)
 }
 
-func (s *RecurringService) Delete(ctx context.Context, userID, id uint64) error {
+func (s *RecurringService) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	return s.recurringRepo.DeleteOwned(ctx, userID, id)
 }
 

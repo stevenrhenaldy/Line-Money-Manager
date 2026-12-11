@@ -7,22 +7,24 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type fakeCategoryRepo struct {
-	categories map[uint64]*model.Category
-	nextID     uint64
+	categories map[uuid.UUID]*model.Category
+	nextID     int
 }
 
 func newFakeCategoryRepo() *fakeCategoryRepo {
 	return &fakeCategoryRepo{
-		categories: make(map[uint64]*model.Category),
+		categories: make(map[uuid.UUID]*model.Category),
 		nextID:     100,
 	}
 }
 
-func (f *fakeCategoryRepo) ListCategoriesForUser(_ context.Context, userID uint64, txType *model.TransactionType) ([]model.Category, error) {
+func (f *fakeCategoryRepo) ListCategoriesForUser(_ context.Context, userID uuid.UUID, txType *model.TransactionType) ([]model.Category, error) {
 	var out []model.Category
 	for _, c := range f.categories {
 		if c.UserID != nil && *c.UserID != userID {
@@ -36,7 +38,7 @@ func (f *fakeCategoryRepo) ListCategoriesForUser(_ context.Context, userID uint6
 	return out, nil
 }
 
-func (f *fakeCategoryRepo) FindCategoryByID(_ context.Context, id uint64) (*model.Category, error) {
+func (f *fakeCategoryRepo) FindCategoryByID(_ context.Context, id uuid.UUID) (*model.Category, error) {
 	c, ok := f.categories[id]
 	if !ok {
 		return nil, gorm.ErrRecordNotFound
@@ -45,11 +47,11 @@ func (f *fakeCategoryRepo) FindCategoryByID(_ context.Context, id uint64) (*mode
 	return &copyCat, nil
 }
 
-func (f *fakeCategoryRepo) CreateUserCategory(_ context.Context, userID uint64, txType model.TransactionType, name string, _ []string) (*model.Category, error) {
+func (f *fakeCategoryRepo) CreateUserCategory(_ context.Context, userID uuid.UUID, txType model.TransactionType, name string, _ []string) (*model.Category, error) {
 	f.nextID++
 	uid := userID
 	c := &model.Category{
-		ID:     f.nextID,
+		ID:     testutil.UUID(f.nextID),
 		UserID: &uid,
 		Type:   txType,
 		Name:   name,
@@ -59,7 +61,7 @@ func (f *fakeCategoryRepo) CreateUserCategory(_ context.Context, userID uint64, 
 	return &copyCat, nil
 }
 
-func (f *fakeCategoryRepo) DeleteUserCategory(_ context.Context, userID, catID uint64) (int64, error) {
+func (f *fakeCategoryRepo) DeleteUserCategory(_ context.Context, userID, catID uuid.UUID) (int64, error) {
 	c, ok := f.categories[catID]
 	if !ok || c.UserID == nil || *c.UserID != userID {
 		return 0, nil
@@ -70,18 +72,18 @@ func (f *fakeCategoryRepo) DeleteUserCategory(_ context.Context, userID, catID u
 
 func TestCategoryServiceValidateForUser(t *testing.T) {
 	repo := newFakeCategoryRepo()
-	ownerID := uint64(1)
-	otherID := uint64(2)
+	ownerID := testutil.UUID(1)
+	otherID := testutil.UUID(2)
 
-	repo.categories[1] = &model.Category{ID: 1, UserID: nil, Type: model.TypeExpense, Name: "food"}
-	repo.categories[2] = &model.Category{ID: 2, UserID: &ownerID, Type: model.TypeExpense, Name: "boba"}
-	repo.categories[3] = &model.Category{ID: 3, UserID: &otherID, Type: model.TypeIncome, Name: "bonus"}
+	repo.categories[testutil.UUID(1)] = &model.Category{ID: testutil.UUID(1), UserID: nil, Type: model.TypeExpense, Name: "food"}
+	repo.categories[testutil.UUID(2)] = &model.Category{ID: testutil.UUID(2), UserID: &ownerID, Type: model.TypeExpense, Name: "boba"}
+	repo.categories[testutil.UUID(3)] = &model.Category{ID: testutil.UUID(3), UserID: &otherID, Type: model.TypeIncome, Name: "bonus"}
 
 	svc := newCategoryServiceWithRepo(repo)
 	ctx := context.Background()
 
 	// Global category access
-	cat, err := svc.ValidateForUser(ctx, ownerID, 1, model.TypeExpense)
+	cat, err := svc.ValidateForUser(ctx, ownerID, testutil.UUID(1), model.TypeExpense)
 	if err != nil {
 		t.Fatalf("expected global category to succeed, got %v", err)
 	}
@@ -90,7 +92,7 @@ func TestCategoryServiceValidateForUser(t *testing.T) {
 	}
 
 	// Owned custom category access
-	cat, err = svc.ValidateForUser(ctx, ownerID, 2, model.TypeExpense)
+	cat, err = svc.ValidateForUser(ctx, ownerID, testutil.UUID(2), model.TypeExpense)
 	if err != nil {
 		t.Fatalf("expected owned custom category to succeed, got %v", err)
 	}
@@ -99,17 +101,17 @@ func TestCategoryServiceValidateForUser(t *testing.T) {
 	}
 
 	// Cross-user IDOR
-	if _, err := svc.ValidateForUser(ctx, ownerID, 3, model.TypeIncome); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.ValidateForUser(ctx, ownerID, testutil.UUID(3), model.TypeIncome); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden for other user's category, got %v", err)
 	}
 
 	// Type mismatch
-	if _, err := svc.ValidateForUser(ctx, ownerID, 2, model.TypeIncome); !errors.Is(err, ErrInvalidCategoryType) {
+	if _, err := svc.ValidateForUser(ctx, ownerID, testutil.UUID(2), model.TypeIncome); !errors.Is(err, ErrInvalidCategoryType) {
 		t.Fatalf("expected ErrInvalidCategoryType, got %v", err)
 	}
 
 	// Not found
-	if _, err := svc.ValidateForUser(ctx, ownerID, 999, model.TypeExpense); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.ValidateForUser(ctx, ownerID, testutil.UUID(999), model.TypeExpense); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("expected gorm.ErrRecordNotFound, got %v", err)
 	}
 }
@@ -119,7 +121,7 @@ func TestCategoryServiceCRUD(t *testing.T) {
 	svc := newCategoryServiceWithRepo(repo)
 	ctx := context.Background()
 
-	created, err := svc.CreateCustom(ctx, 1, dto.CreateCategoryRequest{
+	created, err := svc.CreateCustom(ctx, testutil.UUID(1), dto.CreateCategoryRequest{
 		Type: model.TypeExpense,
 		Name: "coffee",
 	})
@@ -127,15 +129,15 @@ func TestCategoryServiceCRUD(t *testing.T) {
 		t.Fatalf("CreateCustom failed: %v", err)
 	}
 
-	list, err := svc.ListForUser(ctx, 1, nil)
+	list, err := svc.ListForUser(ctx, testutil.UUID(1), nil)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("expected 1 category in list, got %d (err=%v)", len(list), err)
 	}
 
-	if err := svc.DeleteCustom(ctx, 2, created.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := svc.DeleteCustom(ctx, testutil.UUID(2), created.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("expected ErrRecordNotFound when deleting another user's category, got %v", err)
 	}
-	if err := svc.DeleteCustom(ctx, 1, created.ID); err != nil {
+	if err := svc.DeleteCustom(ctx, testutil.UUID(1), created.ID); err != nil {
 		t.Fatalf("DeleteCustom failed: %v", err)
 	}
 }

@@ -47,15 +47,15 @@
   ] as const;
 
   let recType = $state<TransactionType>(TRANSACTION_TYPE_EXPENSE);
-  let recCategoryId = $state<number | ''>('');
+  let recCategoryId = $state<string>('');
   let recAmount = $state('');
   let recNote = $state('');
   let recFrequency = $state<RecurringFrequency>('monthly');
   let recDayOfWeek = $state<number>(1);
   let recDayOfMonth = $state<number>(1);
   let addingRecurring = $state(false);
-  let togglingRecurringId = $state<number | null>(null);
-  let deletingRecurringId = $state<number | null>(null);
+  let togglingRecurringId = $state<string | null>(null);
+  let deletingRecurringId = $state<string | null>(null);
   let recSuccess = $state('');
   let recError = $state('');
 
@@ -83,7 +83,7 @@
     recSuccess = '';
     recError = '';
 
-    if (recCategoryId === '' || Number(recCategoryId) <= 0) {
+    if (recCategoryId === '') {
       recError = t(lang, 'tx.valCategory');
       return;
     }
@@ -102,7 +102,7 @@
     try {
       const created = await createRecurringTransaction({
         type: recType,
-        category_id: Number(recCategoryId),
+        category_id: recCategoryId,
         amount: parsedAmount,
         note: trimmedNote,
         frequency: recFrequency,
@@ -148,7 +148,7 @@
     }
   }
 
-  async function handleDeleteRecurring(id: number): Promise<void> {
+  async function handleDeleteRecurring(id: string): Promise<void> {
     recSuccess = '';
     recError = '';
     deletingRecurringId = id;

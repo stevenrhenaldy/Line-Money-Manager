@@ -1,17 +1,21 @@
 package model
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+)
 
 func TestUserCurrencyComesFromActiveLedger(t *testing.T) {
 	twd := &Currency{Code: "TWD", Symbol: "NT$", Decimals: 0}
 	idr := &Currency{Code: "IDR", Symbol: "Rp", Decimals: 2}
-	ledgerID := uint64(3)
+	ledgerID := testutil.UUID(3)
 
 	user := &User{Currency: twd, ActiveLedgerID: &ledgerID, ActiveLedger: &Ledger{ID: ledgerID, Currency: idr}}
 	if user.CurrencyCode() != "IDR" || user.CurrencySymbol() != "Rp" || user.CurrencyDecimals() != 2 {
 		t.Fatalf("got %s %s %d, want the active ledger's IDR", user.CurrencyCode(), user.CurrencySymbol(), user.CurrencyDecimals())
 	}
-	if user.LedgerID() != 3 {
+	if user.LedgerID() != testutil.UUID(3) {
 		t.Fatalf("LedgerID = %d, want 3", user.LedgerID())
 	}
 
@@ -22,7 +26,7 @@ func TestUserCurrencyComesFromActiveLedger(t *testing.T) {
 	}
 
 	var none *User
-	if none.CurrencyCode() != "USD" || none.LedgerID() != 0 {
+	if none.CurrencyCode() != "USD" || none.LedgerID() != testutil.UUID(0) {
 		t.Fatal("nil user should keep the old defaults")
 	}
 }
@@ -45,28 +49,28 @@ func TestLedgerDisplayName(t *testing.T) {
 }
 
 func TestUserForLineUsesLineLedger(t *testing.T) {
-	twd := &Ledger{ID: 1, Currency: &Currency{Code: "TWD", Symbol: "NT$"}}
-	idr := &Ledger{ID: 2, Name: "Bali", Currency: &Currency{Code: "IDR", Symbol: "Rp"}}
-	u := &User{ID: 7, ActiveLedgerID: &twd.ID, ActiveLedger: twd, LineLedgerID: &idr.ID, LineLedger: idr}
+	twd := &Ledger{ID: testutil.UUID(1), Currency: &Currency{Code: "TWD", Symbol: "NT$"}}
+	idr := &Ledger{ID: testutil.UUID(2), Name: "Bali", Currency: &Currency{Code: "IDR", Symbol: "Rp"}}
+	u := &User{ID: testutil.UUID(7), ActiveLedgerID: &twd.ID, ActiveLedger: twd, LineLedgerID: &idr.ID, LineLedger: idr}
 
 	line := u.ForLine()
-	if line.LedgerID() != 2 || line.CurrencySymbol() != "Rp" {
+	if line.LedgerID() != testutil.UUID(2) || line.CurrencySymbol() != "Rp" {
 		t.Fatalf("LINE view = ledger %d %q, want 2 Rp", line.LedgerID(), line.CurrencySymbol())
 	}
-	if u.LedgerID() != 1 || u.CurrencySymbol() != "NT$" {
+	if u.LedgerID() != testutil.UUID(1) || u.CurrencySymbol() != "NT$" {
 		t.Fatal("ForLine must not change the original user")
 	}
 
-	noLine := &User{ID: 8, ActiveLedgerID: &twd.ID, ActiveLedger: twd}
-	if noLine.ForLine() != noLine || noLine.LineLedgerIDOrActive() != 1 {
+	noLine := &User{ID: testutil.UUID(8), ActiveLedgerID: &twd.ID, ActiveLedger: twd}
+	if noLine.ForLine() != noLine || noLine.LineLedgerIDOrActive() != testutil.UUID(1) {
 		t.Fatal("without a LINE ledger, LINE chat follows the active ledger")
 	}
 }
 
 func TestHideCentsOverridesCurrencyDecimals(t *testing.T) {
 	usd := &Currency{Code: "USD", Symbol: "$", Decimals: 2}
-	ledger := &Ledger{ID: 1, Currency: usd}
-	u := &User{ID: 7, ActiveLedgerID: &ledger.ID, ActiveLedger: ledger}
+	ledger := &Ledger{ID: testutil.UUID(1), Currency: usd}
+	u := &User{ID: testutil.UUID(7), ActiveLedgerID: &ledger.ID, ActiveLedger: ledger}
 	if u.CurrencyDecimals() != 2 || ledger.ShownDecimals() != 2 {
 		t.Fatal("cents shown by default for a currency with cents")
 	}

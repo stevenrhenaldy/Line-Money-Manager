@@ -10,6 +10,7 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 const rateLimitLuaScript = `
@@ -94,8 +95,8 @@ func KeyByIP(c *gin.Context) string {
 
 // KeyByUserOrIP returns a user-scoped key when authenticated, falling back to client IP.
 func KeyByUserOrIP(c *gin.Context) string {
-	if uid := GetAuthUserID(c); uid > 0 {
-		return "user:" + strconv.FormatUint(uid, 10)
+	if uid := GetAuthUserID(c); uid != uuid.Nil {
+		return "user:" + uid.String()
 	}
 	return "ip:" + c.ClientIP()
 }

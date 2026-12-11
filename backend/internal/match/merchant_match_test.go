@@ -4,25 +4,26 @@ import (
 	"testing"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"gorm.io/datatypes"
 )
 
 func testExpenseCategories() []model.Category {
 	return []model.Category{
-		{ID: 1, Type: model.TypeExpense, Name: "food", Aliases: datatypes.JSON(`["餐飲","美食"]`)},
-		{ID: 2, Type: model.TypeExpense, Name: "shopping", Aliases: datatypes.JSON(`["購物"]`)},
-		{ID: 3, Type: model.TypeExpense, Name: "bills", Aliases: datatypes.JSON(`["帳單","水電"]`)},
-		{ID: 4, Type: model.TypeExpense, Name: "transport", Aliases: datatypes.JSON(`["交通"]`)},
-		{ID: 5, Type: model.TypeExpense, Name: "other expense"},
+		{ID: testutil.UUID(1), Type: model.TypeExpense, Name: "food", Aliases: datatypes.JSON(`["餐飲","美食"]`)},
+		{ID: testutil.UUID(2), Type: model.TypeExpense, Name: "shopping", Aliases: datatypes.JSON(`["購物"]`)},
+		{ID: testutil.UUID(3), Type: model.TypeExpense, Name: "bills", Aliases: datatypes.JSON(`["帳單","水電"]`)},
+		{ID: testutil.UUID(4), Type: model.TypeExpense, Name: "transport", Aliases: datatypes.JSON(`["交通"]`)},
+		{ID: testutil.UUID(5), Type: model.TypeExpense, Name: "other expense"},
 	}
 }
 
 func TestMatchExpenseCategoryWithRules_TwoLevelPriority(t *testing.T) {
 	cats := testExpenseCategories()
 	rules := []MerchantRuleLookup{
-		{MerchantKey: "統一超商", CategoryID: 2},     // Shopping default
-		{MerchantKey: "tax:22555003", CategoryID: 1}, // Food by 統編
-		{MerchantKey: "台灣電力", CategoryID: 3},     // Bills
+		{MerchantKey: "統一超商", CategoryID: testutil.UUID(2)},         // Shopping default
+		{MerchantKey: "tax:22555003", CategoryID: testutil.UUID(1)}, // Food by 統編
+		{MerchantKey: "台灣電力", CategoryID: testutil.UUID(3)},         // Bills
 	}
 
 	t.Run("level 1 item match beats learned merchant default (latte -> food)", func(t *testing.T) {
@@ -36,7 +37,7 @@ func TestMatchExpenseCategoryWithRules_TwoLevelPriority(t *testing.T) {
 	})
 
 	t.Run("level 1 item match beats learned food default (USB 3.1 -> shopping)", func(t *testing.T) {
-		foodDefaultRules := []MerchantRuleLookup{{MerchantKey: "統一超商", CategoryID: 1}}
+		foodDefaultRules := []MerchantRuleLookup{{MerchantKey: "統一超商", CategoryID: testutil.UUID(1)}}
 		got := MatchExpenseCategoryWithRules(ExpenseCategorizeInput{
 			Merchant: "統一超商",
 			Items:    []string{"USB 3.1 傳輸線"},

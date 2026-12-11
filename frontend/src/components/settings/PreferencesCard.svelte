@@ -24,8 +24,8 @@
 
   const lang = $derived(user.language_code);
 
-  let selectedLanguageId = $state<number>(0);
-  let selectedCurrencyId = $state<number>(0);
+  let selectedLanguageId = $state<string>('');
+  let selectedCurrencyId = $state<string>('');
   let selectedTimezone = $state<string>('');
   let selectedTheme = $state<ThemeMode>(getThemeMode());
   let selectedChatMenu = $state<ChatMenuTheme>('auto');
@@ -44,10 +44,10 @@
 
   $effect(() => {
     const matchedLang = options.languages.find((l) => l.code === user.language_code);
-    selectedLanguageId = matchedLang?.id ?? options.languages[0]?.id ?? 0;
+    selectedLanguageId = matchedLang?.id ?? options.languages[0]?.id ?? '';
 
     const matchedCurr = options.currencies.find((c) => c.code === user.currency_code);
-    selectedCurrencyId = matchedCurr?.id ?? options.currencies[0]?.id ?? 0;
+    selectedCurrencyId = matchedCurr?.id ?? options.currencies[0]?.id ?? '';
 
     if (user.timezone && (options.timezones.includes(user.timezone) || options.timezones.length === 0)) {
       selectedTimezone = user.timezone;
@@ -104,8 +104,8 @@
     savingPrefs = true;
     try {
       const updatedUser = await updatePreferences({
-        language_id: Number(selectedLanguageId),
-        currency_id: Number(selectedCurrencyId),
+        language_id: selectedLanguageId,
+        currency_id: selectedCurrencyId,
         timezone: selectedTimezone,
       });
       onUserUpdated(updatedUser);

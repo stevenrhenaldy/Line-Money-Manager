@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"github.com/google/uuid"
 	"strings"
 	"time"
 
@@ -35,18 +36,18 @@ func (r *TransactionRepository) Create(ctx context.Context, tx *model.Transactio
 	return r.db.WithContext(ctx).Create(tx).Error
 }
 
-func (r *TransactionRepository) FindByID(ctx context.Context, id uint64) (*model.Transaction, error) {
+func (r *TransactionRepository) FindByID(ctx context.Context, id uuid.UUID) (*model.Transaction, error) {
 	var tx model.Transaction
 	err := r.db.WithContext(ctx).
 		Preload("Category").
-		First(&tx, id).Error
+		Where("id = ?", id).First(&tx).Error
 	if err != nil {
 		return nil, err
 	}
 	return &tx, nil
 }
 
-func (r *TransactionRepository) ListCompletedByMonth(ctx context.Context, userID, ledgerID uint64, year, month int) ([]model.Transaction, error) {
+func (r *TransactionRepository) ListCompletedByMonth(ctx context.Context, userID, ledgerID uuid.UUID, year, month int) ([]model.Transaction, error) {
 	start := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
 	end := start.AddDate(0, 1, 0)
 
@@ -54,20 +55,20 @@ func (r *TransactionRepository) ListCompletedByMonth(ctx context.Context, userID
 	err := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND ledger_id = ? AND step >= ? AND date >= ? AND date < ?", userID, ledgerID, model.StepCompleteGuided, start, end).
-		Order("date DESC, id DESC").
+		Order("date DESC, created_at DESC, id DESC").
 		Find(&items).Error
 	return items, err
 }
 
-func (r *TransactionRepository) ListCompletedByDateRange(ctx context.Context, userID, ledgerID uint64, start, end *time.Time) ([]model.Transaction, error) {
+func (r *TransactionRepository) ListCompletedByDateRange(ctx context.Context, userID, ledgerID uuid.UUID, start, end *time.Time) ([]model.Transaction, error) {
 	return r.ListCompletedByDateRangeLimited(ctx, userID, ledgerID, start, end, 0)
 }
 
-func (r *TransactionRepository) ListCompletedByDateRangeLimited(ctx context.Context, userID, ledgerID uint64, start, end *time.Time, limit int) ([]model.Transaction, error) {
+func (r *TransactionRepository) ListCompletedByDateRangeLimited(ctx context.Context, userID, ledgerID uuid.UUID, start, end *time.Time, limit int) ([]model.Transaction, error) {
 	return r.ListCompletedByDateRangeAndTag(ctx, userID, ledgerID, start, end, "", limit)
 }
 
-func (r *TransactionRepository) ListCompletedByDateRangeAndTag(ctx context.Context, userID, ledgerID uint64, start, end *time.Time, tag string, limit int) ([]model.Transaction, error) {
+func (r *TransactionRepository) ListCompletedByDateRangeAndTag(ctx context.Context, userID, ledgerID uuid.UUID, start, end *time.Time, tag string, limit int) ([]model.Transaction, error) {
 	q := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND ledger_id = ? AND step >= ?", userID, ledgerID, model.StepCompleteGuided)
@@ -87,11 +88,11 @@ func (r *TransactionRepository) ListCompletedByDateRangeAndTag(ctx context.Conte
 	}
 
 	var items []model.Transaction
-	err := q.Order("date ASC, id ASC").Find(&items).Error
+	err := q.Order("date ASC, created_at ASC, id ASC").Find(&items).Error
 	return items, err
 }
 
-func (r *TransactionRepository) BulkUpdateCategory(ctx context.Context, userID uint64, ids []uint64, categoryID uint64, txType model.TransactionType) (int64, []model.Transaction, error) {
+func (r *TransactionRepository) BulkUpdateCategory(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, categoryID uuid.UUID, txType model.TransactionType) (int64, []model.Transaction, error) {
 	var affected int64
 	var updated []model.Transaction
 	err := r.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
@@ -114,7 +115,7 @@ func (r *TransactionRepository) BulkUpdateCategory(ctx context.Context, userID u
 	return affected, updated, err
 }
 
-func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, userID uint64, ids []uint64) (int64, error) {
+func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) (int64, error) {
 	var affected int64
 	err := r.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		res := dbTx.Where("user_id = ? AND id IN ? AND step >= ?", userID, ids, model.StepCompleteGuided).
@@ -128,12 +129,12 @@ func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, user
 	return affected, err
 }
 
-func (r *TransactionRepository) FindRunning(ctx context.Context, userID uint64) (*model.Transaction, error) {
+func (r *TransactionRepository) FindRunning(ctx context.Context, userID uuid.UUID) (*model.Transaction, error) {
 	var tx model.Transaction
 	err := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND step < ?", userID, model.StepCompleteGuided).
-		Order("id DESC").
+		Order("created_at DESC, id DESC").
 		First(&tx).Error
 	if err != nil {
 		return nil, err
@@ -141,18 +142,18 @@ func (r *TransactionRepository) FindRunning(ctx context.Context, userID uint64) 
 	return &tx, nil
 }
 
-func (r *TransactionRepository) UpdateFields(ctx context.Context, id uint64, fields map[string]any) error {
+func (r *TransactionRepository) UpdateFields(ctx context.Context, id uuid.UUID, fields map[string]any) error {
 	return r.db.WithContext(ctx).Model(&model.Transaction{}).Where("id = ?", id).Updates(fields).Error
 }
 
-func (r *TransactionRepository) DeleteRunning(ctx context.Context, userID uint64) (int64, error) {
+func (r *TransactionRepository) DeleteRunning(ctx context.Context, userID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("user_id = ? AND step < ?", userID, model.StepCompleteGuided).
 		Delete(&model.Transaction{})
 	return res.RowsAffected, res.Error
 }
 
-func (r *TransactionRepository) DeleteByID(ctx context.Context, id uint64) (int64, error) {
+func (r *TransactionRepository) DeleteByID(ctx context.Context, id uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).Delete(&model.Transaction{}, id)
 	return res.RowsAffected, res.Error
 }
@@ -162,7 +163,7 @@ func (r *TransactionRepository) ListAllCompleted(ctx context.Context) ([]model.T
 	err := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("step >= ?", model.StepCompleteGuided).
-		Order("id ASC").
+		Order("created_at ASC, id ASC").
 		Find(&items).Error
 	return items, err
 }
@@ -175,13 +176,13 @@ func (r *TransactionRepository) FindInBatchesCompleted(ctx context.Context, batc
 	return r.db.WithContext(ctx).
 		Preload("Category").
 		Where("step >= ?", model.StepCompleteGuided).
-		Order("id ASC").
+		Order("created_at ASC, id ASC").
 		FindInBatches(&batch, batchSize, func(_ *gorm.DB, _ int) error {
 			return fn(batch)
 		}).Error
 }
 
-func (r *TransactionRepository) FindExistingInvoiceNumbers(ctx context.Context, userID uint64, invoiceNumbers []string) (map[string]struct{}, error) {
+func (r *TransactionRepository) FindExistingInvoiceNumbers(ctx context.Context, userID uuid.UUID, invoiceNumbers []string) (map[string]struct{}, error) {
 	existing := make(map[string]struct{})
 	if len(invoiceNumbers) == 0 {
 		return existing, nil
@@ -210,10 +211,10 @@ func (r *TransactionRepository) CreateBatch(ctx context.Context, items []model.T
 
 func (r *TransactionRepository) SearchCompleted(
 	ctx context.Context,
-	userID, ledgerID uint64,
+	userID, ledgerID uuid.UUID,
 	query string,
 	txType *model.TransactionType,
-	categoryID *uint64,
+	categoryID *uuid.UUID,
 	limit int,
 ) ([]model.Transaction, error) {
 	if limit <= 0 {
@@ -242,13 +243,13 @@ func (r *TransactionRepository) SearchCompleted(
 	}
 
 	var items []model.Transaction
-	err := q.Order("transactions.date DESC, transactions.id DESC").
+	err := q.Order("transactions.date DESC, transactions.created_at DESC, transactions.id DESC").
 		Limit(limit).
 		Find(&items).Error
 	return items, err
 }
 
-func (r *TransactionRepository) FindByUserAndInvoiceNumber(ctx context.Context, userID uint64, invoiceNumber string) (*model.Transaction, error) {
+func (r *TransactionRepository) FindByUserAndInvoiceNumber(ctx context.Context, userID uuid.UUID, invoiceNumber string) (*model.Transaction, error) {
 	var tx model.Transaction
 	err := r.db.WithContext(ctx).
 		Where("user_id = ? AND invoice_number = ? AND step >= ?", userID, invoiceNumber, model.StepCompleteGuided).
@@ -260,7 +261,7 @@ func (r *TransactionRepository) FindByUserAndInvoiceNumber(ctx context.Context, 
 	return &tx, nil
 }
 
-func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]MonthlyAggregateRow, error) {
+func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]MonthlyAggregateRow, error) {
 	var rows []MonthlyAggregateRow
 	err := r.db.WithContext(ctx).Raw(
 		`SELECT EXTRACT(YEAR FROM date)::int AS year, EXTRACT(MONTH FROM date)::int AS month, type, COALESCE(SUM(amount), 0)::float8 AS total FROM transactions WHERE user_id = ? AND ledger_id = ? AND step >= ? AND date >= ? AND date < ? GROUP BY year, month, type ORDER BY year ASC, month ASC`,
@@ -269,7 +270,7 @@ func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID
 	return rows, err
 }
 
-func (r *TransactionRepository) GetCategoryExpenseAggregates(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]CategoryAggregateRow, error) {
+func (r *TransactionRepository) GetCategoryExpenseAggregates(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]CategoryAggregateRow, error) {
 	var rows []CategoryAggregateRow
 	err := r.db.WithContext(ctx).Raw(
 		`SELECT COALESCE(c.name, 'other expense') AS category_name, COALESCE(SUM(transactions.amount), 0)::float8 AS total FROM transactions LEFT JOIN categories c ON c.id = transactions.category_id WHERE transactions.user_id = ? AND transactions.ledger_id = ? AND transactions.step >= ? AND transactions.type = ? AND transactions.date >= ? AND transactions.date < ? GROUP BY COALESCE(c.name, 'other expense') ORDER BY total DESC`,
@@ -278,12 +279,12 @@ func (r *TransactionRepository) GetCategoryExpenseAggregates(ctx context.Context
 	return rows, err
 }
 
-func (r *TransactionRepository) ListInvoicesByDateRange(ctx context.Context, userID, ledgerID uint64, start, end time.Time) ([]model.Transaction, error) {
+func (r *TransactionRepository) ListInvoicesByDateRange(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]model.Transaction, error) {
 	var items []model.Transaction
 	err := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND ledger_id = ? AND step >= ? AND invoice_number IS NOT NULL AND invoice_number <> '' AND date >= ? AND date < ?", userID, ledgerID, model.StepCompleteGuided, start, end).
-		Order("date DESC, id DESC").
+		Order("date DESC, created_at DESC, id DESC").
 		Find(&items).Error
 	return items, err
 }

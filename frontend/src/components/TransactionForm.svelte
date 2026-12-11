@@ -27,7 +27,7 @@
 
   interface Props {
     user: AuthUser;
-    transactionId?: number;
+    transactionId?: string;
     /** The user's ledgers; when editing, the transaction can move to another one. */
     ledgers?: LedgerItem[];
     onUnauthorized: () => void;
@@ -39,21 +39,21 @@
   const lang = $derived(user.language_code);
 
   // Ledger of the transaction being edited, and the one it will be saved to.
-  let originalLedgerId = $state<number | null>(null);
-  let ledgerId = $state<number | null>(null);
+  let originalLedgerId = $state<string | null>(null);
+  let ledgerId = $state<string | null>(null);
   const selectedLedger = $derived(ledgers.find((l) => l.id === ledgerId));
   const decimals = $derived(selectedLedger?.currency_decimals ?? user.currency_decimals ?? 2);
 
   let type = $state<TransactionType>(TRANSACTION_TYPE_EXPENSE);
   let date = $state(untrack(() => todayISO(user.timezone)));
-  let categoryId = $state<number | ''>('');
+  let categoryId = $state<string>('');
   let amount = $state('');
   let note = $state('');
   let tags = $state<string[]>([]);
   let invoiceNumber = $state('');
   let scannedMerchant = $state('');
   let scannedSellerTaxID = $state('');
-  let scannedInitialCategoryId = $state<number | null>(null);
+  let scannedInitialCategoryId = $state<string | null>(null);
   let currencySymbol = $state('');
 
   let categories = $state<Category[]>([]);
@@ -73,7 +73,7 @@
   let txLoadSeq = 0;
   let catLoadSeq = 0;
 
-  async function loadExistingTransaction(id: number): Promise<void> {
+  async function loadExistingTransaction(id: string): Promise<void> {
     const seq = ++txLoadSeq;
     loadingTx = true;
     errorMessage = '';
@@ -182,7 +182,7 @@
     scannedMerchant = res.merchant || '';
     scannedSellerTaxID = res.seller_tax_id || '';
     scannedInitialCategoryId = res.category_id;
-    if (res.category_id !== null && res.category_id > 0) {
+    if (res.category_id) {
       categoryId = res.category_id;
     }
   }
@@ -192,7 +192,7 @@
       errorMessage = t(lang, 'tx.valDate');
       return null;
     }
-    if (categoryId === '' || Number(categoryId) <= 0) {
+    if (categoryId === '') {
       errorMessage = t(lang, 'tx.valCategory');
       return null;
     }
@@ -242,12 +242,12 @@
       !isEdit &&
       type === TRANSACTION_TYPE_EXPENSE &&
       scannedInitialCategoryId !== null &&
-      Number(categoryId) !== scannedInitialCategoryId;
+      categoryId !== scannedInitialCategoryId;
 
     const payload = {
       type,
       date,
-      category_id: Number(categoryId),
+      category_id: categoryId,
       amount: parsedAmount,
       note: note.trim(),
       tags,
@@ -265,7 +265,7 @@
         await createTransaction(payload);
         if (sendReceipt && isInLiffClient()) {
           try {
-            const selectedCategory = categories.find((c) => c.id === Number(categoryId));
+            const selectedCategory = categories.find((c) => c.id === categoryId);
             const categoryLabel = selectedCategory
               ? translateCategory(lang, selectedCategory.name)
               : t(lang, 'dashboard.uncategorized');

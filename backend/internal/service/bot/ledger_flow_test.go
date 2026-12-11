@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
 
@@ -26,10 +27,10 @@ func TestIsLedgerCommand(t *testing.T) {
 
 func TestBuildLedgerSwitchMessage(t *testing.T) {
 	ledgers := []dto.LedgerItem{
-		{ID: 1, DisplayName: "TWD", Active: true},
-		{ID: 2, DisplayName: "Bali trip with the whole family"},
-		{ID: 3, DisplayName: ""},
-		{ID: 4, DisplayName: "JPY", LineDefault: true},
+		{ID: testutil.UUID(1), DisplayName: "TWD", Active: true},
+		{ID: testutil.UUID(2), DisplayName: "Bali trip with the whole family"},
+		{ID: testutil.UUID(3), DisplayName: ""},
+		{ID: testutil.UUID(4), DisplayName: "JPY", LineDefault: true},
 	}
 	msg := buildLedgerSwitchMessage("en", "JPY", ledgers)
 	if !strings.Contains(msg.Text, "JPY") {
@@ -48,7 +49,7 @@ func TestBuildLedgerSwitchMessage(t *testing.T) {
 	if err := json.Unmarshal([]byte(first.Data), &data); err != nil {
 		t.Fatalf("postback data: %v", err)
 	}
-	if data["action"] != ledgerSwitchAction || data[ledgerSwitchIDField] != float64(1) {
+	if data["action"] != ledgerSwitchAction || data[ledgerSwitchIDField] != testutil.UUID(1).String() {
 		t.Fatalf("postback data = %v", data)
 	}
 

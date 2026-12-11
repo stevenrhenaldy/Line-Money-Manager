@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"github.com/google/uuid"
 
+	"github.com/atRestaurant/line-money-manager/backend/internal/idgen"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"gorm.io/gorm"
 )
@@ -16,50 +18,51 @@ func NewBudgetRepository(db *gorm.DB) *BudgetRepository {
 }
 
 // ListByLedger returns the budgets of one of the user's ledgers.
-func (r *BudgetRepository) ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.Budget, error) {
+func (r *BudgetRepository) ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID) ([]model.Budget, error) {
 	var items []model.Budget
 	err := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND ledger_id = ?", userID, ledgerID).
-		Order("category_id NULLS FIRST, id ASC").
+		Order("category_id NULLS FIRST, created_at ASC, id ASC").
 		Find(&items).Error
 	return items, err
 }
 
-func (r *BudgetRepository) Upsert(ctx context.Context, userID, ledgerID uint64, categoryID *uint64, amount float64) (*model.Budget, error) {
-	var id uint64
+func (r *BudgetRepository) Upsert(ctx context.Context, userID, ledgerID uuid.UUID, categoryID *uuid.UUID, amount float64) (*model.Budget, error) {
+	var id uuid.UUID
+	newID := idgen.New()
 	if categoryID == nil {
 		if err := r.db.WithContext(ctx).Raw(
-			`INSERT INTO budgets (user_id, ledger_id, category_id, amount, created_at, updated_at)
-			 VALUES (?, ?, NULL, ?, NOW(), NOW())
+			`INSERT INTO budgets (id, user_id, ledger_id, category_id, amount, created_at, updated_at)
+			 VALUES (?, ?, ?, NULL, ?, NOW(), NOW())
 			 ON CONFLICT (ledger_id) WHERE category_id IS NULL
 			 DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
 			 RETURNING id`,
-			userID, ledgerID, amount,
-		).Scan(&id).Error; err != nil {
+			newID, userID, ledgerID, amount,
+		).Row().Scan(&id); err != nil {
 			return nil, err
 		}
 	} else {
 		if err := r.db.WithContext(ctx).Raw(
-			`INSERT INTO budgets (user_id, ledger_id, category_id, amount, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, NOW(), NOW())
+			`INSERT INTO budgets (id, user_id, ledger_id, category_id, amount, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, NOW(), NOW())
 			 ON CONFLICT (ledger_id, category_id) WHERE category_id IS NOT NULL
 			 DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
 			 RETURNING id`,
-			userID, ledgerID, *categoryID, amount,
-		).Scan(&id).Error; err != nil {
+			newID, userID, ledgerID, *categoryID, amount,
+		).Row().Scan(&id); err != nil {
 			return nil, err
 		}
 	}
 
 	var item model.Budget
-	if err := r.db.WithContext(ctx).Preload("Category").First(&item, id).Error; err != nil {
+	if err := r.db.WithContext(ctx).Preload("Category").Where("id = ?", id).First(&item).Error; err != nil {
 		return nil, err
 	}
 	return &item, nil
 }
 
-func (r *BudgetRepository) DeleteOwned(ctx context.Context, userID, id uint64) error {
+func (r *BudgetRepository) DeleteOwned(ctx context.Context, userID, id uuid.UUID) error {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", id, userID).
 		Delete(&model.Budget{})

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"github.com/google/uuid"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"gorm.io/gorm"
@@ -16,7 +17,7 @@ func NewMerchantRuleRepository(db *gorm.DB) *MerchantRuleRepository {
 	return &MerchantRuleRepository{db: db}
 }
 
-func (r *MerchantRuleRepository) ListByUser(ctx context.Context, userID uint64) ([]model.MerchantCategoryRule, error) {
+func (r *MerchantRuleRepository) ListByUser(ctx context.Context, userID uuid.UUID) ([]model.MerchantCategoryRule, error) {
 	var rules []model.MerchantCategoryRule
 	err := r.db.WithContext(ctx).
 		Preload("Category").
@@ -28,9 +29,9 @@ func (r *MerchantRuleRepository) ListByUser(ctx context.Context, userID uint64) 
 
 func (r *MerchantRuleRepository) Upsert(
 	ctx context.Context,
-	userID uint64,
+	userID uuid.UUID,
 	merchantKey, displayPattern string,
-	categoryID uint64,
+	categoryID uuid.UUID,
 ) (*model.MerchantCategoryRule, error) {
 	rule := &model.MerchantCategoryRule{
 		UserID:         userID,
@@ -65,7 +66,7 @@ func (r *MerchantRuleRepository) Upsert(
 	return &loaded, nil
 }
 
-func (r *MerchantRuleRepository) DeleteByIDAndUser(ctx context.Context, id, userID uint64) (int64, error) {
+func (r *MerchantRuleRepository) DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", id, userID).
 		Delete(&model.MerchantCategoryRule{})

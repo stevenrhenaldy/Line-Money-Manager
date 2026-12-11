@@ -7,13 +7,13 @@
     lang: string;
     ledgers: LedgerItem[];
     /** Resolves once the switch is done; the app then reloads the current view. */
-    onSwitch: (ledgerId: number) => Promise<void>;
+    onSwitch: (ledgerId: string) => Promise<void>;
   }
 
   let { lang, ledgers, onSwitch }: Props = $props();
 
   let open = $state(false);
-  let switchingId = $state<number | null>(null);
+  let switchingId = $state<string | null>(null);
   let errorMessage = $state('');
   let container = $state<HTMLDivElement | undefined>(undefined);
 

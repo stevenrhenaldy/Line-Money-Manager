@@ -3,7 +3,6 @@ package controller
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
@@ -56,9 +55,8 @@ func (ctrl *BudgetController) Upsert(c *gin.Context) {
 func (ctrl *BudgetController) Delete(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil || id == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid budget id"})
+	id, ok := parseUUIDParam(c, "budget not found")
+	if !ok {
 		return
 	}
 

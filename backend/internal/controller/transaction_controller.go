@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"errors"
+	"github.com/google/uuid"
 	"io"
 	"net/http"
 	"strconv"
@@ -99,10 +100,10 @@ func (ctrl *TransactionController) Search(c *gin.Context) {
 		txType = &t
 	}
 
-	var categoryID *uint64
+	var categoryID *uuid.UUID
 	if catStr := strings.TrimSpace(c.Query("category_id")); catStr != "" {
-		parsed, err := strconv.ParseUint(catStr, 10, 64)
-		if err != nil || parsed == 0 {
+		parsed, err := uuid.Parse(catStr)
+		if err != nil || parsed == uuid.Nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category_id"})
 			return
 		}
@@ -293,13 +294,8 @@ func (ctrl *TransactionController) ScanReceipt(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-func parseIDParam(c *gin.Context) (uint64, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil || id == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid transaction id"})
-		return 0, false
-	}
-	return id, true
+func parseIDParam(c *gin.Context) (uuid.UUID, bool) {
+	return parseUUIDParam(c, "transaction not found")
 }
 
 func handleTransactionError(c *gin.Context, op string, err error) {

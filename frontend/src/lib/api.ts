@@ -235,7 +235,7 @@ export function getTransactionAnalytics(
 export function searchTransactions(
   q: string,
   type?: TransactionType,
-  categoryId?: number,
+  categoryId?: string,
 ): Promise<SearchTransactionsResponse> {
   const params = new URLSearchParams({ q });
   if (type !== undefined) {
@@ -247,7 +247,7 @@ export function searchTransactions(
   return request<SearchTransactionsResponse>(`/api/v1/transactions/search?${params.toString()}`);
 }
 
-export function getTransaction(id: number): Promise<TransactionItem> {
+export function getTransaction(id: string): Promise<TransactionItem> {
   return request<TransactionItem>(`/api/v1/transactions/${id}`);
 }
 
@@ -259,7 +259,7 @@ export function createTransaction(payload: CreateTransactionPayload): Promise<Tr
 }
 
 export function updateTransaction(
-  id: number,
+  id: string,
   payload: UpdateTransactionPayload,
 ): Promise<void> {
   return request<void>(`/api/v1/transactions/${id}`, {
@@ -268,15 +268,15 @@ export function updateTransaction(
   });
 }
 
-export function deleteTransaction(id: number): Promise<void> {
+export function deleteTransaction(id: string): Promise<void> {
   return request<void>(`/api/v1/transactions/${id}`, {
     method: 'DELETE',
   });
 }
 
 export function bulkRecategorizeTransactions(
-  ids: number[],
-  categoryId: number,
+  ids: string[],
+  categoryId: string,
 ): Promise<BulkActionResponse> {
   return request<BulkActionResponse>('/api/v1/transactions/bulk-recategorize', {
     method: 'POST',
@@ -284,7 +284,7 @@ export function bulkRecategorizeTransactions(
   });
 }
 
-export function bulkDeleteTransactions(ids: number[]): Promise<BulkActionResponse> {
+export function bulkDeleteTransactions(ids: string[]): Promise<BulkActionResponse> {
   return request<BulkActionResponse>('/api/v1/transactions/bulk-delete', {
     method: 'POST',
     body: JSON.stringify({ ids }),
@@ -304,7 +304,7 @@ export function createCategory(payload: CreateCategoryPayload): Promise<Category
   });
 }
 
-export function deleteCategory(id: number): Promise<void> {
+export function deleteCategory(id: string): Promise<void> {
   return request<void>(`/api/v1/categories/${id}`, {
     method: 'DELETE',
   });
@@ -417,7 +417,7 @@ export function upsertBudget(payload: UpsertBudgetPayload): Promise<void> {
   });
 }
 
-export function deleteBudget(id: number): Promise<void> {
+export function deleteBudget(id: string): Promise<void> {
   return request<void>(`/api/v1/budgets/${id}`, {
     method: 'DELETE',
   });
@@ -436,14 +436,14 @@ export function createRecurringTransaction(
   });
 }
 
-export function toggleRecurringTransaction(id: number, active: boolean): Promise<void> {
+export function toggleRecurringTransaction(id: string, active: boolean): Promise<void> {
   return request<void>(`/api/v1/recurring/${id}`, {
     method: 'PATCH',
     body: JSON.stringify({ active }),
   });
 }
 
-export function deleteRecurringTransaction(id: number): Promise<void> {
+export function deleteRecurringTransaction(id: string): Promise<void> {
   return request<void>(`/api/v1/recurring/${id}`, {
     method: 'DELETE',
   });
@@ -528,7 +528,7 @@ export function upsertMerchantRule(
   });
 }
 
-export function deleteMerchantRule(id: number): Promise<void> {
+export function deleteMerchantRule(id: string): Promise<void> {
   return request<void>(`/api/v1/merchant-rules/${id}`, {
     method: 'DELETE',
   });
@@ -546,11 +546,11 @@ export function createDebt(payload: CreateDebtPayload): Promise<DebtItem> {
   });
 }
 
-export function getDebt(id: number): Promise<DebtItem> {
+export function getDebt(id: string): Promise<DebtItem> {
   return request<DebtItem>(`/api/v1/debts/${id}`);
 }
 
-export function updateDebt(id: number, payload: UpdateDebtPayload): Promise<DebtItem> {
+export function updateDebt(id: string, payload: UpdateDebtPayload): Promise<DebtItem> {
   return request<DebtItem>(`/api/v1/debts/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
@@ -558,7 +558,7 @@ export function updateDebt(id: number, payload: UpdateDebtPayload): Promise<Debt
 }
 
 export function recordDebtPayment(
-  id: number,
+  id: string,
   payload: RecordDebtPaymentPayload,
 ): Promise<DebtItem> {
   return request<DebtItem>(`/api/v1/debts/${id}/payments`, {
@@ -567,13 +567,13 @@ export function recordDebtPayment(
   });
 }
 
-export function writeOffDebt(id: number): Promise<DebtItem> {
+export function writeOffDebt(id: string): Promise<DebtItem> {
   return request<DebtItem>(`/api/v1/debts/${id}/write-off`, {
     method: 'POST',
   });
 }
 
-export function deleteDebt(id: number): Promise<void> {
+export function deleteDebt(id: string): Promise<void> {
   return request<void>(`/api/v1/debts/${id}`, {
     method: 'DELETE',
   });
@@ -590,7 +590,7 @@ export function createLedger(payload: CreateLedgerPayload): Promise<LedgerItem> 
   });
 }
 
-export function updateLedger(id: number, payload: UpdateLedgerPayload): Promise<LedgerItem> {
+export function updateLedger(id: string, payload: UpdateLedgerPayload): Promise<LedgerItem> {
   return request<LedgerItem>(`/api/v1/ledgers/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
@@ -598,14 +598,14 @@ export function updateLedger(id: number, payload: UpdateLedgerPayload): Promise<
 }
 
 /** Makes a ledger the active one for both the app and the LINE bot. */
-export function activateLedger(id: number): Promise<LedgerItem> {
+export function activateLedger(id: string): Promise<LedgerItem> {
   return request<LedgerItem>(`/api/v1/ledgers/${id}/activate`, {
     method: 'POST',
   });
 }
 
 /** Makes a ledger the one LINE chat saves to; the ledger the app shows is unchanged. */
-export function setLineLedger(id: number): Promise<LedgerItem> {
+export function setLineLedger(id: string): Promise<LedgerItem> {
   return request<LedgerItem>(`/api/v1/ledgers/${id}/line-default`, {
     method: 'POST',
   });

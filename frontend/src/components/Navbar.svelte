@@ -15,7 +15,7 @@
     user: AuthUser;
     currentRoute: 'dashboard' | 'analytics' | 'debts' | 'notes' | 'new' | 'edit' | 'export' | 'invoices' | 'settings' | 'help';
     ledgers: LedgerItem[];
-    onSwitchLedger: (ledgerId: number) => Promise<void>;
+    onSwitchLedger: (ledgerId: string) => Promise<void>;
     onLogout: () => void;
   }
 

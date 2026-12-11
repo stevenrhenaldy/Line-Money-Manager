@@ -45,7 +45,7 @@
     section?: string;
     ledgers: LedgerItem[];
     onLedgersChanged: () => Promise<void>;
-    onSwitchLedger: (ledgerId: number) => Promise<void>;
+    onSwitchLedger: (ledgerId: string) => Promise<void>;
     onUserUpdated: (user: AuthUser) => void;
     onAccountDeleted: () => void;
     onUnauthorized: () => void;

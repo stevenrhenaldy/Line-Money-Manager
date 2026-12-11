@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"log/slog"
 	"math"
 	"strings"
@@ -22,21 +23,21 @@ type receiptScanner interface {
 }
 
 type userCategoryLister interface {
-	ListCategoriesForUser(ctx context.Context, userID uint64, txType *model.TransactionType) ([]model.Category, error)
+	ListCategoriesForUser(ctx context.Context, userID uuid.UUID, txType *model.TransactionType) ([]model.Category, error)
 }
 
 type invoiceDuplicateFinder interface {
-	FindByUserAndInvoiceNumber(ctx context.Context, userID uint64, invoiceNumber string) (*model.Transaction, error)
+	FindByUserAndInvoiceNumber(ctx context.Context, userID uuid.UUID, invoiceNumber string) (*model.Transaction, error)
 }
 
 type merchantRuleStore interface {
-	ListLookups(ctx context.Context, userID uint64) ([]match.MerchantRuleLookup, error)
-	LearnBestEffort(ctx context.Context, userID uint64, rawPattern string, categoryID uint64)
+	ListLookups(ctx context.Context, userID uuid.UUID) ([]match.MerchantRuleLookup, error)
+	LearnBestEffort(ctx context.Context, userID uuid.UUID, rawPattern string, categoryID uuid.UUID)
 }
 
 // ScanReceipt extracts expense details from an uploaded receipt image, matches an expense category,
 // and checks for an existing transaction with the same Taiwan e-Invoice number without saving.
-func (s *TransactionService) ScanReceipt(ctx context.Context, userID uint64, imageBytes []byte) (*dto.ReceiptScanResponse, error) {
+func (s *TransactionService) ScanReceipt(ctx context.Context, userID uuid.UUID, imageBytes []byte) (*dto.ReceiptScanResponse, error) {
 	if s.receiptScanner == nil {
 		return nil, receipt.ErrScannerUnavailable
 	}
@@ -86,7 +87,7 @@ func (s *TransactionService) ScanReceipt(ctx context.Context, userID uint64, ima
 		SuggestedCategory: res.SuggestedCategory,
 	}, expenseCats, rules)
 
-	var catID *uint64
+	var catID *uuid.UUID
 	catName := ""
 	if matchedCat != nil {
 		id := matchedCat.ID

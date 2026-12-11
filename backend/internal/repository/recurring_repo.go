@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
@@ -19,12 +20,12 @@ func NewRecurringRepository(db *gorm.DB) *RecurringRepository {
 }
 
 // ListByLedger returns the recurring transactions of one of the user's ledgers.
-func (r *RecurringRepository) ListByLedger(ctx context.Context, userID, ledgerID uint64) ([]model.RecurringTransaction, error) {
+func (r *RecurringRepository) ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID) ([]model.RecurringTransaction, error) {
 	var items []model.RecurringTransaction
 	err := r.db.WithContext(ctx).
 		Preload("Category").
 		Where("user_id = ? AND ledger_id = ?", userID, ledgerID).
-		Order("active DESC, next_run_date ASC, id DESC").
+		Order("active DESC, next_run_date ASC, created_at DESC, id DESC").
 		Find(&items).Error
 	return items, err
 }
@@ -36,7 +37,7 @@ func (r *RecurringRepository) Create(ctx context.Context, item *model.RecurringT
 	return r.db.WithContext(ctx).Preload("Category").First(item, item.ID).Error
 }
 
-func (r *RecurringRepository) FindOwnedByID(ctx context.Context, userID, id uint64) (*model.RecurringTransaction, error) {
+func (r *RecurringRepository) FindOwnedByID(ctx context.Context, userID, id uuid.UUID) (*model.RecurringTransaction, error) {
 	var item model.RecurringTransaction
 	err := r.db.WithContext(ctx).
 		Preload("Category").
@@ -48,7 +49,7 @@ func (r *RecurringRepository) FindOwnedByID(ctx context.Context, userID, id uint
 	return &item, nil
 }
 
-func (r *RecurringRepository) SetActiveOwned(ctx context.Context, userID, id uint64, active bool) error {
+func (r *RecurringRepository) SetActiveOwned(ctx context.Context, userID, id uuid.UUID, active bool) error {
 	res := r.db.WithContext(ctx).
 		Model(&model.RecurringTransaction{}).
 		Where("id = ? AND user_id = ?", id, userID).
@@ -65,7 +66,7 @@ func (r *RecurringRepository) SetActiveOwned(ctx context.Context, userID, id uin
 	return nil
 }
 
-func (r *RecurringRepository) DeleteOwned(ctx context.Context, userID, id uint64) error {
+func (r *RecurringRepository) DeleteOwned(ctx context.Context, userID, id uuid.UUID) error {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", id, userID).
 		Delete(&model.RecurringTransaction{})
@@ -85,12 +86,12 @@ func (r *RecurringRepository) ListDue(ctx context.Context, asOfDate time.Time) (
 		Preload("User.Currency").
 		Preload("Category").
 		Where("active = ? AND next_run_date <= ?", true, asOfDate).
-		Order("next_run_date ASC, id ASC").
+		Order("next_run_date ASC, created_at ASC, id ASC").
 		Find(&items).Error
 	return items, err
 }
 
-func (r *RecurringRepository) UpdateNextRunDate(ctx context.Context, id uint64, nextDate time.Time) error {
+func (r *RecurringRepository) UpdateNextRunDate(ctx context.Context, id uuid.UUID, nextDate time.Time) error {
 	return r.db.WithContext(ctx).
 		Model(&model.RecurringTransaction{}).
 		Where("id = ?", id).
@@ -114,7 +115,7 @@ func (r *RecurringRepository) ProcessDueAtomic(
 			Preload("User.Currency").
 			Preload("Category").
 			Where("active = ? AND next_run_date <= ?", true, maxDate).
-			Order("next_run_date ASC, id ASC").
+			Order("next_run_date ASC, created_at ASC, id ASC").
 			Find(&rules).Error; err != nil {
 			return err
 		}

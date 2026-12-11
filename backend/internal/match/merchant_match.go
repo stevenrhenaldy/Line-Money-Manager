@@ -1,6 +1,7 @@
 package match
 
 import (
+	"github.com/google/uuid"
 	"strings"
 	"unicode/utf8"
 
@@ -11,7 +12,7 @@ import (
 // MerchantRuleLookup represents a lightweight user-learned merchant-to-category rule.
 type MerchantRuleLookup struct {
 	MerchantKey string
-	CategoryID  uint64
+	CategoryID  uuid.UUID
 }
 
 // ExpenseCategorizeInput provides structured receipt/invoice fields for two-level categorization.
@@ -90,7 +91,7 @@ func MatchExpenseCategoryWithRules(
 		return nil
 	}
 
-	expenseByID := make(map[uint64]*model.Category, len(categories))
+	expenseByID := make(map[uuid.UUID]*model.Category, len(categories))
 	expenseByName := make(map[string]*model.Category, len(categories))
 	for i := range categories {
 		cat := &categories[i]
@@ -108,7 +109,7 @@ func MatchExpenseCategoryWithRules(
 
 	// Level 2: Learned per-user merchant rules.
 	if len(rules) > 0 {
-		ruleMap := make(map[string]uint64, len(rules))
+		ruleMap := make(map[string]uuid.UUID, len(rules))
 		for _, r := range rules {
 			if r.MerchantKey != "" {
 				ruleMap[r.MerchantKey] = r.CategoryID

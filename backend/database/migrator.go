@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"sort"
@@ -24,6 +25,85 @@ type MigrationStatus struct {
 }
 
 const migrationAdvisoryLockID int64 = 72839401
+
+// ErrLegacySchema is returned when the database still has the integer-key schema from
+// migrations 001-016. The UUID schema cannot be applied on top of it; see docs/UUID_MIGRATION.md.
+var ErrLegacySchema = errors.New("legacy integer-ID database detected; follow docs/UUID_MIGRATION.md")
+
+// legacyMigrationNames are the migration files of the integer-key schema.
+var legacyMigrationNames = map[string]bool{
+	"001_init.sql":                        true,
+	"002_timezone_numeric_currencies.sql": true,
+	"003_user_custom_categories.sql":      true,
+	"004_transaction_invoice_number.sql":  true,
+	"005_budgets_recurring_invoices.sql":  true,
+	"006_invoice_draws.sql":               true,
+	"007_transaction_tags.sql":            true,
+	"008_user_carrier_code.sql":           true,
+	"009_merchant_category_rules.sql":     true,
+	"010_debts_iou_ledger.sql":            true,
+	"011_ledgers.sql":                     true,
+	"012_line_ledger.sql":                 true,
+	"013_whole_unit_currencies.sql":       true,
+	"014_ledger_hide_cents.sql":           true,
+	"015_user_chat_menu.sql":              true,
+	"016_notes.sql":                       true,
+}
+
+// CheckNotLegacy fails with ErrLegacySchema when the database holds the integer-key
+// schema: either schema_migrations lists a legacy migration file, or users.id is an
+// integer column. It only reads, so a legacy database is left untouched.
+func CheckNotLegacy(ctx context.Context, db *gorm.DB) error {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return fmt.Errorf("postgres underlying db: %w", err)
+	}
+	return checkNotLegacy(ctx, sqlDB)
+}
+
+func checkNotLegacy(ctx context.Context, db dbExecutor) error {
+	var hasMigrations int
+	rows, err := db.QueryContext(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'schema_migrations'`)
+	if err != nil {
+		return fmt.Errorf("inspect schema_migrations: %w", err)
+	}
+	if rows.Next() {
+		if err := rows.Scan(&hasMigrations); err != nil {
+			rows.Close()
+			return fmt.Errorf("inspect schema_migrations: %w", err)
+		}
+	}
+	rows.Close()
+
+	if hasMigrations > 0 {
+		applied, err := loadAppliedMigrations(ctx, db)
+		if err != nil {
+			return err
+		}
+		for name := range applied {
+			if legacyMigrationNames[name] {
+				return ErrLegacySchema
+			}
+		}
+	}
+
+	var idType string
+	rows, err = db.QueryContext(ctx, `SELECT data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'id'`)
+	if err != nil {
+		return fmt.Errorf("inspect users.id: %w", err)
+	}
+	if rows.Next() {
+		if err := rows.Scan(&idType); err != nil {
+			rows.Close()
+			return fmt.Errorf("inspect users.id: %w", err)
+		}
+	}
+	rows.Close()
+	if idType == "integer" || idType == "bigint" || idType == "smallint" {
+		return ErrLegacySchema
+	}
+	return nil
+}
 
 type dbExecutor interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -65,6 +145,11 @@ func MigrateUp(ctx context.Context, db *gorm.DB) ([]string, error) {
 
 	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationAdvisoryLockID); err != nil {
 		return nil, fmt.Errorf("acquire migration advisory lock: %w", err)
+	}
+
+	// Refuse before anything is created or applied, so a legacy database stays unchanged.
+	if err := checkNotLegacy(ctx, conn); err != nil {
+		return nil, err
 	}
 
 	if err := ensureMigrationsTable(ctx, conn); err != nil {

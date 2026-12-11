@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -11,12 +12,16 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
+	"github.com/atRestaurant/line-money-manager/backend/internal/legacyimport"
 	"github.com/atRestaurant/line-money-manager/backend/internal/logger"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 func main() {
@@ -45,6 +50,8 @@ func main() {
 		runSearchReindex(cfg)
 	case "invoices:sync":
 		runInvoicesSync(cfg)
+	case "db:import-legacy":
+		runImportLegacy(cfg, os.Args[2:])
 	default:
 		printUsage()
 		os.Exit(1)
@@ -58,7 +65,8 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "  seed                 Seed reference data (languages, currencies, categories)")
 	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create the light and dark LINE Rich Menus from assets/richmenu/menu-*.png")
 	fmt.Fprintln(os.Stderr, "  richmenu:relink      Relink every onboarded user to their chosen LINE Rich Menu")
-	fmt.Fprintln(os.Stderr, "  search:reindex       Backfill all completed transactions into Meilisearch")
+	fmt.Fprintln(os.Stderr, "  search:reindex       Clear the Meilisearch transactions index and rebuild it from PostgreSQL")
+	fmt.Fprintln(os.Stderr, "  db:import-legacy     Copy an old integer-key database into this (empty, migrated) database")
 	fmt.Fprintln(os.Stderr, "  invoices:sync        Fetch and upsert Taiwan e-invoice winning numbers from MOF RSS")
 }
 
@@ -248,6 +256,12 @@ func runSearchReindex(cfg *config.Config) {
 		slog.Error("meilisearch ensure index failed", "error", err)
 		os.Exit(1)
 	}
+	// Documents written before the UUID migration use integer ids. Clear the index so
+	// they are gone, then rebuild every completed transaction from PostgreSQL.
+	if err := searchSvc.ResetIndex(ctx); err != nil {
+		slog.Error("meilisearch clear index failed", "error", err)
+		os.Exit(1)
+	}
 
 	total := 0
 	if err := txRepo.FindInBatchesCompleted(ctx, 500, func(batch []model.Transaction) error {
@@ -335,4 +349,52 @@ func buildRichMenuRequest(name, liffURL string) *messaging_api.RichMenuRequest {
 			},
 		},
 	}
+}
+
+// runImportLegacy copies a legacy integer-key database into the configured (new,
+// migrated, empty) database. See docs/UUID_MIGRATION.md.
+func runImportLegacy(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("db:import-legacy", flag.ExitOnError)
+	sourceDSN := fs.String("source-dsn", "", "postgres DSN of the legacy database (read only)")
+	_ = fs.Parse(args)
+	if *sourceDSN == "" {
+		fmt.Fprintln(os.Stderr, "db:import-legacy requires --source-dsn")
+		os.Exit(1)
+	}
+
+	dst, err := database.NewPostgres(cfg)
+	if err != nil {
+		slog.Error("target postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	dstSQL, err := dst.DB()
+	if err != nil {
+		slog.Error("target postgres handle failed", "error", err)
+		os.Exit(1)
+	}
+	defer dstSQL.Close()
+
+	src, err := gorm.Open(postgres.Open(*sourceDSN), &gorm.Config{Logger: gormlogger.Discard})
+	if err != nil {
+		slog.Error("source postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	srcSQL, err := src.DB()
+	if err != nil {
+		slog.Error("source postgres handle failed", "error", err)
+		os.Exit(1)
+	}
+	defer srcSQL.Close()
+
+	report, err := legacyimport.Run(context.Background(), srcSQL, dstSQL)
+	if err != nil {
+		slog.Error("import failed, nothing was written to the target", "error", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("%-24s %10s %10s %10s\n", "table", "source", "imported", "reused")
+	for _, t := range report.Tables {
+		fmt.Printf("%-24s %10d %10d %10d\n", t.Table, t.Source, t.Imported, t.Matched)
+	}
+	fmt.Println("Import committed. Rebuild the search index next: cli search:reindex")
 }

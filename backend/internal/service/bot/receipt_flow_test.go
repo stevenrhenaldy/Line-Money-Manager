@@ -12,6 +12,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
 )
@@ -19,11 +20,11 @@ import (
 func TestBuildReceiptConfirmationFlex_QRAndAI(t *testing.T) {
 	qrDraft := &ReceiptDraft{
 		ID:            "draft-qr-001",
-		UserID:        10,
+		UserID:        testutil.UUID(10),
 		Amount:        245,
 		Date:          "2026-12-01",
 		Note:          "7-ELEVEN - Coffee, Sandwich",
-		CategoryID:    5,
+		CategoryID:    testutil.UUID(5),
 		CategoryName:  "food",
 		Source:        receipt.SourceTaiwanQR,
 		InvoiceNumber: "AB12345678",
@@ -64,11 +65,11 @@ func TestBuildReceiptConfirmationFlex_QRAndAI(t *testing.T) {
 
 	aiDraft := &ReceiptDraft{
 		ID:           "draft-ai-002",
-		UserID:       10,
+		UserID:       testutil.UUID(10),
 		Amount:       18.50,
 		Date:         "2026-12-02",
 		Note:         "Uber Ride",
-		CategoryID:   6,
+		CategoryID:   testutil.UUID(6),
 		CategoryName: "transport",
 		Source:       receipt.SourceGeminiOCR,
 	}
@@ -103,11 +104,11 @@ func TestBuildReceiptConfirmationFlex_DuplicateWarningBanner(t *testing.T) {
 	for _, lang := range []string{"en", "zh-TW", "id"} {
 		draft := &ReceiptDraft{
 			ID:              "draft-dup-001",
-			UserID:          42,
+			UserID:          testutil.UUID(42),
 			Amount:          320,
 			Date:            "2026-12-06",
 			Note:            "FamilyMart",
-			CategoryID:      5,
+			CategoryID:      testutil.UUID(5),
 			CategoryName:    "food",
 			Source:          receipt.SourceTaiwanQR,
 			InvoiceNumber:   "XY98765432",
@@ -133,11 +134,11 @@ func TestBuildReceiptConfirmationFlex_DuplicateWarningBanner(t *testing.T) {
 func TestReceiptPostbackSerialization(t *testing.T) {
 	draft := &ReceiptDraft{
 		ID:           "draft-pb-999",
-		UserID:       7,
+		UserID:       testutil.UUID(7),
 		Amount:       99.95,
 		Date:         "2026-12-05",
 		Note:         "Bookstore",
-		CategoryID:   8,
+		CategoryID:   testutil.UUID(8),
 		CategoryName: "shopping",
 		Source:       receipt.SourceGeminiOCR,
 	}
@@ -187,7 +188,7 @@ func TestReceiptPostbackSerialization(t *testing.T) {
 	cats := make([]model.Category, 0, 15)
 	for i := 1; i <= 15; i++ {
 		cats = append(cats, model.Category{
-			ID:   uint64(i),
+			ID:   testutil.UUID(i),
 			Type: model.TypeExpense,
 			Name: "food",
 		})
@@ -218,8 +219,8 @@ func TestReceiptPostbackSerialization(t *testing.T) {
 		if payload["draft_id"] != draft.ID {
 			t.Errorf("item[%d] draft_id = %v, want %q", i, payload["draft_id"], draft.ID)
 		}
-		if payload["category_id"] != float64(cats[i].ID) {
-			t.Errorf("item[%d] category_id = %v, want %d", i, payload["category_id"], cats[i].ID)
+		if payload["category_id"] != cats[i].ID.String() {
+			t.Errorf("item[%d] category_id = %v, want %s", i, payload["category_id"], cats[i].ID)
 		}
 	}
 }
@@ -228,8 +229,8 @@ func TestReceiptDraftLifecycleAndIDOR(t *testing.T) {
 	ctx := context.Background()
 	svc := NewService(nil, nil, nil, nil, nil, nil)
 
-	const ownerID uint64 = 101
-	const otherUserID uint64 = 202
+	ownerID := testutil.UUID(101)
+	otherUserID := testutil.UUID(202)
 
 	draft := ReceiptDraft{
 		ID:            "draft-idor-001",
@@ -237,7 +238,7 @@ func TestReceiptDraftLifecycleAndIDOR(t *testing.T) {
 		Amount:        150,
 		Date:          "2026-12-06",
 		Note:          "Lunch",
-		CategoryID:    5,
+		CategoryID:    testutil.UUID(5),
 		CategoryName:  "food",
 		Source:        receipt.SourceTaiwanQR,
 		InvoiceNumber: "CD11223344",
@@ -312,9 +313,9 @@ func TestReceiptDraftLifecycleAndIDOR(t *testing.T) {
 
 func TestReceiptCategoryMatchingFallback(t *testing.T) {
 	expenseCats := []model.Category{
-		{ID: 1, Type: model.TypeExpense, Name: "food"},
-		{ID: 2, Type: model.TypeExpense, Name: "transport"},
-		{ID: 3, Type: model.TypeExpense, Name: "other expense"},
+		{ID: testutil.UUID(1), Type: model.TypeExpense, Name: "food"},
+		{ID: testutil.UUID(2), Type: model.TypeExpense, Name: "transport"},
+		{ID: testutil.UUID(3), Type: model.TypeExpense, Name: "other expense"},
 	}
 
 	expType := model.TypeExpense
@@ -345,7 +346,7 @@ func TestConsumeReceiptDraftConcurrent(t *testing.T) {
 	ctx := context.Background()
 	svc := NewService(nil, nil, nil, nil, nil, nil)
 
-	const ownerID uint64 = 777
+	ownerID := testutil.UUID(777)
 	draft := ReceiptDraft{
 		ID:        "draft-concurrent-001",
 		UserID:    ownerID,

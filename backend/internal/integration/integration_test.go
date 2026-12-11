@@ -29,6 +29,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -89,7 +90,7 @@ func setupIntegrationEnv(t *testing.T) (*config.Config, *gorm.DB, *database.Cach
 	}
 
 	if err := db.WithContext(ctx).Exec(
-		"TRUNCATE TABLE notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
+		"TRUNCATE TABLE notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, ledgers, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}
@@ -155,7 +156,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.WithContext(ctx).Exec(
-		"DROP TABLE IF EXISTS schema_migrations, notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
+		"DROP TABLE IF EXISTS schema_migrations, notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, budgets, ledgers, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("drop tables: %v", err)
 	}
@@ -166,22 +167,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	}
 
 	expected := []string{
-		"001_init.sql",
-		"002_timezone_numeric_currencies.sql",
-		"003_user_custom_categories.sql",
-		"004_transaction_invoice_number.sql",
-		"005_budgets_recurring_invoices.sql",
-		"006_invoice_draws.sql",
-		"007_transaction_tags.sql",
-		"008_user_carrier_code.sql",
-		"009_merchant_category_rules.sql",
-		"010_debts_iou_ledger.sql",
-		"011_ledgers.sql",
-		"012_line_ledger.sql",
-		"013_whole_unit_currencies.sql",
-		"014_ledger_hide_cents.sql",
-		"015_user_chat_menu.sql",
-		"016_notes.sql",
+		"001_schema.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -275,7 +261,7 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateOrGetByLineID: %v", err)
 	}
-	if u.ID == 0 || u.LineUserID != "U_int_1" {
+	if u.ID == uuid.Nil || u.LineUserID != "U_int_1" {
 		t.Fatalf("unexpected created user: %+v", u)
 	}
 
@@ -287,8 +273,8 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 		t.Fatalf("expected DisplayName Alice, got %q", found.DisplayName)
 	}
 
-	const cacheKey = "user:v3:line:U_int_1"
-	idCacheKey := fmt.Sprintf("user:v3:id:%d", u.ID)
+	const cacheKey = "user:v4:line:U_int_1"
+	idCacheKey := fmt.Sprintf("user:v4:id:%s", u.ID)
 	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
 	if err != nil {
 		t.Fatalf("redis EXISTS: %v", err)
@@ -397,7 +383,7 @@ func TestCustomCategoriesAndCacheInvalidation(t *testing.T) {
 		t.Fatalf("expected 11 global categories, got %d", len(cats))
 	}
 
-	cacheKey := fmt.Sprintf("ref:categories:u:%d:type:all", u.ID)
+	cacheKey := fmt.Sprintf("ref:categories:u:%s:type:all", u.ID)
 	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
 	if err != nil {
 		t.Fatalf("redis EXISTS: %v", err)
@@ -584,7 +570,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("expected 12 currencies & 3 languages, got %d & %d", len(opts.Currencies), len(opts.Languages))
 	}
 
-	var usdID, zhTWID uint64
+	var usdID, zhTWID uuid.UUID
 	for _, cur := range opts.Currencies {
 		if cur.Code == "USD" {
 			usdID = cur.ID
@@ -597,7 +583,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 			break
 		}
 	}
-	if usdID == 0 || zhTWID == 0 {
+	if usdID == uuid.Nil || zhTWID == uuid.Nil {
 		t.Fatalf("missing USD (%d) or zh-TW (%d) in settings options", usdID, zhTWID)
 	}
 
@@ -672,7 +658,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 
 	// 5. PUT /api/v1/transactions/:id -> verify updated amount
-	tx1Path := fmt.Sprintf("/api/v1/transactions/%d", tx1.ID)
+	tx1Path := fmt.Sprintf("/api/v1/transactions/%s", tx1.ID)
 	rec = doJSONRequest(t, router, http.MethodPut, tx1Path, jwt1, dto.UpdateTransactionRequest{
 		Type:       model.TypeExpense,
 		Date:       today,
@@ -854,8 +840,8 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("POST tagged tx status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	var taggedTx struct {
-		ID   uint64   `json:"id"`
-		Tags []string `json:"tags"`
+		ID   uuid.UUID `json:"id"`
+		Tags []string  `json:"tags"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &taggedTx); err != nil {
 		t.Fatalf("unmarshal tagged tx: %v", err)
@@ -870,7 +856,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 
 	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions/bulk-recategorize", jwt1, dto.BulkRecategorizeRequest{
-		IDs:        []uint64{taggedTx.ID},
+		IDs:        []uuid.UUID{taggedTx.ID},
 		CategoryID: catID,
 	})
 	if rec.Code != http.StatusOK {
@@ -878,7 +864,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 
 	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions/bulk-delete", jwt1, dto.BulkDeleteRequest{
-		IDs: []uint64{taggedTx.ID},
+		IDs: []uuid.UUID{taggedTx.ID},
 	})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"affected":1`) {
 		t.Fatalf("bulk-delete status = %d, body = %s", rec.Code, rec.Body.String())
@@ -960,13 +946,13 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 
 	// IDOR check: user 2 cannot delete user 1's rule
-	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/merchant-rules/%d", createdRule.ID), jwt2, nil)
+	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/merchant-rules/%s", createdRule.ID), jwt2, nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("IDOR DELETE merchant rule expected 404, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// Delete own rule
-	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/merchant-rules/%d", createdRule.ID), jwt1, nil)
+	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/merchant-rules/%s", createdRule.ID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE merchant rule status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -986,7 +972,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("unmarshal createdDebt: %v", err)
 	}
 
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%d/payments", createdDebt.ID), jwt1, dto.RecordDebtPaymentRequest{
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%s/payments", createdDebt.ID), jwt1, dto.RecordDebtPaymentRequest{
 		Amount: 400,
 		Note:   "Partial",
 	})
@@ -994,7 +980,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("POST debt payment status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	debtURL := fmt.Sprintf("/api/v1/debts/%d", createdDebt.ID)
+	debtURL := fmt.Sprintf("/api/v1/debts/%s", createdDebt.ID)
 	rec = doJSONRequest(t, router, http.MethodGet, debtURL, jwt1, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"remaining":600`) {
 		t.Fatalf("GET debt status = %d, body = %s", rec.Code, rec.Body.String())
@@ -1027,14 +1013,14 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("IDOR PUT debt expected 404, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%d/payments", createdDebt.ID), jwt2, dto.RecordDebtPaymentRequest{
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%s/payments", createdDebt.ID), jwt2, dto.RecordDebtPaymentRequest{
 		SettleAll: true,
 	})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("IDOR POST debt payment expected 404, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%d/write-off", createdDebt.ID), jwt1, nil)
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/debts/%s/write-off", createdDebt.ID), jwt1, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"settled"`) {
 		t.Fatalf("POST write-off status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -1044,7 +1030,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("GET /api/v1/debts status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/debts/%d", createdDebt.ID), jwt1, nil)
+	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/debts/%s", createdDebt.ID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE /api/v1/debts status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -1075,20 +1061,20 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		return out.Summary.Expense
 	}
 
-	var mainLedgerID uint64
+	var mainLedgerID uuid.UUID
 	for _, l := range listLedgers(jwt1).Ledgers {
 		if l.Active && l.CurrencyCode == "USD" {
 			mainLedgerID = l.ID
 		}
 	}
-	if mainLedgerID == 0 {
+	if mainLedgerID == uuid.Nil {
 		t.Fatal("u1's active ledger should be in USD (currency set in step 3)")
 	}
 	mainExpense := monthExpense()
 
-	var idrID uint64
-	if err := db.Raw("SELECT id FROM currencies WHERE code = 'IDR'").Scan(&idrID).Error; err != nil || idrID == 0 {
-		t.Fatalf("find IDR currency: id=%d err=%v", idrID, err)
+	var idrID uuid.UUID
+	if err := db.Raw("SELECT id FROM currencies WHERE code = 'IDR'").Row().Scan(&idrID); err != nil || idrID == uuid.Nil {
+		t.Fatalf("find IDR currency: id=%s err=%v", idrID, err)
 	}
 	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/ledgers", jwt1, dto.CreateLedgerRequest{Name: "Bali", CurrencyID: idrID})
 	if rec.Code != http.StatusCreated {
@@ -1100,16 +1086,16 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 
 	// Another user can neither switch to nor edit u1's ledger.
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", bali.ID), jwt2, nil)
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%s/activate", bali.ID), jwt2, nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("u2 activating u1's ledger: status = %d, want 404", rec.Code)
 	}
-	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt2, dto.UpdateLedgerRequest{Name: "x", CurrencyID: idrID})
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%s", bali.ID), jwt2, dto.UpdateLedgerRequest{Name: "x", CurrencyID: idrID})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("u2 editing u1's ledger: status = %d, want 404", rec.Code)
 	}
 
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", bali.ID), jwt1, nil)
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%s/activate", bali.ID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("activate Bali status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -1141,12 +1127,12 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	}
 
 	// Archiving the active ledger is refused.
-	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%s", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("archive active ledger status = %d, want 400", rec.Code)
 	}
 
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", mainLedgerID), jwt1, nil)
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%s/activate", mainLedgerID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("switch back status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -1173,7 +1159,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		return me.CurrencyDecimals
 	}
 	for _, hide := range []bool{true, false} {
-		rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", mainLedgerID), jwt1, dto.UpdateLedgerRequest{CurrencyID: usdID, HideCents: hide})
+		rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%s", mainLedgerID), jwt1, dto.UpdateLedgerRequest{CurrencyID: usdID, HideCents: hide})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("set hide_cents=%v status = %d, body = %s", hide, rec.Code, rec.Body.String())
 		}
@@ -1188,7 +1174,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 
 	// 13g. LINE chat has its own ledger: setting it leaves the app's ledger alone, it cannot
 	// be archived, and only the owner can set it.
-	lineDefaultPath := fmt.Sprintf("/api/v1/ledgers/%d/line-default", bali.ID)
+	lineDefaultPath := fmt.Sprintf("/api/v1/ledgers/%s/line-default", bali.ID)
 	rec = doJSONRequest(t, router, http.MethodPost, lineDefaultPath, jwt2, nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("u2 setting u1's LINE ledger: status = %d, want 404", rec.Code)
@@ -1205,7 +1191,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	if got := monthExpense(); got != mainExpense {
 		t.Fatalf("app ledger expense = %v after setting LINE ledger, want unchanged %v", got, mainExpense)
 	}
-	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%s", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("archive LINE ledger status = %d, want 400", rec.Code)
 	}
@@ -1221,14 +1207,14 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &toMove); err != nil {
 		t.Fatalf("unmarshal tx to move: %v", err)
 	}
-	movePath := fmt.Sprintf("/api/v1/transactions/%d", toMove.ID)
-	moveTo := func(ledgerID uint64) *httptest.ResponseRecorder {
+	movePath := fmt.Sprintf("/api/v1/transactions/%s", toMove.ID)
+	moveTo := func(ledgerID uuid.UUID) *httptest.ResponseRecorder {
 		return doJSONRequest(t, router, http.MethodPut, movePath, jwt1, dto.UpdateTransactionRequest{
 			Type: model.TypeExpense, Date: today, CategoryID: catID, Amount: 30, Note: "logged in the wrong ledger", LedgerID: &ledgerID,
 		})
 	}
-	var u2LedgerID uint64
-	if err := db.Raw("SELECT active_ledger_id FROM users WHERE id = ?", u2.ID).Scan(&u2LedgerID).Error; err != nil || u2LedgerID == 0 {
+	var u2LedgerID uuid.UUID
+	if err := db.Raw("SELECT active_ledger_id FROM users WHERE id = ?", u2.ID).Row().Scan(&u2LedgerID); err != nil || u2LedgerID == uuid.Nil {
 		t.Fatalf("find u2 ledger: id=%d err=%v", u2LedgerID, err)
 	}
 	if rec = moveTo(u2LedgerID); rec.Code != http.StatusBadRequest {
@@ -1246,16 +1232,16 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("moved tx = %+v (err %v), want ledger %d", moved, err, bali.ID)
 	}
 
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/line-default", mainLedgerID), jwt1, nil)
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%s/line-default", mainLedgerID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("LINE back to main status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%d", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
+	rec = doJSONRequest(t, router, http.MethodPut, fmt.Sprintf("/api/v1/ledgers/%s", bali.ID), jwt1, dto.UpdateLedgerRequest{Name: "Bali", CurrencyID: idrID, Archived: true})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("archive inactive ledger status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%d/activate", bali.ID), jwt1, nil)
+	rec = doJSONRequest(t, router, http.MethodPost, fmt.Sprintf("/api/v1/ledgers/%s/activate", bali.ID), jwt1, nil)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("activate archived ledger status = %d, want 400", rec.Code)
 	}

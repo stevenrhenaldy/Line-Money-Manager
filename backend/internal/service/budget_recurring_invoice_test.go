@@ -9,24 +9,26 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
 type fakeBudgetRepo struct {
-	budgets     []model.Budget
-	listErr     error
-	upserted    *model.Budget
-	upsertErr   error
-	deletedID   uint64
-	deleteErr   error
-	lastUserID  uint64
-	lastCatID   *uint64
-	lastAmount  float64
-	lastLedgerID uint64
+	budgets      []model.Budget
+	listErr      error
+	upserted     *model.Budget
+	upsertErr    error
+	deletedID    uuid.UUID
+	deleteErr    error
+	lastUserID   uuid.UUID
+	lastCatID    *uuid.UUID
+	lastAmount   float64
+	lastLedgerID uuid.UUID
 }
 
-func (f *fakeBudgetRepo) ListByLedger(_ context.Context, userID, ledgerID uint64) ([]model.Budget, error) {
+func (f *fakeBudgetRepo) ListByLedger(_ context.Context, userID, ledgerID uuid.UUID) ([]model.Budget, error) {
 	f.lastUserID = userID
 	f.lastLedgerID = ledgerID
 	if f.listErr != nil {
@@ -35,7 +37,7 @@ func (f *fakeBudgetRepo) ListByLedger(_ context.Context, userID, ledgerID uint64
 	return f.budgets, nil
 }
 
-func (f *fakeBudgetRepo) Upsert(_ context.Context, userID, ledgerID uint64, categoryID *uint64, amount float64) (*model.Budget, error) {
+func (f *fakeBudgetRepo) Upsert(_ context.Context, userID, ledgerID uuid.UUID, categoryID *uuid.UUID, amount float64) (*model.Budget, error) {
 	f.lastUserID = userID
 	f.lastLedgerID = ledgerID
 	f.lastCatID = categoryID
@@ -47,7 +49,7 @@ func (f *fakeBudgetRepo) Upsert(_ context.Context, userID, ledgerID uint64, cate
 		return f.upserted, nil
 	}
 	return &model.Budget{
-		ID:         1,
+		ID:         testutil.UUID(1),
 		UserID:     userID,
 		LedgerID:   ledgerID,
 		CategoryID: categoryID,
@@ -55,7 +57,7 @@ func (f *fakeBudgetRepo) Upsert(_ context.Context, userID, ledgerID uint64, cate
 	}, nil
 }
 
-func (f *fakeBudgetRepo) DeleteOwned(_ context.Context, userID, id uint64) error {
+func (f *fakeBudgetRepo) DeleteOwned(_ context.Context, userID, id uuid.UUID) error {
 	f.lastUserID = userID
 	f.deletedID = id
 	return f.deleteErr
@@ -68,7 +70,7 @@ type fakeBudgetTxRepo struct {
 	calledMonth int
 }
 
-func (f *fakeBudgetTxRepo) ListCompletedByMonth(_ context.Context, _, _ uint64, year, month int) ([]model.Transaction, error) {
+func (f *fakeBudgetTxRepo) ListCompletedByMonth(_ context.Context, _, _ uuid.UUID, year, month int) ([]model.Transaction, error) {
 	f.calledYear = year
 	f.calledMonth = month
 	if f.err != nil {
@@ -78,11 +80,11 @@ func (f *fakeBudgetTxRepo) ListCompletedByMonth(_ context.Context, _, _ uint64, 
 }
 
 type fakeCategoryFinder struct {
-	cats map[uint64]*model.Category
+	cats map[uuid.UUID]*model.Category
 	err  error
 }
 
-func (f *fakeCategoryFinder) FindCategoryByID(_ context.Context, id uint64) (*model.Category, error) {
+func (f *fakeCategoryFinder) FindCategoryByID(_ context.Context, id uuid.UUID) (*model.Category, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -101,11 +103,11 @@ type fakeRecurringRepo struct {
 	dueErr         error
 	updateErr      error
 	created        *model.RecurringTransaction
-	updatedNextRun map[uint64]time.Time
+	updatedNextRun map[uuid.UUID]time.Time
 	asOfDate       time.Time
 }
 
-func (f *fakeRecurringRepo) ListByLedger(_ context.Context, _, _ uint64) ([]model.RecurringTransaction, error) {
+func (f *fakeRecurringRepo) ListByLedger(_ context.Context, _, _ uuid.UUID) ([]model.RecurringTransaction, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
@@ -116,13 +118,15 @@ func (f *fakeRecurringRepo) Create(_ context.Context, item *model.RecurringTrans
 	if f.createErr != nil {
 		return f.createErr
 	}
-	item.ID = 101
+	item.ID = testutil.UUID(101)
 	f.created = item
 	return nil
 }
 
-func (f *fakeRecurringRepo) SetActiveOwned(_ context.Context, _, _ uint64, _ bool) error { return nil }
-func (f *fakeRecurringRepo) DeleteOwned(_ context.Context, _, _ uint64) error          { return nil }
+func (f *fakeRecurringRepo) SetActiveOwned(_ context.Context, _, _ uuid.UUID, _ bool) error {
+	return nil
+}
+func (f *fakeRecurringRepo) DeleteOwned(_ context.Context, _, _ uuid.UUID) error { return nil }
 
 func (f *fakeRecurringRepo) ListDue(_ context.Context, asOfDate time.Time) ([]model.RecurringTransaction, error) {
 	f.asOfDate = asOfDate
@@ -132,12 +136,12 @@ func (f *fakeRecurringRepo) ListDue(_ context.Context, asOfDate time.Time) ([]mo
 	return f.due, nil
 }
 
-func (f *fakeRecurringRepo) UpdateNextRunDate(_ context.Context, id uint64, nextDate time.Time) error {
+func (f *fakeRecurringRepo) UpdateNextRunDate(_ context.Context, id uuid.UUID, nextDate time.Time) error {
 	if f.updateErr != nil {
 		return f.updateErr
 	}
 	if f.updatedNextRun == nil {
-		f.updatedNextRun = make(map[uint64]time.Time)
+		f.updatedNextRun = make(map[uuid.UUID]time.Time)
 	}
 	f.updatedNextRun[id] = nextDate
 	return nil
@@ -145,19 +149,19 @@ func (f *fakeRecurringRepo) UpdateNextRunDate(_ context.Context, id uint64, next
 
 type fakeRecurringTxRepo struct {
 	created   []*model.Transaction
-	failForID uint64
+	failForID uuid.UUID
 }
 
 func (f *fakeRecurringTxRepo) Create(_ context.Context, tx *model.Transaction) error {
-	if f.failForID != 0 && tx.UserID == f.failForID {
+	if f.failForID != testutil.UUID(0) && tx.UserID == f.failForID {
 		return errors.New("db insert failed")
 	}
-	tx.ID = uint64(len(f.created) + 1)
+	tx.ID = testutil.UUID(len(f.created) + 1)
 	f.created = append(f.created, tx)
 	return nil
 }
 
-func (f *fakeRecurringTxRepo) FindByID(_ context.Context, id uint64) (*model.Transaction, error) {
+func (f *fakeRecurringTxRepo) FindByID(_ context.Context, id uuid.UUID) (*model.Transaction, error) {
 	for _, tx := range f.created {
 		if tx.ID == id {
 			return tx, nil
@@ -167,13 +171,13 @@ func (f *fakeRecurringTxRepo) FindByID(_ context.Context, id uint64) (*model.Tra
 }
 
 type fakeInvoiceTxRepo struct {
-	txs       []model.Transaction
-	err       error
-	gotStart  time.Time
-	gotEnd    time.Time
+	txs      []model.Transaction
+	err      error
+	gotStart time.Time
+	gotEnd   time.Time
 }
 
-func (f *fakeInvoiceTxRepo) ListInvoicesByDateRange(_ context.Context, _, _ uint64, start, end time.Time) ([]model.Transaction, error) {
+func (f *fakeInvoiceTxRepo) ListInvoicesByDateRange(_ context.Context, _, _ uuid.UUID, start, end time.Time) ([]model.Transaction, error) {
 	f.gotStart = start
 	f.gotEnd = end
 	if f.err != nil {
@@ -184,7 +188,7 @@ func (f *fakeInvoiceTxRepo) ListInvoicesByDateRange(_ context.Context, _, _ uint
 
 func newTestUser(lang, symbol string, decimals int16, tz string) *model.User {
 	return &model.User{
-		ID:       7,
+		ID:       testutil.UUID(7),
 		Timezone: tz,
 		Language: &model.Language{Code: lang},
 		Currency: &model.Currency{Symbol: symbol, Decimals: decimals},
@@ -192,30 +196,30 @@ func newTestUser(lang, symbol string, decimals int16, tz string) *model.User {
 }
 
 func TestBudgetService_GetStatusThresholdsAndDefaults(t *testing.T) {
-	foodID := uint64(1)
-	transportID := uint64(2)
-	billsID := uint64(3)
+	foodID := testutil.UUID(1)
+	transportID := testutil.UUID(2)
+	billsID := testutil.UUID(3)
 
 	budgetRepo := &fakeBudgetRepo{
 		budgets: []model.Budget{
-			{ID: 10, UserID: 7, CategoryID: nil, Amount: 1000},
-			{ID: 11, UserID: 7, CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
-			{ID: 12, UserID: 7, CategoryID: &transportID, Category: &model.Category{ID: transportID, Name: "transport"}, Amount: 200},
-			{ID: 13, UserID: 7, CategoryID: &billsID, Category: &model.Category{ID: billsID, Name: "bills"}, Amount: 300},
+			{ID: testutil.UUID(10), UserID: testutil.UUID(7), CategoryID: nil, Amount: 1000},
+			{ID: testutil.UUID(11), UserID: testutil.UUID(7), CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
+			{ID: testutil.UUID(12), UserID: testutil.UUID(7), CategoryID: &transportID, Category: &model.Category{ID: transportID, Name: "transport"}, Amount: 200},
+			{ID: testutil.UUID(13), UserID: testutil.UUID(7), CategoryID: &billsID, Category: &model.Category{ID: billsID, Name: "bills"}, Amount: 300},
 		},
 	}
 	txRepo := &fakeBudgetTxRepo{
 		txs: []model.Transaction{
-			{Type: model.TypeIncome, Amount: 5000},                                  // ignored
-			{Type: model.TypeExpense, CategoryID: &foodID, Amount: 400},             // 80% -> warning
-			{Type: model.TypeExpense, CategoryID: &transportID, Amount: 250},        // 125% -> exceeded
-			{Type: model.TypeExpense, CategoryID: &billsID, Amount: 150},            // 50% -> ok
+			{Type: model.TypeIncome, Amount: 5000},                           // ignored
+			{Type: model.TypeExpense, CategoryID: &foodID, Amount: 400},      // 80% -> warning
+			{Type: model.TypeExpense, CategoryID: &transportID, Amount: 250}, // 125% -> exceeded
+			{Type: model.TypeExpense, CategoryID: &billsID, Amount: 150},     // 50% -> ok
 		},
 	}
 	userRepo := &fakeUserRepo{user: newTestUser("en", "NT$", 0, "Asia/Taipei")}
 
 	svc := newBudgetServiceWithDeps(budgetRepo, txRepo, userRepo, nil)
-	status, err := svc.GetStatus(context.Background(), 7, 0, 0)
+	status, err := svc.GetStatus(context.Background(), testutil.UUID(7), 0, 0)
 	if err != nil {
 		t.Fatalf("GetStatus failed: %v", err)
 	}
@@ -251,13 +255,13 @@ func TestBudgetService_GetStatusThresholdsAndDefaults(t *testing.T) {
 }
 
 func TestBudgetService_UpsertValidation(t *testing.T) {
-	incomeCatID := uint64(10)
-	otherUserID := uint64(99)
-	foreignCatID := uint64(11)
-	expenseCatID := uint64(12)
+	incomeCatID := testutil.UUID(10)
+	otherUserID := testutil.UUID(99)
+	foreignCatID := testutil.UUID(11)
+	expenseCatID := testutil.UUID(12)
 
 	catFinder := &fakeCategoryFinder{
-		cats: map[uint64]*model.Category{
+		cats: map[uuid.UUID]*model.Category{
 			incomeCatID:  {ID: incomeCatID, Type: model.TypeIncome, Name: "salary"},
 			foreignCatID: {ID: foreignCatID, UserID: &otherUserID, Type: model.TypeExpense, Name: "private"},
 			expenseCatID: {ID: expenseCatID, Type: model.TypeExpense, Name: "food"},
@@ -265,34 +269,34 @@ func TestBudgetService_UpsertValidation(t *testing.T) {
 	}
 	budgetRepo := &fakeBudgetRepo{}
 	user := newTestUser("en", "NT$", 0, "UTC")
-	user.ActiveLedgerID = ptrUint64(42)
+	user.ActiveLedgerID = ptrUUID(testutil.UUID(42))
 	svc := newBudgetServiceWithDeps(budgetRepo, nil, &fakeUserRepo{user: user}, catFinder)
 
-	if _, err := svc.Upsert(context.Background(), 7, dto.UpsertBudgetRequest{CategoryID: &incomeCatID, Amount: 500}); !errors.Is(err, ErrInvalidBudgetCategory) {
+	if _, err := svc.Upsert(context.Background(), testutil.UUID(7), dto.UpsertBudgetRequest{CategoryID: &incomeCatID, Amount: 500}); !errors.Is(err, ErrInvalidBudgetCategory) {
 		t.Fatalf("expected ErrInvalidBudgetCategory for income category, got %v", err)
 	}
-	if _, err := svc.Upsert(context.Background(), 7, dto.UpsertBudgetRequest{CategoryID: &foreignCatID, Amount: 500}); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.Upsert(context.Background(), testutil.UUID(7), dto.UpsertBudgetRequest{CategoryID: &foreignCatID, Amount: 500}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden for foreign category, got %v", err)
 	}
-	if _, err := svc.Upsert(context.Background(), 7, dto.UpsertBudgetRequest{CategoryID: &expenseCatID, Amount: 1234.567}); err != nil {
+	if _, err := svc.Upsert(context.Background(), testutil.UUID(7), dto.UpsertBudgetRequest{CategoryID: &expenseCatID, Amount: 1234.567}); err != nil {
 		t.Fatalf("expected valid expense category upsert to succeed, got %v", err)
 	}
 	assertFloatNear(t, "upserted amount", budgetRepo.lastAmount, 1234.57)
-	if budgetRepo.lastLedgerID != 42 {
+	if budgetRepo.lastLedgerID != testutil.UUID(42) {
 		t.Fatalf("budget saved to ledger %d, want the active ledger 42", budgetRepo.lastLedgerID)
 	}
 }
 
 func TestBudgetService_CheckExpenseBudgetWarning(t *testing.T) {
-	foodID := uint64(1)
-	otherID := uint64(2)
+	foodID := testutil.UUID(1)
+	otherID := testutil.UUID(2)
 	txDate := time.Date(2026, 4, 15, 0, 0, 0, 0, time.UTC)
 
 	tests := []struct {
 		name       string
 		budgets    []model.Budget
 		txs        []model.Transaction
-		catID      *uint64
+		catID      *uuid.UUID
 		lang       string
 		wantSubstr string
 		wantEmpty  bool
@@ -300,8 +304,8 @@ func TestBudgetService_CheckExpenseBudgetWarning(t *testing.T) {
 		{
 			name: "below threshold returns empty",
 			budgets: []model.Budget{
-				{ID: 1, UserID: 7, Amount: 1000},
-				{ID: 2, UserID: 7, CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
+				{ID: testutil.UUID(1), UserID: testutil.UUID(7), Amount: 1000},
+				{ID: testutil.UUID(2), UserID: testutil.UUID(7), CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
 			},
 			txs: []model.Transaction{
 				{Type: model.TypeExpense, CategoryID: &foodID, Amount: 300},
@@ -313,8 +317,8 @@ func TestBudgetService_CheckExpenseBudgetWarning(t *testing.T) {
 		{
 			name: "category near threshold triggers budget_warning_near",
 			budgets: []model.Budget{
-				{ID: 1, UserID: 7, Amount: 5000},
-				{ID: 2, UserID: 7, CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
+				{ID: testutil.UUID(1), UserID: testutil.UUID(7), Amount: 5000},
+				{ID: testutil.UUID(2), UserID: testutil.UUID(7), CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
 			},
 			txs: []model.Transaction{
 				{Type: model.TypeExpense, CategoryID: &foodID, Amount: 425},
@@ -326,7 +330,7 @@ func TestBudgetService_CheckExpenseBudgetWarning(t *testing.T) {
 		{
 			name: "category exceeded triggers budget_warning_over",
 			budgets: []model.Budget{
-				{ID: 2, UserID: 7, CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
+				{ID: testutil.UUID(2), UserID: testutil.UUID(7), CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
 			},
 			txs: []model.Transaction{
 				{Type: model.TypeExpense, CategoryID: &foodID, Amount: 600},
@@ -338,8 +342,8 @@ func TestBudgetService_CheckExpenseBudgetWarning(t *testing.T) {
 		{
 			name: "falls back to overall budget when category below 80%",
 			budgets: []model.Budget{
-				{ID: 1, UserID: 7, Amount: 1000},
-				{ID: 2, UserID: 7, CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
+				{ID: testutil.UUID(1), UserID: testutil.UUID(7), Amount: 1000},
+				{ID: testutil.UUID(2), UserID: testutil.UUID(7), CategoryID: &foodID, Category: &model.Category{ID: foodID, Name: "food"}, Amount: 500},
 			},
 			txs: []model.Transaction{
 				{Type: model.TypeExpense, CategoryID: &foodID, Amount: 100},
@@ -440,11 +444,11 @@ func TestRecurringService_ProcessDue(t *testing.T) {
 	recRepo := &fakeRecurringRepo{
 		due: []model.RecurringTransaction{
 			{
-				ID:          1,
-				UserID:      10,
+				ID:          testutil.UUID(1),
+				UserID:      testutil.UUID(10),
 				Type:        model.TypeExpense,
-				CategoryID:  3,
-				Category:    &model.Category{ID: 3, Name: "bills"},
+				CategoryID:  testutil.UUID(3),
+				Category:    &model.Category{ID: testutil.UUID(3), Name: "bills"},
 				Amount:      1200,
 				Note:        "Rent",
 				Frequency:   "monthly",
@@ -453,10 +457,10 @@ func TestRecurringService_ProcessDue(t *testing.T) {
 				Active:      true,
 			},
 			{
-				ID:          2,
-				UserID:      11, // simulated create failure
+				ID:          testutil.UUID(2),
+				UserID:      testutil.UUID(11), // simulated create failure
 				Type:        model.TypeIncome,
-				CategoryID:  1,
+				CategoryID:  testutil.UUID(1),
 				Amount:      3000,
 				Note:        "Retainer",
 				Frequency:   "weekly",
@@ -465,10 +469,10 @@ func TestRecurringService_ProcessDue(t *testing.T) {
 				Active:      true,
 			},
 			{
-				ID:          3,
-				UserID:      12,
+				ID:          testutil.UUID(3),
+				UserID:      testutil.UUID(12),
 				Type:        model.TypeExpense,
-				CategoryID:  4,
+				CategoryID:  testutil.UUID(4),
 				Amount:      50,
 				Note:        "Gym",
 				Frequency:   "weekly",
@@ -478,7 +482,7 @@ func TestRecurringService_ProcessDue(t *testing.T) {
 			},
 		},
 	}
-	txRepo := &fakeRecurringTxRepo{failForID: 11}
+	txRepo := &fakeRecurringTxRepo{failForID: testutil.UUID(11)}
 	svc := newRecurringServiceWithDeps(recRepo, txRepo, nil, nil)
 
 	now := time.Date(2026, 3, 2, 14, 30, 0, 0, time.UTC)
@@ -501,13 +505,13 @@ func TestRecurringService_ProcessDue(t *testing.T) {
 	if txRepo.created[0].Date == nil || txRepo.created[0].Date.Format("2006-01-02") != "2026-02-28" {
 		t.Fatalf("first tx date = %v, want 2026-02-28", txRepo.created[0].Date)
 	}
-	if got := recRepo.updatedNextRun[1].Format("2006-01-02"); got != "2026-03-31" {
+	if got := recRepo.updatedNextRun[testutil.UUID(1)].Format("2006-01-02"); got != "2026-03-31" {
 		t.Fatalf("rule 1 next_run_date = %s, want 2026-03-31", got)
 	}
-	if _, exists := recRepo.updatedNextRun[2]; exists {
+	if _, exists := recRepo.updatedNextRun[testutil.UUID(2)]; exists {
 		t.Fatal("failed rule 2 must not advance next_run_date")
 	}
-	if got := recRepo.updatedNextRun[3].Format("2006-01-02"); got != "2026-03-09" {
+	if got := recRepo.updatedNextRun[testutil.UUID(3)].Format("2006-01-02"); got != "2026-03-09" {
 		t.Fatalf("rule 3 next_run_date = %s, want 2026-03-09", got)
 	}
 }
@@ -518,11 +522,11 @@ func TestRecurringService_ProcessDue_PerUserTimezone(t *testing.T) {
 	recRepo := &fakeRecurringRepo{
 		due: []model.RecurringTransaction{
 			{
-				ID:          1,
-				UserID:      101,
-				User:        &model.User{ID: 101, Timezone: "Asia/Taipei"},
+				ID:          testutil.UUID(1),
+				UserID:      testutil.UUID(101),
+				User:        &model.User{ID: testutil.UUID(101), Timezone: "Asia/Taipei"},
 				Type:        model.TypeExpense,
-				CategoryID:  3,
+				CategoryID:  testutil.UUID(3),
 				Amount:      100,
 				Note:        "Taipei Rent",
 				Frequency:   "monthly",
@@ -531,11 +535,11 @@ func TestRecurringService_ProcessDue_PerUserTimezone(t *testing.T) {
 				Active:      true,
 			},
 			{
-				ID:          2,
-				UserID:      102,
-				User:        &model.User{ID: 102, Timezone: "America/New_York"},
+				ID:          testutil.UUID(2),
+				UserID:      testutil.UUID(102),
+				User:        &model.User{ID: testutil.UUID(102), Timezone: "America/New_York"},
 				Type:        model.TypeExpense,
-				CategoryID:  3,
+				CategoryID:  testutil.UUID(3),
 				Amount:      200,
 				Note:        "NY Rent",
 				Frequency:   "monthly",
@@ -555,10 +559,10 @@ func TestRecurringService_ProcessDue_PerUserTimezone(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("processed = %d, want 1 (only Asia/Taipei rule should run)", count)
 	}
-	if len(txRepo.created) != 1 || txRepo.created[0].UserID != 101 {
+	if len(txRepo.created) != 1 || txRepo.created[0].UserID != testutil.UUID(101) {
 		t.Fatalf("expected only user 101 transaction, got %+v", txRepo.created)
 	}
-	if _, exists := recRepo.updatedNextRun[2]; exists {
+	if _, exists := recRepo.updatedNextRun[testutil.UUID(2)]; exists {
 		t.Fatal("America/New_York rule must not run before its local date 2026-03-02")
 	}
 }
@@ -569,15 +573,15 @@ func TestInvoiceService_ListByPeriodAndCheckLotteryAllTiers(t *testing.T) {
 
 	txRepo := &fakeInvoiceTxRepo{
 		txs: []model.Transaction{
-			{ID: 1, InvoiceNumber: invPtr("AA11111111"), Date: &date, Amount: 100, Note: "Special"},
-			{ID: 2, InvoiceNumber: invPtr("BB-22222222"), Date: &date, Amount: 100, Note: "Grand"},
-			{ID: 3, InvoiceNumber: invPtr("CC33333333"), Date: &date, Amount: 100, Note: "First"},
-			{ID: 4, InvoiceNumber: invPtr("DD93333333"), Date: &date, Amount: 100, Note: "Second"},
-			{ID: 5, InvoiceNumber: invPtr("EE99333333"), Date: &date, Amount: 100, Note: "Third"},
-			{ID: 6, InvoiceNumber: invPtr("FF99933333"), Date: &date, Amount: 100, Note: "Fourth"},
-			{ID: 7, InvoiceNumber: invPtr("GG99993333"), Date: &date, Amount: 100, Note: "Fifth"},
-			{ID: 8, InvoiceNumber: invPtr("HH99999333"), Date: &date, Amount: 100, Note: "Sixth"},
-			{ID: 9, InvoiceNumber: invPtr("JJ88888888"), Date: &date, Amount: 100, Note: "Miss"},
+			{ID: testutil.UUID(1), InvoiceNumber: invPtr("AA11111111"), Date: &date, Amount: 100, Note: "Special"},
+			{ID: testutil.UUID(2), InvoiceNumber: invPtr("BB-22222222"), Date: &date, Amount: 100, Note: "Grand"},
+			{ID: testutil.UUID(3), InvoiceNumber: invPtr("CC33333333"), Date: &date, Amount: 100, Note: "First"},
+			{ID: testutil.UUID(4), InvoiceNumber: invPtr("DD93333333"), Date: &date, Amount: 100, Note: "Second"},
+			{ID: testutil.UUID(5), InvoiceNumber: invPtr("EE99333333"), Date: &date, Amount: 100, Note: "Third"},
+			{ID: testutil.UUID(6), InvoiceNumber: invPtr("FF99933333"), Date: &date, Amount: 100, Note: "Fourth"},
+			{ID: testutil.UUID(7), InvoiceNumber: invPtr("GG99993333"), Date: &date, Amount: 100, Note: "Fifth"},
+			{ID: testutil.UUID(8), InvoiceNumber: invPtr("HH99999333"), Date: &date, Amount: 100, Note: "Sixth"},
+			{ID: testutil.UUID(9), InvoiceNumber: invPtr("JJ88888888"), Date: &date, Amount: 100, Note: "Miss"},
 		},
 	}
 	user := newTestUser("zh-TW", "NT$", 0, "Asia/Taipei")
@@ -585,11 +589,11 @@ func TestInvoiceService_ListByPeriodAndCheckLotteryAllTiers(t *testing.T) {
 	userRepo := &fakeUserRepo{user: user}
 	svc := newInvoiceServiceWithDeps(txRepo, userRepo)
 
-	if _, err := svc.ListByPeriod(context.Background(), 7, 2026, 2); !errors.Is(err, ErrInvalidInvoicePeriod) {
+	if _, err := svc.ListByPeriod(context.Background(), testutil.UUID(7), 2026, 2); !errors.Is(err, ErrInvalidInvoicePeriod) {
 		t.Fatalf("expected ErrInvalidInvoicePeriod for even start_month, got %v", err)
 	}
 
-	listResp, err := svc.ListByPeriod(context.Background(), 7, 2026, 3)
+	listResp, err := svc.ListByPeriod(context.Background(), testutil.UUID(7), 2026, 3)
 	if err != nil {
 		t.Fatalf("ListByPeriod failed: %v", err)
 	}
@@ -601,7 +605,7 @@ func TestInvoiceService_ListByPeriodAndCheckLotteryAllTiers(t *testing.T) {
 	}
 
 	// Validation on invalid winning number
-	if _, err := svc.CheckLottery(context.Background(), 7, dto.CheckLotteryRequest{
+	if _, err := svc.CheckLottery(context.Background(), testutil.UUID(7), dto.CheckLotteryRequest{
 		Year:         2026,
 		StartMonth:   3,
 		SpecialPrize: "1234",
@@ -609,7 +613,7 @@ func TestInvoiceService_ListByPeriodAndCheckLotteryAllTiers(t *testing.T) {
 		t.Fatalf("expected ErrInvalidWinningNumber, got %v", err)
 	}
 
-	checkResp, err := svc.CheckLottery(context.Background(), 7, dto.CheckLotteryRequest{
+	checkResp, err := svc.CheckLottery(context.Background(), testutil.UUID(7), dto.CheckLotteryRequest{
 		Year:         2026,
 		StartMonth:   3,
 		SpecialPrize: "11111111",
@@ -627,19 +631,19 @@ func TestInvoiceService_ListByPeriodAndCheckLotteryAllTiers(t *testing.T) {
 		t.Fatalf("Winners len = %d, want 8", len(checkResp.Winners))
 	}
 
-	wantTiers := map[uint64]struct {
+	wantTiers := map[uuid.UUID]struct {
 		tier   string
 		amount float64
 	}{
-		1: {"special_prize", 10000000},
-		2: {"grand_prize", 2000000},
-		3: {"first", 200000},
-		4: {"second", 40000},
-		5: {"third", 10000},
-		6: {"fourth", 4000},
-		7: {"fifth", 1000},
-		8: {"first", 200000}, // matches "99999333" (first) AND "33333333" (sixth) -> highest tier wins!
-		9: {"", 0},
+		testutil.UUID(1): {"special_prize", 10000000},
+		testutil.UUID(2): {"grand_prize", 2000000},
+		testutil.UUID(3): {"first", 200000},
+		testutil.UUID(4): {"second", 40000},
+		testutil.UUID(5): {"third", 10000},
+		testutil.UUID(6): {"fourth", 4000},
+		testutil.UUID(7): {"fifth", 1000},
+		testutil.UUID(8): {"first", 200000}, // matches "99999333" (first) AND "33333333" (sixth) -> highest tier wins!
+		testutil.UUID(9): {"", 0},
 	}
 
 	for _, res := range checkResp.Results {
@@ -654,7 +658,7 @@ func TestInvoiceService_ListByPeriodAndCheckLotteryAllTiers(t *testing.T) {
 	assertFloatNear(t, "TotalPrize", checkResp.TotalPrize, expectedTotal)
 
 	// Verify sixth prize explicitly without an overlapping exact first prize
-	sixthResp, err := svc.CheckLottery(context.Background(), 7, dto.CheckLotteryRequest{
+	sixthResp, err := svc.CheckLottery(context.Background(), testutil.UUID(7), dto.CheckLotteryRequest{
 		Year:        2026,
 		StartMonth:  3,
 		FirstPrizes: []string{"33333333"},
@@ -688,13 +692,13 @@ func TestInvoiceService_CurrencyTWDGatingAndGetDraw(t *testing.T) {
 	usdUser.Currency.Code = "USD"
 	usdSvc := newInvoiceServiceWithDeps(&fakeInvoiceTxRepo{}, &fakeUserRepo{user: usdUser})
 
-	if _, err := usdSvc.ListByPeriod(context.Background(), 7, 2026, 3); !errors.Is(err, ErrCurrencyNotTWD) {
+	if _, err := usdSvc.ListByPeriod(context.Background(), testutil.UUID(7), 2026, 3); !errors.Is(err, ErrCurrencyNotTWD) {
 		t.Fatalf("ListByPeriod for USD user: got %v, want ErrCurrencyNotTWD", err)
 	}
-	if _, err := usdSvc.CheckLottery(context.Background(), 7, dto.CheckLotteryRequest{Year: 2026, StartMonth: 3}); !errors.Is(err, ErrCurrencyNotTWD) {
+	if _, err := usdSvc.CheckLottery(context.Background(), testutil.UUID(7), dto.CheckLotteryRequest{Year: 2026, StartMonth: 3}); !errors.Is(err, ErrCurrencyNotTWD) {
 		t.Fatalf("CheckLottery for USD user: got %v, want ErrCurrencyNotTWD", err)
 	}
-	if _, err := usdSvc.GetDraw(context.Background(), 7, 2026, 3); !errors.Is(err, ErrCurrencyNotTWD) {
+	if _, err := usdSvc.GetDraw(context.Background(), testutil.UUID(7), 2026, 3); !errors.Is(err, ErrCurrencyNotTWD) {
 		t.Fatalf("GetDraw for USD user: got %v, want ErrCurrencyNotTWD", err)
 	}
 
@@ -703,7 +707,7 @@ func TestInvoiceService_CurrencyTWDGatingAndGetDraw(t *testing.T) {
 	twdSvc := newInvoiceServiceWithDeps(&fakeInvoiceTxRepo{}, &fakeUserRepo{user: twdUser})
 
 	// nil drawFinder returns Draw: nil without error
-	resp, err := twdSvc.GetDraw(context.Background(), 7, 2026, 3)
+	resp, err := twdSvc.GetDraw(context.Background(), testutil.UUID(7), 2026, 3)
 	if err != nil {
 		t.Fatalf("GetDraw with nil drawFinder failed: %v", err)
 	}
@@ -713,7 +717,7 @@ func TestInvoiceService_CurrencyTWDGatingAndGetDraw(t *testing.T) {
 
 	// gorm.ErrRecordNotFound returns Draw: nil without error
 	twdSvc.SetDrawFinder(&fakeInvoiceDrawFinder{err: gorm.ErrRecordNotFound})
-	resp, err = twdSvc.GetDraw(context.Background(), 7, 2026, 3)
+	resp, err = twdSvc.GetDraw(context.Background(), testutil.UUID(7), 2026, 3)
 	if err != nil {
 		t.Fatalf("GetDraw with ErrRecordNotFound failed: %v", err)
 	}
@@ -734,7 +738,7 @@ func TestInvoiceService_CurrencyTWDGatingAndGetDraw(t *testing.T) {
 		},
 	}
 	twdSvc.SetDrawFinder(finder)
-	resp, err = twdSvc.GetDraw(context.Background(), 7, 2026, 3)
+	resp, err = twdSvc.GetDraw(context.Background(), testutil.UUID(7), 2026, 3)
 	if err != nil {
 		t.Fatalf("GetDraw failed: %v", err)
 	}

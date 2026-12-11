@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
 	"strings"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
@@ -26,8 +27,8 @@ const (
 // LedgerStore lists the user's ledgers (separate books, one currency each) and sets
 // the one LINE chat saves to.
 type LedgerStore interface {
-	List(ctx context.Context, userID uint64) (*dto.LedgerListResponse, error)
-	SetLineDefault(ctx context.Context, userID, ledgerID uint64) (*dto.LedgerItem, error)
+	List(ctx context.Context, userID uuid.UUID) (*dto.LedgerListResponse, error)
+	SetLineDefault(ctx context.Context, userID, ledgerID uuid.UUID) (*dto.LedgerItem, error)
 }
 
 // SetLedgerService enables the "ledger" command and ledger names in save confirmations.
@@ -53,7 +54,7 @@ func ledgerDisplayName(langCode, name string) string {
 }
 
 // openLedgers returns the user's unarchived ledgers.
-func (s *Service) openLedgers(ctx context.Context, userID uint64) ([]dto.LedgerItem, error) {
+func (s *Service) openLedgers(ctx context.Context, userID uuid.UUID) ([]dto.LedgerItem, error) {
 	resp, err := s.ledgerStore.List(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -112,11 +113,11 @@ func buildLedgerSwitchMessage(langCode, current string, ledgers []dto.LedgerItem
 // it belongs to the user and is not archived.
 func (s *Service) handleLedgerSwitch(ctx context.Context, replyToken string, user *model.User, data map[string]any) error {
 	langCode := user.LanguageCode()
-	idFloat, ok := data[ledgerSwitchIDField].(float64)
-	if !ok || idFloat <= 0 {
+	ledgerID, ok := postbackID(data[ledgerSwitchIDField])
+	if !ok {
 		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "ledger_not_found")})
 	}
-	item, err := s.ledgerStore.SetLineDefault(ctx, user.ID, uint64(idFloat))
+	item, err := s.ledgerStore.SetLineDefault(ctx, user.ID, ledgerID)
 	if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, service.ErrLedgerArchived) {
 		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "ledger_not_found")})
 	}

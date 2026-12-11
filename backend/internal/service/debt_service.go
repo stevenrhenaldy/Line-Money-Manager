@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"sort"
 	"strings"
 	"time"
@@ -25,13 +26,13 @@ var (
 )
 
 type debtRepository interface {
-	ListByLedger(ctx context.Context, userID, ledgerID uint64, status string) ([]model.Debt, error)
-	FindByIDAndUser(ctx context.Context, id, userID uint64) (*model.Debt, error)
-	FindOpenByCounterparty(ctx context.Context, userID, ledgerID uint64, counterpartyKey string) ([]model.Debt, error)
+	ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID, status string) ([]model.Debt, error)
+	FindByIDAndUser(ctx context.Context, id, userID uuid.UUID) (*model.Debt, error)
+	FindOpenByCounterparty(ctx context.Context, userID, ledgerID uuid.UUID, counterpartyKey string) ([]model.Debt, error)
 	Create(ctx context.Context, debt *model.Debt) error
-	Update(ctx context.Context, userID, debtID uint64, u repository.DebtUpdate) (*model.Debt, error)
-	RecordPayment(ctx context.Context, userID, debtID uint64, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error)
-	DeleteByIDAndUser(ctx context.Context, id, userID uint64) (int64, error)
+	Update(ctx context.Context, userID, debtID uuid.UUID, u repository.DebtUpdate) (*model.Debt, error)
+	RecordPayment(ctx context.Context, userID, debtID uuid.UUID, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error)
+	DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error)
 }
 
 type debtTxWriter interface {
@@ -87,7 +88,7 @@ func normalizeCounterparty(raw string) (display string, key string) {
 	return display, strings.ToLower(display)
 }
 
-func (s *DebtService) List(ctx context.Context, userID uint64, status string) (*dto.DebtListResponse, error) {
+func (s *DebtService) List(ctx context.Context, userID uuid.UUID, status string) (*dto.DebtListResponse, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -191,7 +192,7 @@ func (s *DebtService) ListFor(ctx context.Context, user *model.User, status stri
 // An empty date defaults to today in the user's timezone.
 func (s *DebtService) parseDebtFields(
 	ctx context.Context,
-	userID uint64,
+	userID uuid.UUID,
 	direction, counterparty string,
 	amount float64,
 	date, dueDate, note string,
@@ -247,7 +248,7 @@ func (s *DebtService) parseDebtFields(
 	}, nil
 }
 
-func (s *DebtService) Get(ctx context.Context, userID, debtID uint64) (*dto.DebtItem, error) {
+func (s *DebtService) Get(ctx context.Context, userID, debtID uuid.UUID) (*dto.DebtItem, error) {
 	debt, err := s.repo.FindByIDAndUser(ctx, debtID, userID)
 	if err != nil {
 		return nil, err
@@ -256,7 +257,7 @@ func (s *DebtService) Get(ctx context.Context, userID, debtID uint64) (*dto.Debt
 	return &item, nil
 }
 
-func (s *DebtService) Create(ctx context.Context, userID uint64, req dto.CreateDebtRequest) (*dto.DebtItem, error) {
+func (s *DebtService) Create(ctx context.Context, userID uuid.UUID, req dto.CreateDebtRequest) (*dto.DebtItem, error) {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -292,7 +293,7 @@ func (s *DebtService) CreateFor(ctx context.Context, user *model.User, req dto.C
 	return &item, nil
 }
 
-func (s *DebtService) Update(ctx context.Context, userID, debtID uint64, req dto.UpdateDebtRequest) (*dto.DebtItem, error) {
+func (s *DebtService) Update(ctx context.Context, userID, debtID uuid.UUID, req dto.UpdateDebtRequest) (*dto.DebtItem, error) {
 	fields, err := s.parseDebtFields(ctx, userID, req.Direction, req.Counterparty, req.Amount, req.Date, req.DueDate, req.Note)
 	if err != nil {
 		return nil, err
@@ -306,7 +307,7 @@ func (s *DebtService) Update(ctx context.Context, userID, debtID uint64, req dto
 	return &item, nil
 }
 
-func (s *DebtService) RecordPayment(ctx context.Context, userID, debtID uint64, req dto.RecordDebtPaymentRequest) (*dto.DebtItem, error) {
+func (s *DebtService) RecordPayment(ctx context.Context, userID, debtID uuid.UUID, req dto.RecordDebtPaymentRequest) (*dto.DebtItem, error) {
 	if !req.SettleAll && req.Amount <= 0 {
 		return nil, ErrInvalidPaymentAmount
 	}
@@ -344,7 +345,7 @@ func (s *DebtService) RecordPayment(ctx context.Context, userID, debtID uint64, 
 	return &item, nil
 }
 
-func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uint64) (*dto.DebtItem, error) {
+func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uuid.UUID) (*dto.DebtItem, error) {
 	debt, err := s.repo.FindByIDAndUser(ctx, debtID, userID)
 	if err != nil {
 		return nil, err
@@ -370,7 +371,7 @@ func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uint
 	}
 
 	if s.txWriter != nil {
-		var catID *uint64
+		var catID *uuid.UUID
 		var cat *model.Category
 		if s.catLister != nil {
 			expType := model.TypeExpense
@@ -417,7 +418,7 @@ func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uint
 	return &item, nil
 }
 
-func (s *DebtService) Delete(ctx context.Context, userID, debtID uint64) error {
+func (s *DebtService) Delete(ctx context.Context, userID, debtID uuid.UUID) error {
 	affected, err := s.repo.DeleteByIDAndUser(ctx, debtID, userID)
 	if err != nil {
 		return err

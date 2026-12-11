@@ -13,10 +13,10 @@
     decimals: number;
     hideAmounts: boolean;
     selectMode: boolean;
-    selectedIds: number[];
-    onToggleSelect: (id: number) => void;
+    selectedIds: string[];
+    onToggleSelect: (id: string) => void;
     onSelectTag: (tag: string) => void;
-    onOpenTransaction: (id: number) => void;
+    onOpenTransaction: (id: string) => void;
   }
 
   let {

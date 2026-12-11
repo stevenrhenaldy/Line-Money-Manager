@@ -3,7 +3,6 @@ package controller
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
@@ -52,9 +51,8 @@ func (ctrl *RecurringController) Create(c *gin.Context) {
 func (ctrl *RecurringController) Toggle(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil || id == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid recurring id"})
+	id, ok := parseUUIDParam(c, "recurring transaction not found")
+	if !ok {
 		return
 	}
 
@@ -74,9 +72,8 @@ func (ctrl *RecurringController) Toggle(c *gin.Context) {
 func (ctrl *RecurringController) Delete(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil || id == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid recurring id"})
+	id, ok := parseUUIDParam(c, "recurring transaction not found")
+	if !ok {
 		return
 	}
 

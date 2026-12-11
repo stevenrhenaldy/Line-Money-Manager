@@ -11,6 +11,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
 
@@ -46,20 +47,20 @@ func TestDumpFlexPreview(t *testing.T) {
 			msg  messaging_api.MessageInterface
 		}{
 			{"receipt-expense", buildReceiptFlex(lang, &model.Transaction{
-				ID: 1, Type: model.TypeExpense, Amount: 300, Date: day(2026, 12, 10),
+				ID: testutil.UUID(1), Type: model.TypeExpense, Amount: 300, Date: day(2026, 12, 10),
 				Note: "Makan malam rezhao", Category: &model.Category{Name: "food"},
 			}, symbol, decimals, liffURL)},
 			{"receipt-income", buildReceiptFlex(lang, &model.Transaction{
-				ID: 2, Type: model.TypeIncome, Amount: 64000, Date: day(2026, 12, 1),
+				ID: testutil.UUID(2), Type: model.TypeIncome, Amount: 64000, Date: day(2026, 12, 1),
 				Note: "December salary", Category: &model.Category{Name: "salary"},
 			}, symbol, decimals, liffURL)},
 			{"receipt-budget-near", buildReceiptFlex(lang, &model.Transaction{
-				ID: 3, Type: model.TypeExpense, Amount: 300, Date: day(2026, 12, 10),
+				ID: testutil.UUID(3), Type: model.TypeExpense, Amount: 300, Date: day(2026, 12, 10),
 				Note: "Makan malam rezhao", Category: &model.Category{Name: "food"},
 			}, symbol, decimals, liffURL,
 				i18n.T(lang, "budget_warning_near", "Food", 91.0, symbol, "273", symbol, "300"))},
 			{"receipt-budget-over", buildReceiptFlex(lang, &model.Transaction{
-				ID: 4, Type: model.TypeExpense, Amount: 387, Date: day(2026, 12, 9),
+				ID: testutil.UUID(4), Type: model.TypeExpense, Amount: 387, Date: day(2026, 12, 9),
 				Note: "Winter jacket", Category: &model.Category{Name: "shopping"},
 			}, symbol, decimals, liffURL,
 				i18n.T(lang, "budget_warning_over", "Shopping", 129.0, symbol, "387", symbol, "300"))},
@@ -81,11 +82,11 @@ func TestDumpFlexPreview(t *testing.T) {
 				DuplicateOfDate: "2026-11-28",
 			}, symbol, decimals)},
 			{"debt-lent", buildDebtConfirmationFlex(lang, &dto.DebtItem{
-				ID: 1, Direction: model.DebtDirectionLent, Counterparty: "Rezhao",
+				ID: testutil.UUID(1), Direction: model.DebtDirectionLent, Counterparty: "Rezhao",
 				Amount: 500, Date: "2026-12-10", Note: "Dinner",
 			}, symbol, decimals, liffURL)},
 			{"debt-borrowed", buildDebtConfirmationFlex(lang, &dto.DebtItem{
-				ID: 2, Direction: model.DebtDirectionBorrowed, Counterparty: "Alice",
+				ID: testutil.UUID(2), Direction: model.DebtDirectionBorrowed, Counterparty: "Alice",
 				Amount: 1200, Date: "2026-12-08",
 			}, symbol, decimals, liffURL)},
 			{"note-saved", buildNoteSavedMessage(lang, &dto.NoteItem{

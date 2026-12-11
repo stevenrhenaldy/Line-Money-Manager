@@ -45,6 +45,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Never run against the integer-key schema, with or without AUTO_MIGRATE.
+	if err := database.CheckNotLegacy(context.Background(), db); err != nil {
+		slog.Error("startup refused", "error", err)
+		os.Exit(1)
+	}
+
 	if cfg.AutoMigrate {
 		migCtx, migCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		applied, err := database.MigrateUp(migCtx, db)

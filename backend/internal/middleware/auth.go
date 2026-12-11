@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"github.com/google/uuid"
 	"net/http"
 	"strings"
 
@@ -16,12 +17,12 @@ const (
 )
 
 type UserExistenceChecker interface {
-	UserExists(ctx context.Context, id uint64) (bool, error)
+	UserExists(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
 type JWTClaims struct {
-	UserID     uint64 `json:"uid"`
-	LineUserID string `json:"line_uid"`
+	UserID     uuid.UUID `json:"uid"`
+	LineUserID string    `json:"line_uid"`
 	jwt.RegisteredClaims
 }
 
@@ -52,7 +53,7 @@ func JWTAuth(secret string, checker ...UserExistenceChecker) gin.HandlerFunc {
 			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 			jwt.WithExpirationRequired(),
 		)
-		if err != nil || !token.Valid || claims.UserID == 0 {
+		if err != nil || !token.Valid || claims.UserID == uuid.Nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
 			return
 		}
@@ -75,11 +76,11 @@ func JWTAuth(secret string, checker ...UserExistenceChecker) gin.HandlerFunc {
 	}
 }
 
-func GetAuthUserID(c *gin.Context) uint64 {
+func GetAuthUserID(c *gin.Context) uuid.UUID {
 	if v, ok := c.Get(ContextUserIDKey); ok {
-		if id, ok := v.(uint64); ok {
+		if id, ok := v.(uuid.UUID); ok {
 			return id
 		}
 	}
-	return 0
+	return uuid.Nil
 }

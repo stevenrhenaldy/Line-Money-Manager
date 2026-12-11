@@ -11,6 +11,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"gorm.io/gorm"
@@ -29,29 +30,29 @@ type fakeNoteStore struct {
 	listNext  *string
 	trashErr  error
 	trashed   []uuid.UUID
-	trashUser []uint64
+	trashUser []uuid.UUID
 }
 
-func (f *fakeNoteStore) CreateNote(_ context.Context, userID uint64, body string, tags []string, source string) (*dto.NoteItem, error) {
+func (f *fakeNoteStore) CreateNote(_ context.Context, userID uuid.UUID, body string, tags []string, source string) (*dto.NoteItem, error) {
 	f.created = append(f.created, body)
 	f.createTag = tags
 	f.createSrc = source
 	return &dto.NoteItem{ID: testNoteID, Body: body, Source: source}, nil
 }
 
-func (f *fakeNoteStore) Trash(_ context.Context, userID uint64, noteID uuid.UUID) error {
+func (f *fakeNoteStore) Trash(_ context.Context, userID uuid.UUID, noteID uuid.UUID) error {
 	f.trashUser = append(f.trashUser, userID)
 	f.trashed = append(f.trashed, noteID)
 	return f.trashErr
 }
 
-func (f *fakeNoteStore) List(_ context.Context, userID uint64, flt service.NoteListFilter) (*dto.NoteListResponse, error) {
+func (f *fakeNoteStore) List(_ context.Context, userID uuid.UUID, flt service.NoteListFilter) (*dto.NoteListResponse, error) {
 	f.listCalls = append(f.listCalls, flt)
 	return &dto.NoteListResponse{Notes: f.listItems, NextCursor: f.listNext}, nil
 }
 
 func noteTestUser(lang string) *model.User {
-	return &model.User{ID: 9, Language: &model.Language{Code: lang}}
+	return &model.User{ID: testutil.UUID(9), Language: &model.Language{Code: lang}}
 }
 
 // messageText returns the text of a TextMessage, or fails the test.
@@ -212,7 +213,7 @@ func TestNoteUndoMessage(t *testing.T) {
 	if got := messageText(t, msg); got != i18n.T("zh-TW", "note_undone") {
 		t.Errorf("success text = %q", got)
 	}
-	if len(store.trashed) != 1 || store.trashed[0].String() != testNoteID || store.trashUser[0] != 9 {
+	if len(store.trashed) != 1 || store.trashed[0].String() != testNoteID || store.trashUser[0] != testutil.UUID(9) {
 		t.Errorf("trashed ids=%v users=%v, want note %s for user 9", store.trashed, store.trashUser, testNoteID)
 	}
 

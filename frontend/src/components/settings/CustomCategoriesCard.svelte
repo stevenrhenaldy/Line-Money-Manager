@@ -21,7 +21,7 @@
   let catName = $state('');
   let catAliasesInput = $state('');
   let addingCategory = $state(false);
-  let deletingCategoryId = $state<number | null>(null);
+  let deletingCategoryId = $state<string | null>(null);
   let catSuccess = $state('');
   let catError = $state('');
 
@@ -69,7 +69,7 @@
     }
   }
 
-  async function handleDeleteCategory(id: number): Promise<void> {
+  async function handleDeleteCategory(id: string): Promise<void> {
     catSuccess = '';
     catError = '';
     deletingCategoryId = id;

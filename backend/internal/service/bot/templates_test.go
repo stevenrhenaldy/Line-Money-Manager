@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 )
 
@@ -26,7 +27,7 @@ func TestBuildLanguagePrompt(t *testing.T) {
 	t.Run("caps actions at 4 for ButtonsTemplate", func(t *testing.T) {
 		langs := make([]model.Language, 6)
 		for i := range langs {
-			langs[i] = model.Language{ID: uint64(i + 1), Code: fmt.Sprintf("l%d", i), Name: fmt.Sprintf("Lang %d", i)}
+			langs[i] = model.Language{ID: testutil.UUID(i + 1), Code: fmt.Sprintf("l%d", i), Name: fmt.Sprintf("Lang %d", i)}
 		}
 		msg := buildLanguagePrompt("en", langs)
 		tmpl, ok := msg.(*messaging_api.TemplateMessage)
@@ -58,7 +59,7 @@ func TestBuildCurrencyPrompt(t *testing.T) {
 	t.Run("caps QuickReply items at 13", func(t *testing.T) {
 		curs := make([]model.Currency, 16)
 		for i := range curs {
-			curs[i] = model.Currency{ID: uint64(i + 1), Code: fmt.Sprintf("C%02d", i), Symbol: "$"}
+			curs[i] = model.Currency{ID: testutil.UUID(i + 1), Code: fmt.Sprintf("C%02d", i), Symbol: "$"}
 		}
 		msg := buildCurrencyPrompt("en", curs)
 		txt, ok := msg.(*messaging_api.TextMessage)
@@ -86,7 +87,7 @@ func TestBuildCategoryQuickReply(t *testing.T) {
 	t.Run("caps QuickReply items at 13", func(t *testing.T) {
 		cats := make([]model.Category, 16)
 		for i := range cats {
-			cats[i] = model.Category{ID: uint64(i + 1), Name: fmt.Sprintf("cat-%d", i)}
+			cats[i] = model.Category{ID: testutil.UUID(i + 1), Name: fmt.Sprintf("cat-%d", i)}
 		}
 		msg := buildCategoryQuickReply("en", cats)
 		txt, ok := msg.(*messaging_api.TextMessage)

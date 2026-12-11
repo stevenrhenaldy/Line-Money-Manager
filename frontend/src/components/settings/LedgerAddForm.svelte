@@ -16,7 +16,7 @@
   let { lang, currencies, disabled, onAdd }: Props = $props();
 
   let name = $state('');
-  let currencyId = $state<number | ''>('');
+  let currencyId = $state<string>('');
   let hideCents = $state(false);
   let adding = $state(false);
 

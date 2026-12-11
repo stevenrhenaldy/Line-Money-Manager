@@ -88,7 +88,7 @@ export function groupDebtsByPerson(debts: DebtItem[], today: string): DebtPerson
 
   const result: DebtPersonGroup[] = [];
   for (const [key, items] of groups) {
-    items.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    items.sort((a, b) => b.date.localeCompare(a.date));
     const owedToYou = sumAmounts(items.filter((d) => d.direction === 'lent').map((d) => d.remaining));
     const youOwe = sumAmounts(items.filter((d) => d.direction === 'borrowed').map((d) => d.remaining));
     result.push({
@@ -115,7 +115,7 @@ export function groupDebtsByPerson(debts: DebtItem[], today: string): DebtPerson
 export function recentPeople(debts: DebtItem[], limit = 6): string[] {
   const seen = new Set<string>();
   const names: string[] = [];
-  const sorted = [...debts].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  const sorted = [...debts].sort((a, b) => b.date.localeCompare(a.date));
   for (const debt of sorted) {
     const key = personKey(debt.counterparty);
     if (!key || seen.has(key)) {

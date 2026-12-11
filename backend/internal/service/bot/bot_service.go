@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"io"
 	"log/slog"
 	"math"
@@ -70,11 +71,11 @@ return count
 // ReceiptDraft stores a pending scanned receipt awaiting user confirmation.
 type ReceiptDraft struct {
 	ID              string    `json:"id"`
-	UserID          uint64    `json:"user_id"`
+	UserID          uuid.UUID `json:"user_id"`
 	Amount          float64   `json:"amount"`
 	Date            string    `json:"date"`
 	Note            string    `json:"note"`
-	CategoryID      uint64    `json:"category_id"`
+	CategoryID      uuid.UUID `json:"category_id"`
 	CategoryName    string    `json:"category_name"`
 	Source          string    `json:"source"`
 	InvoiceNumber   string    `json:"invoice_number,omitempty"`
@@ -87,8 +88,8 @@ type ReceiptDraft struct {
 
 // MerchantRuleStore provides learned merchant-to-category rules for receipt matching and auto-learning.
 type MerchantRuleStore interface {
-	ListLookups(ctx context.Context, userID uint64) ([]match.MerchantRuleLookup, error)
-	LearnBestEffort(ctx context.Context, userID uint64, rawPattern string, categoryID uint64)
+	ListLookups(ctx context.Context, userID uuid.UUID) ([]match.MerchantRuleLookup, error)
+	LearnBestEffort(ctx context.Context, userID uuid.UUID, rawPattern string, categoryID uuid.UUID)
 }
 
 // DebtStore provides IOU ledger operations for LINE bot quick prompts. Methods taking a
@@ -96,14 +97,14 @@ type MerchantRuleStore interface {
 type DebtStore interface {
 	ListFor(ctx context.Context, user *model.User, status string) (*dto.DebtListResponse, error)
 	CreateFor(ctx context.Context, user *model.User, req dto.CreateDebtRequest) (*dto.DebtItem, error)
-	Delete(ctx context.Context, userID, debtID uint64) error
+	Delete(ctx context.Context, userID, debtID uuid.UUID) error
 	ApplyBotPayment(ctx context.Context, user *model.User, counterparty string, amount *float64) (float64, int, float64, string, error)
 }
 
 // BudgetChecker evaluates whether a newly created expense approaches or exceeds a budget
 // of the user's active ledger.
 type BudgetChecker interface {
-	CheckExpenseBudgetWarning(ctx context.Context, user *model.User, categoryID *uint64, txDate time.Time, langCode string) string
+	CheckExpenseBudgetWarning(ctx context.Context, user *model.User, categoryID *uuid.UUID, txDate time.Time, langCode string) string
 }
 
 type Service struct {
@@ -410,11 +411,10 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		if user.OnboardingStep != model.OnboardingLanguage {
 			return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, nil)
 		}
-		langFloat, ok := langRaw.(float64)
+		langID, ok := postbackID(langRaw)
 		if !ok {
 			return nil
 		}
-		langID := uint64(langFloat)
 		lang, err := s.refRepo.FindLanguageByID(ctx, langID)
 		if err != nil {
 			return err
@@ -437,11 +437,10 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		if user.OnboardingStep != model.OnboardingCurrency {
 			return s.sendOnboardingPrompt(ctx, e.ReplyToken, user, nil)
 		}
-		curFloat, ok := curRaw.(float64)
+		curID, ok := postbackID(curRaw)
 		if !ok {
 			return nil
 		}
-		curID := uint64(curFloat)
 		cur, err := s.refRepo.FindCurrencyByID(ctx, curID)
 		if err != nil {
 			return err
@@ -539,11 +538,10 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		if running.Step != model.StepSelectCategory {
 			return s.promptTransactionStep(ctx, e.ReplyToken, user, running, nil)
 		}
-		catRaw, ok := data["category"].(float64)
-		if !ok || catRaw <= 0 {
+		catID, ok := postbackID(data["category"])
+		if !ok {
 			return nil
 		}
-		catID := uint64(catRaw)
 		cat, err := s.refRepo.FindCategoryByID(ctx, catID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -569,11 +567,10 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		return s.sendMonthlyReport(ctx, e.ReplyToken, user)
 
 	case "undo":
-		txIDFloat, ok := data["tx_id"].(float64)
-		if !ok || txIDFloat <= 0 {
+		txID, ok := postbackID(data["tx_id"])
+		if !ok {
 			return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "tx_undo_not_found")})
 		}
-		txID := uint64(txIDFloat)
 		tx, err := s.txRepo.FindByID(ctx, txID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -624,11 +621,11 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		if s.debtStore == nil {
 			return nil
 		}
-		debtIDFloat, ok := data["debt_id"].(float64)
-		if !ok || debtIDFloat <= 0 {
+		debtID, ok := postbackID(data["debt_id"])
+		if !ok {
 			return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "debt_undo_not_found")})
 		}
-		if err := s.debtStore.Delete(ctx, user.ID, uint64(debtIDFloat)); err != nil {
+		if err := s.debtStore.Delete(ctx, user.ID, debtID); err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return s.reply(e.ReplyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "debt_undo_not_found")})
 			}
@@ -978,7 +975,7 @@ func (s *Service) handleImageMessage(
 		}, expenseCats)
 	}
 
-	var catID uint64
+	var catID uuid.UUID
 	catName := "other expense"
 	if matchedCat != nil {
 		catID = matchedCat.ID
@@ -1063,8 +1060,8 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 	}
 
 	var cat *model.Category
-	var catIDPtr *uint64
-	if draft.CategoryID > 0 {
+	var catIDPtr *uuid.UUID
+	if draft.CategoryID != uuid.Nil {
 		if foundCat, err := s.refRepo.FindCategoryByID(ctx, draft.CategoryID); err == nil &&
 			(foundCat.UserID == nil || *foundCat.UserID == user.ID) &&
 			foundCat.Type == model.TypeExpense {
@@ -1166,11 +1163,10 @@ func (s *Service) handleReceiptSetCategory(ctx context.Context, replyToken strin
 		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_expired")})
 	}
 
-	catFloat, ok := data["category_id"].(float64)
-	if !ok || catFloat <= 0 {
+	catID, ok := postbackID(data["category_id"])
+	if !ok {
 		return nil
 	}
-	catID := uint64(catFloat)
 	cat, err := s.refRepo.FindCategoryByID(ctx, catID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1212,11 +1208,11 @@ func (s *Service) handleReceiptCancel(ctx context.Context, replyToken string, us
 	return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_cancelled")})
 }
 
-func (s *Service) allowReceiptScan(ctx context.Context, userID uint64) (bool, error) {
+func (s *Service) allowReceiptScan(ctx context.Context, userID uuid.UUID) (bool, error) {
 	if s.cache == nil || s.cache.Client == nil {
 		return true, nil
 	}
-	key := fmt.Sprintf("rl:receipt:%d", userID)
+	key := fmt.Sprintf("rl:receipt:%s", userID)
 	count, err := s.cache.Client.Eval(ctx, receiptRateLimitScript, []string{key}, int64(receiptRateLimitTTL.Seconds())).Int64()
 	if err != nil {
 		return true, err
@@ -1253,8 +1249,8 @@ func (s *Service) saveReceiptDraft(ctx context.Context, draft ReceiptDraft) erro
 	return nil
 }
 
-func (s *Service) consumeReceiptDraft(ctx context.Context, draftID string, userID uint64) (*ReceiptDraft, bool, error) {
-	if strings.TrimSpace(draftID) == "" || userID == 0 {
+func (s *Service) consumeReceiptDraft(ctx context.Context, draftID string, userID uuid.UUID) (*ReceiptDraft, bool, error) {
+	if strings.TrimSpace(draftID) == "" || userID == uuid.Nil {
 		return nil, false, nil
 	}
 	if s.cache != nil && s.cache.Client != nil {
@@ -1262,7 +1258,7 @@ func (s *Service) consumeReceiptDraft(ctx context.Context, draftID string, userI
 			ctx,
 			consumeDraftLuaScript,
 			[]string{receiptDraftCacheKey(draftID)},
-			strconv.FormatUint(userID, 10),
+			userID.String(),
 		).Result()
 		if err != nil {
 			if errors.Is(err, redis.Nil) {
@@ -1302,8 +1298,8 @@ func (s *Service) consumeReceiptDraft(ctx context.Context, draftID string, userI
 	return &copyDraft, true, nil
 }
 
-func (s *Service) loadReceiptDraft(ctx context.Context, draftID string, userID uint64) (*ReceiptDraft, bool, error) {
-	if strings.TrimSpace(draftID) == "" || userID == 0 {
+func (s *Service) loadReceiptDraft(ctx context.Context, draftID string, userID uuid.UUID) (*ReceiptDraft, bool, error) {
+	if strings.TrimSpace(draftID) == "" || userID == uuid.Nil {
 		return nil, false, nil
 	}
 	if s.cache != nil && s.cache.Client != nil {
@@ -1338,8 +1334,8 @@ func (s *Service) loadReceiptDraft(ctx context.Context, draftID string, userID u
 	return &copyDraft, true, nil
 }
 
-func (s *Service) deleteReceiptDraft(ctx context.Context, draftID string, userID uint64) error {
-	if strings.TrimSpace(draftID) == "" || userID == 0 {
+func (s *Service) deleteReceiptDraft(ctx context.Context, draftID string, userID uuid.UUID) error {
+	if strings.TrimSpace(draftID) == "" || userID == uuid.Nil {
 		return nil
 	}
 	if s.cache != nil && s.cache.Client != nil {
@@ -1585,4 +1581,19 @@ func (s *Service) sendMonthlyReport(ctx context.Context, replyToken string, user
 			liffURL,
 		),
 	)
+}
+
+// postbackID reads a record id from LINE postback data. Ids are sent as UUID strings.
+// Cards sent before the UUID migration carry JSON numbers, which are not valid ids, so
+// they report false and the handler treats the record as not found.
+func postbackID(v any) (uuid.UUID, bool) {
+	raw, ok := v.(string)
+	if !ok {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return id, true
 }

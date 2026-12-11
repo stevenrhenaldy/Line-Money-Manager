@@ -9,6 +9,7 @@ import {
   sumAmounts,
 } from '../debts';
 import type { DebtItem } from '../types';
+import { uuid } from './uuids';
 
 function debt(partial: Partial<DebtItem> & Pick<DebtItem, 'id' | 'counterparty'>): DebtItem {
   return {
@@ -42,11 +43,11 @@ describe('daysBetween', () => {
 describe('groupDebtsByPerson', () => {
   const today = '2026-12-08';
   const debts = [
-    debt({ id: 1, counterparty: 'Kevin', remaining: 1000, date: '2026-11-20', due_date: '2026-12-01' }),
-    debt({ id: 2, counterparty: 'kevin ', remaining: 320, date: '2026-12-03' }),
-    debt({ id: 3, counterparty: 'Mom', direction: 'borrowed', remaining: 3000, date: '2026-10-15' }),
-    debt({ id: 4, counterparty: 'Mom', remaining: 500, date: '2026-11-01' }),
-    debt({ id: 5, counterparty: 'Amelia', remaining: 0, status: 'settled' }),
+    debt({ id: uuid(1), counterparty: 'Kevin', remaining: 1000, date: '2026-11-20', due_date: '2026-12-01' }),
+    debt({ id: uuid(2), counterparty: 'kevin ', remaining: 320, date: '2026-12-03' }),
+    debt({ id: uuid(3), counterparty: 'Mom', direction: 'borrowed', remaining: 3000, date: '2026-10-15' }),
+    debt({ id: uuid(4), counterparty: 'Mom', remaining: 500, date: '2026-11-01' }),
+    debt({ id: uuid(5), counterparty: 'Amelia', remaining: 0, status: 'settled' }),
   ];
 
   it('groups case-insensitively and nets both directions', () => {
@@ -67,7 +68,7 @@ describe('groupDebtsByPerson', () => {
 
   it('orders items newest first and names the group after the latest IOU', () => {
     const [kevin] = groupDebtsByPerson(debts, today);
-    assert.deepEqual(kevin.items.map((d) => d.id), [2, 1]);
+    assert.deepEqual(kevin.items.map((d) => d.id), [uuid(2), uuid(1)]);
   });
 
   it('keeps settled groups with a zero balance last', () => {
@@ -80,10 +81,10 @@ describe('groupDebtsByPerson', () => {
 describe('recentPeople', () => {
   it('returns distinct names, most recent first, capped by limit', () => {
     const debts = [
-      debt({ id: 1, counterparty: 'Kevin', date: '2026-11-01' }),
-      debt({ id: 2, counterparty: 'Mom', date: '2026-12-05' }),
-      debt({ id: 3, counterparty: 'kevin', date: '2026-12-06' }),
-      debt({ id: 4, counterparty: 'Jason', date: '2026-10-01' }),
+      debt({ id: uuid(1), counterparty: 'Kevin', date: '2026-11-01' }),
+      debt({ id: uuid(2), counterparty: 'Mom', date: '2026-12-05' }),
+      debt({ id: uuid(3), counterparty: 'kevin', date: '2026-12-06' }),
+      debt({ id: uuid(4), counterparty: 'Jason', date: '2026-10-01' }),
     ];
     assert.deepEqual(recentPeople(debts), ['kevin', 'Mom', 'Jason']);
     assert.deepEqual(recentPeople(debts, 2), ['kevin', 'Mom']);

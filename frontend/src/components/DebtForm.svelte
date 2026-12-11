@@ -20,7 +20,7 @@
 
   interface Props {
     user: AuthUser;
-    debtId?: number;
+    debtId?: string;
     /** Link query for a new IOU, e.g. from the split-bill app (see parseDebtPrefill). */
     prefillQuery?: string;
     onUnauthorized: () => void;
@@ -69,7 +69,7 @@
     note = item.note;
   }
 
-  async function loadExistingDebt(id: number): Promise<void> {
+  async function loadExistingDebt(id: string): Promise<void> {
     const seq = ++loadSeq;
     loading = true;
     errorMessage = '';

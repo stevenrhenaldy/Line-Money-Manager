@@ -10,15 +10,17 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type fakeDebtRepo struct {
-	debts  map[uint64]*model.Debt
-	nextID uint64
+	debts  map[uuid.UUID]*model.Debt
+	nextID int
 }
 
-func (f *fakeDebtRepo) ListByLedger(_ context.Context, userID, ledgerID uint64, status string) ([]model.Debt, error) {
+func (f *fakeDebtRepo) ListByLedger(_ context.Context, userID, ledgerID uuid.UUID, status string) ([]model.Debt, error) {
 	var out []model.Debt
 	for _, d := range f.debts {
 		if d.UserID != userID || d.LedgerID != ledgerID {
@@ -35,7 +37,7 @@ func (f *fakeDebtRepo) ListByLedger(_ context.Context, userID, ledgerID uint64, 
 	return out, nil
 }
 
-func (f *fakeDebtRepo) FindByIDAndUser(_ context.Context, id, userID uint64) (*model.Debt, error) {
+func (f *fakeDebtRepo) FindByIDAndUser(_ context.Context, id, userID uuid.UUID) (*model.Debt, error) {
 	d, ok := f.debts[id]
 	if !ok || d.UserID != userID {
 		return nil, gorm.ErrRecordNotFound
@@ -44,7 +46,7 @@ func (f *fakeDebtRepo) FindByIDAndUser(_ context.Context, id, userID uint64) (*m
 	return &cp, nil
 }
 
-func (f *fakeDebtRepo) FindOpenByCounterparty(_ context.Context, userID, ledgerID uint64, key string) ([]model.Debt, error) {
+func (f *fakeDebtRepo) FindOpenByCounterparty(_ context.Context, userID, ledgerID uuid.UUID, key string) ([]model.Debt, error) {
 	var out []model.Debt
 	for _, d := range f.debts {
 		if d.UserID == userID && d.LedgerID == ledgerID && d.CounterpartyKey == key && d.Status != model.DebtStatusSettled {
@@ -56,16 +58,16 @@ func (f *fakeDebtRepo) FindOpenByCounterparty(_ context.Context, userID, ledgerI
 
 func (f *fakeDebtRepo) Create(_ context.Context, debt *model.Debt) error {
 	if f.debts == nil {
-		f.debts = make(map[uint64]*model.Debt)
+		f.debts = make(map[uuid.UUID]*model.Debt)
 	}
 	f.nextID++
-	debt.ID = f.nextID
+	debt.ID = testutil.UUID(f.nextID)
 	cp := *debt
 	f.debts[debt.ID] = &cp
 	return nil
 }
 
-func (f *fakeDebtRepo) RecordPayment(_ context.Context, userID, debtID uint64, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error) {
+func (f *fakeDebtRepo) RecordPayment(_ context.Context, userID, debtID uuid.UUID, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error) {
 	d, ok := f.debts[debtID]
 	if !ok || d.UserID != userID {
 		return nil, 0, gorm.ErrRecordNotFound
@@ -88,7 +90,7 @@ func (f *fakeDebtRepo) RecordPayment(_ context.Context, userID, debtID uint64, a
 		d.Status = model.DebtStatusPartial
 	}
 	d.Payments = append(d.Payments, model.DebtPayment{
-		ID:     uint64(len(d.Payments) + 1),
+		ID:     testutil.UUID(len(d.Payments) + 1),
 		DebtID: d.ID,
 		UserID: userID,
 		Amount: applied,
@@ -99,7 +101,7 @@ func (f *fakeDebtRepo) RecordPayment(_ context.Context, userID, debtID uint64, a
 	return &cp, applied, nil
 }
 
-func (f *fakeDebtRepo) Update(_ context.Context, userID, debtID uint64, u repository.DebtUpdate) (*model.Debt, error) {
+func (f *fakeDebtRepo) Update(_ context.Context, userID, debtID uuid.UUID, u repository.DebtUpdate) (*model.Debt, error) {
 	d, ok := f.debts[debtID]
 	if !ok || d.UserID != userID {
 		return nil, gorm.ErrRecordNotFound
@@ -119,7 +121,7 @@ func (f *fakeDebtRepo) Update(_ context.Context, userID, debtID uint64, u reposi
 	return &cp, nil
 }
 
-func (f *fakeDebtRepo) DeleteByIDAndUser(_ context.Context, id, userID uint64) (int64, error) {
+func (f *fakeDebtRepo) DeleteByIDAndUser(_ context.Context, id, userID uuid.UUID) (int64, error) {
 	d, ok := f.debts[id]
 	if !ok || d.UserID != userID {
 		return 0, nil
@@ -139,7 +141,7 @@ func (f *fakeDebtTxWriter) Create(_ context.Context, tx *model.Transaction) erro
 
 func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 	user := &model.User{
-		ID:       1,
+		ID:       testutil.UUID(1),
 		Timezone: "Asia/Taipei",
 		Currency: &model.Currency{Code: "TWD", Symbol: "NT$", Decimals: 0},
 	}
@@ -147,14 +149,14 @@ func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 	txWriter := &fakeDebtTxWriter{}
 	catLister := &fakeInvoiceCategoryLister{
 		cats: []model.Category{
-			{ID: 1, Type: model.TypeExpense, Name: "food"},
-			{ID: 5, Type: model.TypeExpense, Name: "other expense"},
+			{ID: testutil.UUID(1), Type: model.TypeExpense, Name: "food"},
+			{ID: testutil.UUID(5), Type: model.TypeExpense, Name: "other expense"},
 		},
 	}
 	svc := newDebtServiceWithDeps(repo, &fakeUserRepo{user: user}, txWriter, catLister)
 	ctx := context.Background()
 
-	d1, err := svc.Create(ctx, 1, dto.CreateDebtRequest{
+	d1, err := svc.Create(ctx, testutil.UUID(1), dto.CreateDebtRequest{
 		Direction:    model.DebtDirectionLent,
 		Counterparty: "Alex",
 		Amount:       1000,
@@ -163,7 +165,7 @@ func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create lent failed: %v", err)
 	}
-	d2, err := svc.Create(ctx, 1, dto.CreateDebtRequest{
+	d2, err := svc.Create(ctx, testutil.UUID(1), dto.CreateDebtRequest{
 		Direction:    model.DebtDirectionBorrowed,
 		Counterparty: "alex",
 		Amount:       300,
@@ -173,7 +175,7 @@ func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 		t.Fatalf("Create borrowed failed: %v", err)
 	}
 
-	list, err := svc.List(ctx, 1, "")
+	list, err := svc.List(ctx, testutil.UUID(1), "")
 	if err != nil {
 		t.Fatalf("List failed: %v", err)
 	}
@@ -185,33 +187,33 @@ func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 	}
 
 	// Partial payment on d1
-	partial, err := svc.RecordPayment(ctx, 1, d1.ID, dto.RecordDebtPaymentRequest{Amount: 400})
+	partial, err := svc.RecordPayment(ctx, testutil.UUID(1), d1.ID, dto.RecordDebtPaymentRequest{Amount: 400})
 	if err != nil || partial.Status != model.DebtStatusPartial || partial.Remaining != 600 {
 		t.Fatalf("partial payment failed: %+v, err=%v", partial, err)
 	}
 
 	// Write off remaining 600 on d1 as Expense
-	writtenOff, err := svc.WriteOffAsExpense(ctx, 1, d1.ID)
+	writtenOff, err := svc.WriteOffAsExpense(ctx, testutil.UUID(1), d1.ID)
 	if err != nil || writtenOff.Status != model.DebtStatusSettled || len(txWriter.created) != 1 {
 		t.Fatalf("WriteOffAsExpense failed: %+v, err=%v, created=%d", writtenOff, err, len(txWriter.created))
 	}
-	if txWriter.created[0].Amount != 600 || *txWriter.created[0].CategoryID != 5 {
+	if txWriter.created[0].Amount != 600 || *txWriter.created[0].CategoryID != testutil.UUID(5) {
 		t.Fatalf("unexpected write-off tx: %+v", txWriter.created[0])
 	}
 
 	// Cannot write off a borrowed IOU
-	if _, err := svc.WriteOffAsExpense(ctx, 1, d2.ID); !errors.Is(err, ErrDebtNotLent) {
+	if _, err := svc.WriteOffAsExpense(ctx, testutil.UUID(1), d2.ID); !errors.Is(err, ErrDebtNotLent) {
 		t.Fatalf("expected ErrDebtNotLent, got %v", err)
 	}
 }
 
 func TestDebtService_GetAndUpdate(t *testing.T) {
-	user := &model.User{ID: 1, Timezone: "Asia/Taipei"}
+	user := &model.User{ID: testutil.UUID(1), Timezone: "Asia/Taipei"}
 	repo := &fakeDebtRepo{}
 	svc := newDebtServiceWithDeps(repo, &fakeUserRepo{user: user}, nil, nil)
 	ctx := context.Background()
 
-	created, err := svc.Create(ctx, 1, dto.CreateDebtRequest{
+	created, err := svc.Create(ctx, testutil.UUID(1), dto.CreateDebtRequest{
 		Direction:    model.DebtDirectionLent,
 		Counterparty: "Alex",
 		Amount:       1000,
@@ -222,17 +224,17 @@ func TestDebtService_GetAndUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create failed: %v", err)
 	}
-	if _, err := svc.RecordPayment(ctx, 1, created.ID, dto.RecordDebtPaymentRequest{Amount: 400}); err != nil {
+	if _, err := svc.RecordPayment(ctx, testutil.UUID(1), created.ID, dto.RecordDebtPaymentRequest{Amount: 400}); err != nil {
 		t.Fatalf("RecordPayment failed: %v", err)
 	}
 
-	got, err := svc.Get(ctx, 1, created.ID)
+	got, err := svc.Get(ctx, testutil.UUID(1), created.ID)
 	if err != nil || got.Remaining != 600 || got.DueDate != "2026-12-31" {
 		t.Fatalf("Get = %+v, err=%v", got, err)
 	}
 
 	// Editing fields keeps the payment and recomputes status; clearing the due date removes it.
-	updated, err := svc.Update(ctx, 1, created.ID, dto.UpdateDebtRequest{
+	updated, err := svc.Update(ctx, testutil.UUID(1), created.ID, dto.UpdateDebtRequest{
 		Direction:    model.DebtDirectionBorrowed,
 		Counterparty: "  Alex   Chen ",
 		Amount:       400,
@@ -249,7 +251,7 @@ func TestDebtService_GetAndUpdate(t *testing.T) {
 	}
 
 	// Raising the amount reopens it as partial.
-	reopened, err := svc.Update(ctx, 1, created.ID, dto.UpdateDebtRequest{
+	reopened, err := svc.Update(ctx, testutil.UUID(1), created.ID, dto.UpdateDebtRequest{
 		Direction: model.DebtDirectionBorrowed, Counterparty: "Alex Chen", Amount: 500, Date: "2026-12-02",
 	})
 	if err != nil || reopened.Status != model.DebtStatusPartial || reopened.Remaining != 100 {
@@ -268,16 +270,16 @@ func TestDebtService_GetAndUpdate(t *testing.T) {
 		{"bad date", dto.UpdateDebtRequest{Direction: "lent", Counterparty: "Alex", Amount: 500, Date: "12/01/2026"}, ErrInvalidDate},
 	}
 	for _, tc := range cases {
-		if _, err := svc.Update(ctx, 1, created.ID, tc.req); !errors.Is(err, tc.want) {
+		if _, err := svc.Update(ctx, testutil.UUID(1), created.ID, tc.req); !errors.Is(err, tc.want) {
 			t.Errorf("%s: expected %v, got %v", tc.name, tc.want, err)
 		}
 	}
 
 	// Another user can neither read nor edit it.
-	if _, err := svc.Get(ctx, 2, created.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.Get(ctx, testutil.UUID(2), created.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("IDOR Get expected not found, got %v", err)
 	}
-	if _, err := svc.Update(ctx, 2, created.ID, dto.UpdateDebtRequest{
+	if _, err := svc.Update(ctx, testutil.UUID(2), created.ID, dto.UpdateDebtRequest{
 		Direction: "lent", Counterparty: "Mallory", Amount: 500, Date: "2026-12-02",
 	}); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("IDOR Update expected not found, got %v", err)

@@ -15,6 +15,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -92,7 +93,7 @@ func (ctrl *AuthController) LiffLogin(c *gin.Context) {
 
 func (ctrl *AuthController) Me(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	if userID == 0 {
+	if userID == uuid.Nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
@@ -139,7 +140,7 @@ func (ctrl *AuthController) SettingsOptions(c *gin.Context) {
 
 func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	if userID == 0 {
+	if userID == uuid.Nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
@@ -208,7 +209,7 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 
 func (ctrl *AuthController) UpdateCarrierCode(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	if userID == 0 {
+	if userID == uuid.Nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
@@ -256,7 +257,7 @@ func (ctrl *AuthController) UpdateCarrierCode(c *gin.Context) {
 
 func (ctrl *AuthController) UpdateChatMenu(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	if userID == 0 {
+	if userID == uuid.Nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}

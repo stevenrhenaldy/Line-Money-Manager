@@ -54,15 +54,12 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
 ## 3. Lending & Borrowing (IOU Ledger) with LINE Bot Quick Prompts *(Implemented)*
 - Dedicated `debts` + `debt_payments` ledger (`010_debts_iou_ledger.sql`), LINE bot quick prompts (`lent`/`borrowed`, `借出`/`借入`, `pinjamkan`/`pinjam`, `!debts`, `paid`/`settled`), and `#/debts` LIFF view are implemented.
 
-## 4. Note-taking from the LINE chat *(Implemented on `v2-notetaking`)*
-- Save quick notes by starting a message with `note`, `catatan` or `筆記`, then list, search, tag, pin, archive and edit them in a new `#/notes` page. Deleted notes go to a Trash that can be restored for 7 days before automatic cleanup.
+## 4. Note-taking from the LINE chat *(Implemented in v2.3.0)*
+- Save quick notes by starting a message with `note`, `catatan` or `筆記`, then list, search, tag, pin, archive and edit them in the `#/notes` pages. Deleted notes go to a Trash that can be restored for 7 days before automatic cleanup.
 - Notes never create transactions or IOUs, and `#tag 150` keeps working as a tagged expense.
-- Full plan, including what it should not do: [NOTETAKING_PLAN.md](NOTETAKING_PLAN.md). Work happens on the `v2-notetaking` branch.
+- Full plan, including what it should not do: [NOTETAKING_PLAN.md](NOTETAKING_PLAN.md).
 
-## 5. UUID primary keys for user records
-- Notes already use random UUIDs, so their addresses (`#/notes/<uuid>`) don't show how many notes exist. Do the same for every record a user owns or can see the ID of, so neither URLs, API JSON, JWTs nor LINE postback data reveal how many users or records exist.
-- **Approach: replace the primary keys** (the "hard way"), not a second `public_id` column. One ID per record keeps the code simple and means no numeric ID can leak through a field like `ledger_id` or `debt_id`. This is affordable now because there is only one user's data to move.
-- **Tables:** `users`, `ledgers`, `transactions`, `debts`, `debt_payments`, `budgets`, `recurring_transactions`, `merchant_category_rules`, and user-created `categories`. Reference data (`currencies`, `languages`, built-in categories, `invoice_draws`) can keep numeric IDs, since their counts reveal nothing.
-- **IDs:** UUIDv7 generated in Go (`uuid.NewV7`), which is time-ordered and keeps indexes on large tables like `transactions` compact; `gen_random_uuid()` as the database default.
-- **Migration:** one transaction per run: add a UUID column to each table, fill every foreign key through a join on the old numeric key, swap primary and foreign key constraints, then drop the numeric columns. Test it on a copy of the production database first, and take a backup before running it.
-- **After the switch:** everyone (only the owner today) signs in again, since the JWT carries the user ID. Buttons on old LINE cards carry numeric IDs, so they reply that the card has expired.
+## 5. UUID primary keys for every record *(Implemented in v2.3.0)*
+- Every primary and foreign key is a UUID (UUIDv7 from Go, `gen_random_uuid()` as the database default), so URLs, API JSON, JWTs, LINE postback data, cache keys and search documents reveal no counts.
+- Done as a fresh UUID-only schema (`001_schema.sql`) plus a one-time import tool (`cli db:import-legacy`) instead of an in-place migration. The server refuses to start on an old integer-key database. Steps: [UUID_MIGRATION.md](UUID_MIGRATION.md).
+- After the switch everyone signs in again, and buttons on LINE cards sent before it no longer do anything.

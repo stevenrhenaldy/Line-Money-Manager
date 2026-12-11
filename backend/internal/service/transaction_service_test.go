@@ -11,36 +11,38 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 type fakeTxRepo struct {
-	monthlyItems  []model.Transaction
-	monthlyErr    error
-	aggRows       []repository.MonthlyAggregateRow
-	aggErr        error
-	catAggRows    []repository.CategoryAggregateRow
-	catAggErr     error
-	findByIDTx    *model.Transaction
-	updatedFields map[string]any
-	calledYear    int
-	calledMonth   int
-	calledUserID  uint64
-	calledLedgerID uint64
-	prevStart     time.Time
-	prevEnd       time.Time
-	trailingStart time.Time
-	trailingEnd   time.Time
+	monthlyItems   []model.Transaction
+	monthlyErr     error
+	aggRows        []repository.MonthlyAggregateRow
+	aggErr         error
+	catAggRows     []repository.CategoryAggregateRow
+	catAggErr      error
+	findByIDTx     *model.Transaction
+	updatedFields  map[string]any
+	calledYear     int
+	calledMonth    int
+	calledUserID   uuid.UUID
+	calledLedgerID uuid.UUID
+	prevStart      time.Time
+	prevEnd        time.Time
+	trailingStart  time.Time
+	trailingEnd    time.Time
 }
 
 func (f *fakeTxRepo) Create(_ context.Context, _ *model.Transaction) error { return nil }
-func (f *fakeTxRepo) FindByID(_ context.Context, _ uint64) (*model.Transaction, error) {
+func (f *fakeTxRepo) FindByID(_ context.Context, _ uuid.UUID) (*model.Transaction, error) {
 	if f.findByIDTx != nil {
 		return f.findByIDTx, nil
 	}
 	return nil, nil
 }
-func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID, ledgerID uint64, year, month int) ([]model.Transaction, error) {
+func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID, ledgerID uuid.UUID, year, month int) ([]model.Transaction, error) {
 	f.calledUserID = userID
 	f.calledLedgerID = ledgerID
 	f.calledYear = year
@@ -50,15 +52,15 @@ func (f *fakeTxRepo) ListCompletedByMonth(_ context.Context, userID, ledgerID ui
 	}
 	return f.monthlyItems, nil
 }
-func (f *fakeTxRepo) UpdateFields(_ context.Context, _ uint64, fields map[string]any) error {
+func (f *fakeTxRepo) UpdateFields(_ context.Context, _ uuid.UUID, fields map[string]any) error {
 	f.updatedFields = fields
 	return nil
 }
-func (f *fakeTxRepo) DeleteByID(_ context.Context, _ uint64) (int64, error)             { return 0, nil }
-func (f *fakeTxRepo) SearchCompleted(_ context.Context, _, _ uint64, _ string, _ *model.TransactionType, _ *uint64, _ int) ([]model.Transaction, error) {
+func (f *fakeTxRepo) DeleteByID(_ context.Context, _ uuid.UUID) (int64, error) { return 0, nil }
+func (f *fakeTxRepo) SearchCompleted(_ context.Context, _, _ uuid.UUID, _ string, _ *model.TransactionType, _ *uuid.UUID, _ int) ([]model.Transaction, error) {
 	return nil, nil
 }
-func (f *fakeTxRepo) GetMonthlyAggregates(_ context.Context, _, _ uint64, start, end time.Time) ([]repository.MonthlyAggregateRow, error) {
+func (f *fakeTxRepo) GetMonthlyAggregates(_ context.Context, _, _ uuid.UUID, start, end time.Time) ([]repository.MonthlyAggregateRow, error) {
 	f.prevStart = start
 	f.prevEnd = end
 	if f.aggErr != nil {
@@ -66,7 +68,7 @@ func (f *fakeTxRepo) GetMonthlyAggregates(_ context.Context, _, _ uint64, start,
 	}
 	return f.aggRows, nil
 }
-func (f *fakeTxRepo) GetCategoryExpenseAggregates(_ context.Context, _, _ uint64, start, end time.Time) ([]repository.CategoryAggregateRow, error) {
+func (f *fakeTxRepo) GetCategoryExpenseAggregates(_ context.Context, _, _ uuid.UUID, start, end time.Time) ([]repository.CategoryAggregateRow, error) {
 	f.trailingStart = start
 	f.trailingEnd = end
 	if f.catAggErr != nil {
@@ -80,14 +82,14 @@ type fakeUserRepo struct {
 	err  error
 }
 
-func (f *fakeUserRepo) FindByID(_ context.Context, _ uint64) (*model.User, error) {
+func (f *fakeUserRepo) FindByID(_ context.Context, _ uuid.UUID) (*model.User, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	return f.user, nil
 }
 
-func ptrUint64(v uint64) *uint64 { return &v }
+func ptrUUID(v uuid.UUID) *uuid.UUID { return &v }
 func ptrDate(y, m, d int) *time.Time {
 	t := time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC)
 	return &t
@@ -110,7 +112,7 @@ func assertPtrFloatNear(t *testing.T, name string, got *float64, want float64) {
 
 func TestGetAnalytics_PastMonthFullMetrics(t *testing.T) {
 	user := &model.User{
-		ID:       42,
+		ID:       testutil.UUID(42),
 		Timezone: "UTC",
 		Currency: &model.Currency{Code: "TWD", Symbol: "NT$", Decimals: 0},
 	}
@@ -119,17 +121,17 @@ func TestGetAnalytics_PastMonthFullMetrics(t *testing.T) {
 	// Feb 1 2024 = Thursday (4), Feb 2 = Friday (5), Feb 3 = Saturday (6), Feb 4 = Sunday (0).
 	// In Feb 2024 (29 days): Thu=5, Fri=4, Sat=4, Sun=4, Mon=4, Tue=4, Wed=4 -> Mon-Fri = 21 days, Sat-Sun = 8 days.
 	txs := []model.Transaction{
-		{ID: 1, UserID: 42, Type: model.TypeIncome, CategoryID: ptrUint64(1), Category: &model.Category{ID: 1, Name: "salary"}, Amount: 1000, Date: ptrDate(2024, 2, 1), Note: "paycheck"},
-		{ID: 2, UserID: 42, Type: model.TypeIncome, CategoryID: nil, Category: nil, Amount: 200, Date: ptrDate(2024, 2, 10), Note: "misc"},
+		{ID: testutil.UUID(1), UserID: testutil.UUID(42), Type: model.TypeIncome, CategoryID: ptrUUID(testutil.UUID(1)), Category: &model.Category{ID: testutil.UUID(1), Name: "salary"}, Amount: 1000, Date: ptrDate(2024, 2, 1), Note: "paycheck"},
+		{ID: testutil.UUID(2), UserID: testutil.UUID(42), Type: model.TypeIncome, CategoryID: nil, Category: nil, Amount: 200, Date: ptrDate(2024, 2, 10), Note: "misc"},
 		// Expenses across 7 categories (to verify top 6 cap on category_trends) and 6 expense items (to verify top 5 cap & sort on top_expenses)
-		{ID: 10, UserID: 42, Type: model.TypeExpense, CategoryID: ptrUint64(10), Category: &model.Category{ID: 10, Name: "rent"}, Amount: 300, Date: ptrDate(2024, 2, 1), Note: "feb rent"},
-		{ID: 11, UserID: 42, Type: model.TypeExpense, CategoryID: ptrUint64(11), Category: &model.Category{ID: 11, Name: "food"}, Amount: 150, Date: ptrDate(2024, 2, 3), Note: "dinner"},
-		{ID: 12, UserID: 42, Type: model.TypeExpense, CategoryID: ptrUint64(11), Category: &model.Category{ID: 11, Name: "food"}, Amount: 50, Date: ptrDate(2024, 2, 4), Note: "lunch"},
-		{ID: 13, UserID: 42, Type: model.TypeExpense, CategoryID: ptrUint64(12), Category: &model.Category{ID: 12, Name: "transport"}, Amount: 100, Date: ptrDate(2024, 2, 2), Note: "pass"},
-		{ID: 14, UserID: 42, Type: model.TypeExpense, CategoryID: ptrUint64(13), Category: &model.Category{ID: 13, Name: "shopping"}, Amount: 100, Date: ptrDate(2024, 2, 5), Note: "shoes"},
-		{ID: 15, UserID: 42, Type: model.TypeExpense, CategoryID: ptrUint64(14), Category: &model.Category{ID: 14, Name: "bills"}, Amount: 40, Date: ptrDate(2024, 2, 6), Note: "electric"},
-		{ID: 16, UserID: 42, Type: model.TypeExpense, CategoryID: ptrUint64(15), Category: &model.Category{ID: 15, Name: "health"}, Amount: 20, Date: ptrDate(2024, 2, 7), Note: "pharmacy"},
-		{ID: 17, UserID: 42, Type: model.TypeExpense, CategoryID: nil, Category: nil, Amount: 10, Date: ptrDate(2024, 2, 8), Note: "uncategorized"},
+		{ID: testutil.UUID(10), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: ptrUUID(testutil.UUID(10)), Category: &model.Category{ID: testutil.UUID(10), Name: "rent"}, Amount: 300, Date: ptrDate(2024, 2, 1), Note: "feb rent"},
+		{ID: testutil.UUID(11), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: ptrUUID(testutil.UUID(11)), Category: &model.Category{ID: testutil.UUID(11), Name: "food"}, Amount: 150, Date: ptrDate(2024, 2, 3), Note: "dinner"},
+		{ID: testutil.UUID(12), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: ptrUUID(testutil.UUID(11)), Category: &model.Category{ID: testutil.UUID(11), Name: "food"}, Amount: 50, Date: ptrDate(2024, 2, 4), Note: "lunch"},
+		{ID: testutil.UUID(13), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: ptrUUID(testutil.UUID(12)), Category: &model.Category{ID: testutil.UUID(12), Name: "transport"}, Amount: 100, Date: ptrDate(2024, 2, 2), Note: "pass"},
+		{ID: testutil.UUID(14), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: ptrUUID(testutil.UUID(13)), Category: &model.Category{ID: testutil.UUID(13), Name: "shopping"}, Amount: 100, Date: ptrDate(2024, 2, 5), Note: "shoes"},
+		{ID: testutil.UUID(15), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: ptrUUID(testutil.UUID(14)), Category: &model.Category{ID: testutil.UUID(14), Name: "bills"}, Amount: 40, Date: ptrDate(2024, 2, 6), Note: "electric"},
+		{ID: testutil.UUID(16), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: ptrUUID(testutil.UUID(15)), Category: &model.Category{ID: testutil.UUID(15), Name: "health"}, Amount: 20, Date: ptrDate(2024, 2, 7), Note: "pharmacy"},
+		{ID: testutil.UUID(17), UserID: testutil.UUID(42), Type: model.TypeExpense, CategoryID: nil, Category: nil, Amount: 10, Date: ptrDate(2024, 2, 8), Note: "uncategorized"},
 	}
 
 	repo := &fakeTxRepo{
@@ -153,7 +155,7 @@ func TestGetAnalytics_PastMonthFullMetrics(t *testing.T) {
 		userRepo: &fakeUserRepo{user: user},
 	}
 
-	resp, err := svc.GetAnalytics(context.Background(), 42, 2024, 2)
+	resp, err := svc.GetAnalytics(context.Background(), testutil.UUID(42), 2024, 2)
 	if err != nil {
 		t.Fatalf("GetAnalytics failed: %v", err)
 	}
@@ -267,7 +269,7 @@ func TestGetAnalytics_PastMonthFullMetrics(t *testing.T) {
 		t.Fatalf("len(top_expenses) = %d, want 5", len(resp.TopExpenses))
 	}
 	// Expected order: ID 10 (300), ID 11 (150), ID 14 (100, Feb 5), ID 13 (100, Feb 2), ID 12 (50)
-	wantTopIDs := []uint64{10, 11, 14, 13, 12}
+	wantTopIDs := []uuid.UUID{testutil.UUID(10), testutil.UUID(11), testutil.UUID(14), testutil.UUID(13), testutil.UUID(12)}
 	for i, wantID := range wantTopIDs {
 		if resp.TopExpenses[i].ID != wantID {
 			t.Fatalf("top_expenses[%d].ID = %d, want %d", i, resp.TopExpenses[i].ID, wantID)
@@ -297,7 +299,7 @@ func TestGetAnalytics_PastMonthFullMetrics(t *testing.T) {
 
 func TestGetAnalytics_CurrentAndFutureAndEmptyEdgeCases(t *testing.T) {
 	user := &model.User{
-		ID:       7,
+		ID:       testutil.UUID(7),
 		Timezone: "Asia/Taipei",
 		Currency: &model.Currency{Code: "USD", Symbol: "$", Decimals: 2},
 	}
@@ -307,12 +309,12 @@ func TestGetAnalytics_CurrentAndFutureAndEmptyEdgeCases(t *testing.T) {
 		d := ptrDate(now.Year(), int(now.Month()), 1)
 		repo := &fakeTxRepo{
 			monthlyItems: []model.Transaction{
-				{ID: 1, UserID: 7, Type: model.TypeExpense, Amount: 100, Date: d},
+				{ID: testutil.UUID(1), UserID: testutil.UUID(7), Type: model.TypeExpense, Amount: 100, Date: d},
 			},
 		}
 		svc := &TransactionService{txRepo: repo, userRepo: &fakeUserRepo{user: user}}
 
-		resp, err := svc.GetAnalytics(context.Background(), 7, 0, 0)
+		resp, err := svc.GetAnalytics(context.Background(), testutil.UUID(7), 0, 0)
 		if err != nil {
 			t.Fatalf("GetAnalytics failed: %v", err)
 		}
@@ -341,7 +343,7 @@ func TestGetAnalytics_CurrentAndFutureAndEmptyEdgeCases(t *testing.T) {
 		repo := &fakeTxRepo{}
 		svc := &TransactionService{txRepo: repo, userRepo: &fakeUserRepo{user: user}}
 
-		resp, err := svc.GetAnalytics(context.Background(), 7, futureYear, 5)
+		resp, err := svc.GetAnalytics(context.Background(), testutil.UUID(7), futureYear, 5)
 		if err != nil {
 			t.Fatalf("GetAnalytics failed: %v", err)
 		}
@@ -367,18 +369,18 @@ func TestGetAnalytics_CurrentAndFutureAndEmptyEdgeCases(t *testing.T) {
 	t.Run("top_expenses tie breaking by date DESC then id DESC", func(t *testing.T) {
 		repo := &fakeTxRepo{
 			monthlyItems: []model.Transaction{
-				{ID: 1, Type: model.TypeExpense, Amount: 50, Date: ptrDate(2024, 3, 10)},
-				{ID: 3, Type: model.TypeExpense, Amount: 50, Date: ptrDate(2024, 3, 12)},
-				{ID: 2, Type: model.TypeExpense, Amount: 50, Date: ptrDate(2024, 3, 12)},
-				{ID: 4, Type: model.TypeExpense, Amount: 50, Date: nil},
+				{ID: testutil.UUID(1), Type: model.TypeExpense, Amount: 50, Date: ptrDate(2024, 3, 10)},
+				{ID: testutil.UUID(3), Type: model.TypeExpense, Amount: 50, Date: ptrDate(2024, 3, 12)},
+				{ID: testutil.UUID(2), Type: model.TypeExpense, Amount: 50, Date: ptrDate(2024, 3, 12)},
+				{ID: testutil.UUID(4), Type: model.TypeExpense, Amount: 50, Date: nil},
 			},
 		}
 		svc := &TransactionService{txRepo: repo, userRepo: &fakeUserRepo{user: user}}
-		resp, err := svc.GetAnalytics(context.Background(), 7, 2024, 3)
+		resp, err := svc.GetAnalytics(context.Background(), testutil.UUID(7), 2024, 3)
 		if err != nil {
 			t.Fatalf("GetAnalytics failed: %v", err)
 		}
-		want := []uint64{3, 2, 1, 4}
+		want := []uuid.UUID{testutil.UUID(3), testutil.UUID(2), testutil.UUID(1), testutil.UUID(4)}
 		for i, id := range want {
 			if resp.TopExpenses[i].ID != id {
 				t.Fatalf("top_expenses[%d].ID = %d, want %d", i, resp.TopExpenses[i].ID, id)
@@ -389,32 +391,32 @@ func TestGetAnalytics_CurrentAndFutureAndEmptyEdgeCases(t *testing.T) {
 	t.Run("propagates repository errors", func(t *testing.T) {
 		sentinel := errors.New("db failure")
 		svc := &TransactionService{txRepo: &fakeTxRepo{}, userRepo: &fakeUserRepo{err: sentinel}}
-		if _, err := svc.GetAnalytics(context.Background(), 7, 2024, 3); !errors.Is(err, sentinel) {
+		if _, err := svc.GetAnalytics(context.Background(), testutil.UUID(7), 2024, 3); !errors.Is(err, sentinel) {
 			t.Fatalf("expected userRepo error, got %v", err)
 		}
 
 		svc = &TransactionService{txRepo: &fakeTxRepo{monthlyErr: sentinel}, userRepo: &fakeUserRepo{user: user}}
-		if _, err := svc.GetAnalytics(context.Background(), 7, 2024, 3); !errors.Is(err, sentinel) {
+		if _, err := svc.GetAnalytics(context.Background(), testutil.UUID(7), 2024, 3); !errors.Is(err, sentinel) {
 			t.Fatalf("expected monthlyErr, got %v", err)
 		}
 
 		svc = &TransactionService{txRepo: &fakeTxRepo{aggErr: sentinel}, userRepo: &fakeUserRepo{user: user}}
-		if _, err := svc.GetAnalytics(context.Background(), 7, 2024, 3); !errors.Is(err, sentinel) {
+		if _, err := svc.GetAnalytics(context.Background(), testutil.UUID(7), 2024, 3); !errors.Is(err, sentinel) {
 			t.Fatalf("expected aggErr, got %v", err)
 		}
 
 		svc = &TransactionService{txRepo: &fakeTxRepo{catAggErr: sentinel}, userRepo: &fakeUserRepo{user: user}}
-		if _, err := svc.GetAnalytics(context.Background(), 7, 2024, 3); !errors.Is(err, sentinel) {
+		if _, err := svc.GetAnalytics(context.Background(), testutil.UUID(7), 2024, 3); !errors.Is(err, sentinel) {
 			t.Fatalf("expected catAggErr, got %v", err)
 		}
 	})
 }
 
 type fakeTxCategoryFinder struct {
-	categories map[uint64]*model.Category
+	categories map[uuid.UUID]*model.Category
 }
 
-func (f *fakeTxCategoryFinder) FindCategoryByID(_ context.Context, id uint64) (*model.Category, error) {
+func (f *fakeTxCategoryFinder) FindCategoryByID(_ context.Context, id uuid.UUID) (*model.Category, error) {
 	c, ok := f.categories[id]
 	if !ok {
 		return nil, gorm.ErrRecordNotFound
@@ -423,19 +425,19 @@ func (f *fakeTxCategoryFinder) FindCategoryByID(_ context.Context, id uint64) (*
 }
 
 func TestTransactionServiceCategoryValidation(t *testing.T) {
-	ownerID := uint64(1)
-	otherID := uint64(2)
+	ownerID := testutil.UUID(1)
+	otherID := testutil.UUID(2)
 	catFinder := &fakeTxCategoryFinder{
-		categories: map[uint64]*model.Category{
-			1: {ID: 1, UserID: nil, Type: model.TypeExpense, Name: "food"},
-			2: {ID: 2, UserID: &ownerID, Type: model.TypeExpense, Name: "boba"},
-			3: {ID: 3, UserID: &otherID, Type: model.TypeExpense, Name: "private-other"},
-			4: {ID: 4, UserID: &ownerID, Type: model.TypeIncome, Name: "salary"},
+		categories: map[uuid.UUID]*model.Category{
+			testutil.UUID(1): {ID: testutil.UUID(1), UserID: nil, Type: model.TypeExpense, Name: "food"},
+			testutil.UUID(2): {ID: testutil.UUID(2), UserID: &ownerID, Type: model.TypeExpense, Name: "boba"},
+			testutil.UUID(3): {ID: testutil.UUID(3), UserID: &otherID, Type: model.TypeExpense, Name: "private-other"},
+			testutil.UUID(4): {ID: testutil.UUID(4), UserID: &ownerID, Type: model.TypeIncome, Name: "salary"},
 		},
 	}
 
 	txRepo := &fakeTxRepo{
-		findByIDTx: &model.Transaction{ID: 10, UserID: ownerID, Type: model.TypeExpense},
+		findByIDTx: &model.Transaction{ID: testutil.UUID(10), UserID: ownerID, Type: model.TypeExpense},
 	}
 	svc := &TransactionService{txRepo: txRepo, userRepo: &fakeUserRepo{user: &model.User{ID: ownerID}}}
 	svc.SetCategoryFinder(catFinder)
@@ -444,7 +446,7 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 	// Create rejects another user's private category
 	_, err := svc.Create(ctx, ownerID, dto.CreateTransactionRequest{
 		Type:       model.TypeExpense,
-		CategoryID: 3,
+		CategoryID: testutil.UUID(3),
 		Amount:     100,
 		Date:       "2026-03-01",
 	})
@@ -455,7 +457,7 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 	// Create rejects wrong category type
 	_, err = svc.Create(ctx, ownerID, dto.CreateTransactionRequest{
 		Type:       model.TypeExpense,
-		CategoryID: 4,
+		CategoryID: testutil.UUID(4),
 		Amount:     100,
 		Date:       "2026-03-01",
 	})
@@ -466,7 +468,7 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 	// Create succeeds with owned custom category
 	if _, err := svc.Create(ctx, ownerID, dto.CreateTransactionRequest{
 		Type:       model.TypeExpense,
-		CategoryID: 2,
+		CategoryID: testutil.UUID(2),
 		Amount:     100,
 		Date:       "2026-03-01",
 	}); err != nil {
@@ -474,9 +476,9 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 	}
 
 	// UpdateOwned rejects another user's private category
-	err = svc.UpdateOwned(ctx, ownerID, 10, dto.UpdateTransactionRequest{
+	err = svc.UpdateOwned(ctx, ownerID, testutil.UUID(10), dto.UpdateTransactionRequest{
 		Type:       model.TypeExpense,
-		CategoryID: 3,
+		CategoryID: testutil.UUID(3),
 		Amount:     50,
 		Date:       "2026-03-01",
 	})
@@ -485,9 +487,9 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 	}
 
 	// UpdateOwned rejects wrong category type
-	err = svc.UpdateOwned(ctx, ownerID, 10, dto.UpdateTransactionRequest{
+	err = svc.UpdateOwned(ctx, ownerID, testutil.UUID(10), dto.UpdateTransactionRequest{
 		Type:       model.TypeExpense,
-		CategoryID: 4,
+		CategoryID: testutil.UUID(4),
 		Amount:     50,
 		Date:       "2026-03-01",
 	})
@@ -496,9 +498,9 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 	}
 
 	// UpdateOwned succeeds with global category
-	if err := svc.UpdateOwned(ctx, ownerID, 10, dto.UpdateTransactionRequest{
+	if err := svc.UpdateOwned(ctx, ownerID, testutil.UUID(10), dto.UpdateTransactionRequest{
 		Type:       model.TypeExpense,
-		CategoryID: 1,
+		CategoryID: testutil.UUID(1),
 		Amount:     50,
 		Date:       "2026-03-01",
 	}); err != nil {
@@ -506,9 +508,9 @@ func TestTransactionServiceCategoryValidation(t *testing.T) {
 	}
 }
 
-type fakeOwnedLedgers map[uint64]*model.Ledger
+type fakeOwnedLedgers map[uuid.UUID]*model.Ledger
 
-func (f fakeOwnedLedgers) FindOwned(_ context.Context, userID, ledgerID uint64) (*model.Ledger, error) {
+func (f fakeOwnedLedgers) FindOwned(_ context.Context, userID, ledgerID uuid.UUID) (*model.Ledger, error) {
 	l, ok := f[ledgerID]
 	if !ok || l.UserID != userID {
 		return nil, gorm.ErrRecordNotFound
@@ -517,35 +519,35 @@ func (f fakeOwnedLedgers) FindOwned(_ context.Context, userID, ledgerID uint64) 
 }
 
 func TestTransactionService_UpdateOwnedMovesToAnotherLedger(t *testing.T) {
-	ownerID := uint64(1)
-	txRepo := &fakeTxRepo{findByIDTx: &model.Transaction{ID: 10, UserID: ownerID, LedgerID: 100, Type: model.TypeExpense}}
+	ownerID := testutil.UUID(1)
+	txRepo := &fakeTxRepo{findByIDTx: &model.Transaction{ID: testutil.UUID(10), UserID: ownerID, LedgerID: testutil.UUID(100), Type: model.TypeExpense}}
 	svc := &TransactionService{txRepo: txRepo, userRepo: &fakeUserRepo{user: &model.User{ID: ownerID}}}
-	svc.SetCategoryFinder(&fakeTxCategoryFinder{categories: map[uint64]*model.Category{
-		1: {ID: 1, Type: model.TypeExpense, Name: "food"},
+	svc.SetCategoryFinder(&fakeTxCategoryFinder{categories: map[uuid.UUID]*model.Category{
+		testutil.UUID(1): {ID: testutil.UUID(1), Type: model.TypeExpense, Name: "food"},
 	}})
 	svc.SetLedgerFinder(fakeOwnedLedgers{
-		100: {ID: 100, UserID: ownerID},
-		101: {ID: 101, UserID: ownerID},
-		102: {ID: 102, UserID: ownerID, Archived: true},
-		200: {ID: 200, UserID: 2},
+		testutil.UUID(100): {ID: testutil.UUID(100), UserID: ownerID},
+		testutil.UUID(101): {ID: testutil.UUID(101), UserID: ownerID},
+		testutil.UUID(102): {ID: testutil.UUID(102), UserID: ownerID, Archived: true},
+		testutil.UUID(200): {ID: testutil.UUID(200), UserID: testutil.UUID(2)},
 	})
 	ctx := context.Background()
-	req := func(ledgerID uint64) dto.UpdateTransactionRequest {
+	req := func(ledgerID uuid.UUID) dto.UpdateTransactionRequest {
 		return dto.UpdateTransactionRequest{
-			Type: model.TypeExpense, CategoryID: 1, Amount: 50, Date: "2026-03-01", Note: "lunch", LedgerID: &ledgerID,
+			Type: model.TypeExpense, CategoryID: testutil.UUID(1), Amount: 50, Date: "2026-03-01", Note: "lunch", LedgerID: &ledgerID,
 		}
 	}
 
-	if err := svc.UpdateOwned(ctx, ownerID, 10, req(101)); err != nil {
+	if err := svc.UpdateOwned(ctx, ownerID, testutil.UUID(10), req(testutil.UUID(101))); err != nil {
 		t.Fatalf("move to own ledger: %v", err)
 	}
-	if txRepo.updatedFields["ledger_id"] != uint64(101) {
+	if txRepo.updatedFields["ledger_id"] != testutil.UUID(101) {
 		t.Fatalf("updated fields = %v, want ledger_id 101", txRepo.updatedFields)
 	}
 
-	for _, target := range []uint64{102, 200, 999} {
+	for _, target := range []uuid.UUID{testutil.UUID(102), testutil.UUID(200), testutil.UUID(999)} {
 		txRepo.updatedFields = nil
-		if err := svc.UpdateOwned(ctx, ownerID, 10, req(target)); !errors.Is(err, ErrLedgerUnavailable) {
+		if err := svc.UpdateOwned(ctx, ownerID, testutil.UUID(10), req(target)); !errors.Is(err, ErrLedgerUnavailable) {
 			t.Fatalf("move to ledger %d: err = %v, want ErrLedgerUnavailable", target, err)
 		}
 		if txRepo.updatedFields != nil {
@@ -554,7 +556,7 @@ func TestTransactionService_UpdateOwnedMovesToAnotherLedger(t *testing.T) {
 	}
 
 	txRepo.updatedFields = nil
-	if err := svc.UpdateOwned(ctx, ownerID, 10, req(100)); err != nil {
+	if err := svc.UpdateOwned(ctx, ownerID, testutil.UUID(10), req(testutil.UUID(100))); err != nil {
 		t.Fatalf("same ledger: %v", err)
 	}
 	if _, moved := txRepo.updatedFields["ledger_id"]; moved {
