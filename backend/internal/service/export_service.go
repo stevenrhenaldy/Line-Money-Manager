@@ -22,14 +22,24 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-const MaxExportRows = 50000
+const (
+	MaxExportRows = 50000
+	// exportNotePage is how many notes are read from the database at a time.
+	exportNotePage = 500
+)
 
 var ErrInvalidExportFormat = errors.New("invalid format, must be xlsx, csv, or pdf")
+
+// noteExportSource lists a user's notes by view. repository.NoteRepository implements it.
+type noteExportSource interface {
+	List(ctx context.Context, userID uint64, view, q, tag string, offset, limit int) ([]model.Note, error)
+}
 
 type ExportService struct {
 	cfg      *config.Config
 	txRepo   *repository.TransactionRepository
 	userRepo *repository.UserRepository
+	noteRepo noteExportSource
 	sem      chan struct{}
 	wg       sync.WaitGroup
 }
@@ -41,6 +51,12 @@ func NewExportService(cfg *config.Config, txRepo *repository.TransactionReposito
 		userRepo: userRepo,
 		sem:      make(chan struct{}, 5),
 	}
+}
+
+// SetNoteRepository adds a Notes sheet to the Excel export. Without it the export is
+// transactions only.
+func (s *ExportService) SetNoteRepository(r noteExportSource) {
+	s.noteRepo = r
 }
 
 func (s *ExportService) Wait() {
@@ -88,8 +104,12 @@ func (s *ExportService) BuildExcel(ctx context.Context, userID uint64, startDate
 	if err != nil {
 		return nil, "", err
 	}
+	notes, err := s.loadExportNotes(ctx, userID, tagFilter)
+	if err != nil {
+		return nil, "", err
+	}
 
-	buf, err := buildExcelBuffer(user, transactions)
+	buf, err := buildExcelBuffer(user, transactions, notes)
 	if err != nil {
 		return nil, "", fmt.Errorf("build excel: %w", err)
 	}
@@ -218,7 +238,76 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uint64, req d
 	return nil
 }
 
-func buildExcelBuffer(user *model.User, transactions []model.Transaction) (*bytes.Buffer, error) {
+// loadExportNotes returns the user's active and archived notes, never Trash, with the
+// tag filter applied when one is given. Notes have no date, so the date range does not apply.
+func (s *ExportService) loadExportNotes(ctx context.Context, userID uint64, tag string) ([]model.Note, error) {
+	if s.noteRepo == nil {
+		return nil, nil
+	}
+	var notes []model.Note
+	for _, view := range []string{model.NoteViewActive, model.NoteViewArchived} {
+		for offset := 0; len(notes) < MaxExportRows; offset += exportNotePage {
+			page, err := s.noteRepo.List(ctx, userID, view, "", tag, offset, exportNotePage)
+			if err != nil {
+				return nil, err
+			}
+			notes = append(notes, page...)
+			if len(page) < exportNotePage {
+				break
+			}
+		}
+	}
+	if len(notes) > MaxExportRows {
+		notes = notes[:MaxExportRows]
+	}
+	return notes, nil
+}
+
+// addNotesSheet writes the Notes sheet. Dates are shown in the user's timezone.
+func addNotesSheet(f *excelize.File, user *model.User, notes []model.Note, boldStyle int) error {
+	const sheet = "Notes"
+	if _, err := f.NewSheet(sheet); err != nil {
+		return err
+	}
+	headers := []string{"No.", "Created", "Status", "Pinned", "Tags", "Note"}
+	for idx, h := range headers {
+		cell, _ := excelize.CoordinatesToCellName(idx+1, 1)
+		_ = f.SetCellStr(sheet, cell, h)
+	}
+	_ = f.SetRowStyle(sheet, 1, 1, boldStyle)
+
+	loc := user.Location()
+	for i, n := range notes {
+		row := i + 2
+		status := "Active"
+		if n.ArchivedAt != nil {
+			status = "Archived"
+		}
+		pinned := ""
+		if n.Pinned {
+			pinned = "Yes"
+		}
+		values := []any{
+			i + 1,
+			n.CreatedAt.In(loc).Format("2006-01-02 15:04"),
+			status,
+			pinned,
+			SanitizeCSVCell(formatExportTags(n.TagList())),
+			SanitizeCSVCell(n.Body),
+		}
+		for col, v := range values {
+			cell, _ := excelize.CoordinatesToCellName(col+1, row)
+			if strVal, ok := v.(string); ok {
+				_ = f.SetCellStr(sheet, cell, strVal)
+			} else {
+				_ = f.SetCellValue(sheet, cell, v)
+			}
+		}
+	}
+	return nil
+}
+
+func buildExcelBuffer(user *model.User, transactions []model.Transaction, notes []model.Note) (*bytes.Buffer, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 
@@ -272,6 +361,12 @@ func buildExcelBuffer(user *model.User, transactions []model.Transaction) (*byte
 			} else {
 				_ = f.SetCellValue(sheet, cell, v)
 			}
+		}
+	}
+
+	if len(notes) > 0 {
+		if err := addNotesSheet(f, user, notes, boldStyle); err != nil {
+			return nil, err
 		}
 	}
 

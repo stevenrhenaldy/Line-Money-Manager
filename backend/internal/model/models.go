@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/datatypes"
+	"gorm.io/gorm"
 )
 
 type TransactionType int16
@@ -373,4 +374,39 @@ type DebtPayment struct {
 	Date      time.Time `gorm:"type:date;not null" json:"date"`
 	Note      string    `gorm:"type:text;not null;default:''" json:"note"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+const (
+	NoteSourceWeb  = "web"
+	NoteSourceChat = "chat"
+
+	NoteViewActive   = "active"
+	NoteViewArchived = "archived"
+	NoteViewTrash    = "trash"
+)
+
+// Note is a short personal note. Archived notes have ArchivedAt set; notes in
+// Trash have DeletedAt set (GORM soft delete, so default queries skip them).
+type Note struct {
+	ID         uint64         `gorm:"primaryKey" json:"id"`
+	UserID     uint64         `gorm:"not null" json:"user_id"`
+	Body       string         `gorm:"type:text;not null" json:"body"`
+	Tags       datatypes.JSON `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
+	Pinned     bool           `gorm:"not null;default:false" json:"pinned"`
+	ArchivedAt *time.Time     `json:"archived_at"`
+	DeletedAt  gorm.DeletedAt `json:"deleted_at"`
+	Source     string         `gorm:"size:8;not null;default:'web'" json:"source"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+func (n *Note) TagList() []string {
+	if n == nil || len(n.Tags) == 0 {
+		return []string{}
+	}
+	var out []string
+	if err := json.Unmarshal(n.Tags, &out); err != nil || out == nil {
+		return []string{}
+	}
+	return out
 }

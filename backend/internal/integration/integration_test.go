@@ -89,7 +89,7 @@ func setupIntegrationEnv(t *testing.T) (*config.Config, *gorm.DB, *database.Cach
 	}
 
 	if err := db.WithContext(ctx).Exec(
-		"TRUNCATE TABLE debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
+		"TRUNCATE TABLE notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages RESTART IDENTITY CASCADE",
 	).Error; err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.WithContext(ctx).Exec(
-		"DROP TABLE IF EXISTS schema_migrations, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
+		"DROP TABLE IF EXISTS schema_migrations, notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("drop tables: %v", err)
 	}
@@ -181,6 +181,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"013_whole_unit_currencies.sql",
 		"014_ledger_hide_cents.sql",
 		"015_user_chat_menu.sql",
+		"016_notes.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)

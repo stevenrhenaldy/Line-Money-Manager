@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"fmt"
 	"strings"
@@ -183,7 +184,7 @@ func TestBuildExcelBufferSanitizesFormulas(t *testing.T) {
 		},
 	}
 
-	buf, err := buildExcelBuffer(user, txs)
+	buf, err := buildExcelBuffer(user, txs, nil)
 	if err != nil {
 		t.Fatalf("buildExcelBuffer failed: %v", err)
 	}
@@ -208,5 +209,144 @@ func TestBuildExcelBufferSanitizesFormulas(t *testing.T) {
 	}
 	if noteCell != "'@SUM(A1)" {
 		t.Fatalf("D2 = %q, want '@SUM(A1)", noteCell)
+	}
+}
+
+// fakeNoteExportSource returns notes for each view and records the calls it got.
+type fakeNoteExportSource struct {
+	active   []model.Note
+	archived []model.Note
+	views    []string
+	tags     []string
+}
+
+func (f *fakeNoteExportSource) List(_ context.Context, _ uint64, view, _, tag string, offset, limit int) ([]model.Note, error) {
+	f.views = append(f.views, view)
+	f.tags = append(f.tags, tag)
+	src := f.active
+	if view == model.NoteViewArchived {
+		src = f.archived
+	}
+	if offset >= len(src) {
+		return nil, nil
+	}
+	end := offset + limit
+	if end > len(src) {
+		end = len(src)
+	}
+	return src[offset:end], nil
+}
+
+func TestLoadExportNotesActiveAndArchivedOnly(t *testing.T) {
+	src := &fakeNoteExportSource{
+		active:   []model.Note{{ID: 1, Body: "active one"}},
+		archived: []model.Note{{ID: 2, Body: "archived one"}},
+	}
+	svc := &ExportService{}
+	svc.SetNoteRepository(src)
+
+	notes, err := svc.loadExportNotes(context.Background(), 5, "")
+	if err != nil {
+		t.Fatalf("loadExportNotes: %v", err)
+	}
+	if len(notes) != 2 || notes[0].ID != 1 || notes[1].ID != 2 {
+		t.Fatalf("notes = %+v, want active then archived", notes)
+	}
+	for _, v := range src.views {
+		if v == model.NoteViewTrash {
+			t.Fatalf("trash must not be exported, views=%v", src.views)
+		}
+	}
+}
+
+func TestLoadExportNotesPagesThroughLargeSets(t *testing.T) {
+	many := make([]model.Note, exportNotePage+3)
+	for i := range many {
+		many[i] = model.Note{ID: uint64(i + 1), Body: "n"}
+	}
+	src := &fakeNoteExportSource{active: many}
+	svc := &ExportService{}
+	svc.SetNoteRepository(src)
+
+	notes, err := svc.loadExportNotes(context.Background(), 5, "tokyo")
+	if err != nil {
+		t.Fatalf("loadExportNotes: %v", err)
+	}
+	if len(notes) != len(many) {
+		t.Fatalf("got %d notes, want %d (all pages)", len(notes), len(many))
+	}
+	for _, tag := range src.tags {
+		if tag != "tokyo" {
+			t.Fatalf("tag filter not passed through, tags=%v", src.tags)
+		}
+	}
+}
+
+func TestLoadExportNotesWithoutRepositoryIsEmpty(t *testing.T) {
+	svc := &ExportService{}
+	notes, err := svc.loadExportNotes(context.Background(), 5, "")
+	if err != nil || notes != nil {
+		t.Fatalf("without a note source, want no notes and no error, got %v %v", notes, err)
+	}
+}
+
+func TestBuildExcelBufferNotesSheet(t *testing.T) {
+	user := &model.User{
+		DisplayName: "Alice",
+		Currency:    &model.Currency{Code: "USD", Symbol: "$", Decimals: 2},
+	}
+	archivedAt := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	notes := []model.Note{
+		{ID: 1, Body: "=HYPERLINK(\"evil\")\nsecond line", Tags: []byte(`["trip"]`), Pinned: true,
+			CreatedAt: time.Date(2026, 3, 15, 10, 30, 0, 0, time.UTC)},
+		{ID: 2, Body: "old packing list", ArchivedAt: &archivedAt,
+			CreatedAt: time.Date(2026, 2, 1, 8, 0, 0, 0, time.UTC)},
+	}
+
+	buf, err := buildExcelBuffer(user, nil, notes)
+	if err != nil {
+		t.Fatalf("buildExcelBuffer: %v", err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatalf("open xlsx: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	want := map[string]string{
+		"F2": "'=HYPERLINK(\"evil\")\nsecond line",
+		"C2": "Active",
+		"D2": "Yes",
+		"E2": "#trip",
+		"C3": "Archived",
+		"F3": "old packing list",
+		"B2": "2026-03-15 10:30",
+	}
+	for cell, value := range want {
+		got, err := f.GetCellValue("Notes", cell)
+		if err != nil {
+			t.Fatalf("get %s: %v", cell, err)
+		}
+		if got != value {
+			t.Errorf("Notes!%s = %q, want %q", cell, got, value)
+		}
+	}
+}
+
+func TestBuildExcelBufferNoNotesNoSheet(t *testing.T) {
+	user := &model.User{Currency: &model.Currency{Code: "USD", Symbol: "$", Decimals: 2}}
+	buf, err := buildExcelBuffer(user, nil, nil)
+	if err != nil {
+		t.Fatalf("buildExcelBuffer: %v", err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatalf("open xlsx: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+	for _, name := range f.GetSheetList() {
+		if name == "Notes" {
+			t.Fatalf("Notes sheet should be left out when there are no notes")
+		}
 	}
 }

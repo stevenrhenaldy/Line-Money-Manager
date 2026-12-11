@@ -499,3 +499,33 @@ type RecordDebtPaymentRequest struct {
 	Date      string  `json:"date"`
 	Note      string  `json:"note" binding:"max=500"`
 }
+
+type NoteItem struct {
+	ID         uint64   `json:"id"`
+	Body       string   `json:"body"`
+	Tags       []string `json:"tags"`
+	Pinned     bool     `json:"pinned"`
+	ArchivedAt *string  `json:"archived_at"`
+	DeletedAt  *string  `json:"deleted_at"`
+	PurgeAt    *string  `json:"purge_at"`
+	Source     string   `json:"source"`
+	CreatedAt  string   `json:"created_at"`
+	UpdatedAt  string   `json:"updated_at"`
+}
+
+type NoteListResponse struct {
+	Notes      []NoteItem `json:"notes"`
+	NextCursor *string    `json:"next_cursor"`
+}
+
+type CreateNoteRequest struct {
+	Body string   `json:"body"`
+	Tags []string `json:"tags"`
+}
+
+// UpdateNoteRequest uses pointers so a missing field is told apart from an empty one.
+type UpdateNoteRequest struct {
+	Body   *string   `json:"body"`
+	Tags   *[]string `json:"tags"`
+	Pinned *bool     `json:"pinned"`
+}

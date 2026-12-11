@@ -43,6 +43,7 @@ type Dependencies struct {
 	MerchantRuleCtrl *controller.MerchantRuleController
 	DebtCtrl         *controller.DebtController
 	LedgerCtrl       *controller.LedgerController
+	NoteCtrl         *controller.NoteController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -166,6 +167,19 @@ func NewRouter(deps Dependencies) *gin.Engine {
 						middleware.RateLimit(deps.Cache, "invoices_check", 30, time.Minute, middleware.KeyByUserOrIP),
 						deps.InvoiceCtrl.CheckLottery,
 					)
+				}
+				if deps.NoteCtrl != nil {
+					jsonProtected.GET("/notes", deps.NoteCtrl.List)
+					jsonProtected.POST("/notes", deps.NoteCtrl.Create)
+					// "/notes/trash" (static) and "/notes/:id" (param) share DELETE; gin
+					// matches the static segment first, so both routes work.
+					jsonProtected.DELETE("/notes/trash", deps.NoteCtrl.EmptyTrash)
+					jsonProtected.PUT("/notes/:id", deps.NoteCtrl.Update)
+					jsonProtected.POST("/notes/:id/archive", deps.NoteCtrl.Archive)
+					jsonProtected.POST("/notes/:id/unarchive", deps.NoteCtrl.Unarchive)
+					jsonProtected.DELETE("/notes/:id", deps.NoteCtrl.Delete)
+					jsonProtected.POST("/notes/:id/restore", deps.NoteCtrl.Restore)
+					jsonProtected.DELETE("/notes/:id/permanent", deps.NoteCtrl.DeletePermanent)
 				}
 				if deps.DebtCtrl != nil {
 					jsonProtected.GET("/debts", deps.DebtCtrl.List)
