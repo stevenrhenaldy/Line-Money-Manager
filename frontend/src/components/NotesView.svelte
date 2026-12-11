@@ -1,10 +1,22 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { ApiError, emptyNoteTrash, getNotes } from '../lib/api';
+  import {
+    ApiError,
+    archiveNote,
+    deleteNote,
+    deleteNotePermanently,
+    emptyNoteTrash,
+    getNotes,
+    restoreNote,
+    unarchiveNote,
+    updateNote,
+  } from '../lib/api';
   import { t } from '../lib/i18n';
-  import { takeNoteNotice, TRASH_RETENTION_DAYS, uniqueTags } from '../lib/notes';
+  import { noteViewOf, takeNoteNotice, TRASH_RETENTION_DAYS, uniqueTags } from '../lib/notes';
   import type { AuthUser, Note, NoteView } from '../lib/types';
+  import type { SwipeAction } from '../lib/swipe';
   import ConfirmModal from './ConfirmModal.svelte';
+  import SwipeRow from './SwipeRow.svelte';
   import NoteItem from './notes/NoteItem.svelte';
 
   interface Props {
@@ -41,6 +53,20 @@
   let actionError = $state('');
   let confirmEmpty = $state(false);
   let confirmBusy = $state(false);
+  /** The note just moved to Trash from this list, and where it was, so Undo can put it back. */
+  let undo = $state<{ note: Note; index: number } | null>(null);
+  /** The note waiting for the "Delete forever" confirmation. */
+  let pendingForever = $state<Note | null>(null);
+  let foreverBusy = $state(false);
+
+  /** 24 by 24 stroke icon paths for the swipe buttons. */
+  const ICON = {
+    pin: 'M8 3h8l-1.5 6 2.5 3.5h-14L9.5 9zM12 12.5V21',
+    archive: 'M3 7h18v4H3zM5 11v9h14v-9M10 15h4',
+    unarchive: 'M3 7h18v4H3zM5 11v9h14v-9M12 16v-5M9.5 13.5 12 11l2.5 2.5',
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+    restore: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+  } as const;
 
   const hasFilters = $derived(searchText.trim() !== '' || tag !== '');
 
@@ -153,6 +179,196 @@
   function clearMessages(): void {
     successMessage = '';
     actionError = '';
+    undo = null;
+  }
+
+  /** Takes a note out of the list in place; returns where it was, for Undo. */
+  function removeNote(id: string): { note: Note; index: number } | null {
+    const index = notes.findIndex((n) => n.id === id);
+    if (index === -1) {
+      return null;
+    }
+    const note = notes[index];
+    notes = notes.filter((n) => n.id !== id);
+    return { note, index };
+  }
+
+  /** Runs a note action; a failure goes to the page's error alert and returns false. */
+  async function attempt(action: () => Promise<unknown>): Promise<boolean> {
+    clearMessages();
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      actionError = handleError(err, 'notes.actionError');
+      return false;
+    }
+  }
+
+  async function togglePinRow(note: Note): Promise<void> {
+    const pinned = !note.pinned;
+    clearMessages();
+    let updated: Note;
+    try {
+      updated = await updateNote(note.id, { pinned });
+    } catch (err) {
+      actionError = handleError(err, 'notes.actionError');
+      return;
+    }
+    const rest = notes.filter((n) => n.id !== note.id);
+    if (pinned) {
+      // A newly pinned note goes to the top of the list.
+      notes = [updated, ...rest];
+    } else {
+      // An unpinned note drops to the top of the unpinned notes.
+      const at = rest.findIndex((n) => !n.pinned);
+      const next = [...rest];
+      next.splice(at === -1 ? rest.length : at, 0, updated);
+      notes = next;
+    }
+    successMessage = t(lang, pinned ? 'notes.pinDone' : 'notes.unpinDone');
+  }
+
+  async function archiveRow(note: Note): Promise<void> {
+    if (await attempt(() => archiveNote(note.id))) {
+      removeNote(note.id);
+      successMessage = t(lang, 'notes.archived');
+    }
+  }
+
+  async function unarchiveRow(note: Note): Promise<void> {
+    if (await attempt(() => unarchiveNote(note.id))) {
+      removeNote(note.id);
+      successMessage = t(lang, 'notes.unarchived');
+    }
+  }
+
+  /** Moves a note to Trash. It needs no confirmation because Undo is offered. */
+  async function trashRow(note: Note): Promise<void> {
+    if (await attempt(() => deleteNote(note.id))) {
+      undo = removeNote(note.id);
+      successMessage = t(lang, 'notes.trashed');
+    }
+  }
+
+  async function restoreRow(note: Note): Promise<void> {
+    if (await attempt(() => restoreNote(note.id))) {
+      removeNote(note.id);
+      successMessage = t(lang, 'notes.restored');
+    }
+  }
+
+  /** Puts back the note Undo refers to; it returns to the list it came from if that list is open. */
+  async function undoTrash(): Promise<void> {
+    const entry = undo;
+    if (!entry) {
+      return;
+    }
+    clearMessages();
+    let restored: Note;
+    try {
+      restored = await restoreNote(entry.note.id);
+    } catch (err) {
+      actionError = handleError(err, 'notes.actionError');
+      return;
+    }
+    if (noteViewOf(restored) === tab && !notes.some((n) => n.id === restored.id)) {
+      const next = [...notes];
+      next.splice(Math.min(entry.index, next.length), 0, restored);
+      notes = next;
+    }
+    successMessage = t(lang, 'notes.restored');
+  }
+
+  async function deleteForever(): Promise<void> {
+    const note = pendingForever;
+    if (!note) {
+      return;
+    }
+    foreverBusy = true;
+    clearMessages();
+    try {
+      await deleteNotePermanently(note.id);
+      removeNote(note.id);
+      successMessage = t(lang, 'notes.deleted');
+    } catch (err) {
+      actionError = handleError(err, 'notes.actionError');
+    } finally {
+      pendingForever = null;
+      foreverBusy = false;
+    }
+  }
+
+  function trashAction(note: Note): SwipeAction {
+    return {
+      id: 'delete',
+      label: t(lang, 'notes.delete'),
+      tone: 'error',
+      icon: ICON.trash,
+      onSelect: () => void trashRow(note),
+    };
+  }
+
+  /** Swipe buttons for one row, by tab. The ⋯ menu offers the same actions. */
+  function rowActions(note: Note): { left: SwipeAction[]; right: SwipeAction[] } {
+    switch (tab) {
+      case 'archived':
+        return {
+          left: [],
+          right: [
+            {
+              id: 'unarchive',
+              label: t(lang, 'notes.unarchive'),
+              tone: 'neutral',
+              icon: ICON.unarchive,
+              onSelect: () => void unarchiveRow(note),
+            },
+            trashAction(note),
+          ],
+        };
+      case 'trash':
+        return {
+          left: [],
+          right: [
+            {
+              id: 'restore',
+              label: t(lang, 'notes.restore'),
+              tone: 'primary',
+              icon: ICON.restore,
+              onSelect: () => void restoreRow(note),
+            },
+            {
+              id: 'deleteForever',
+              label: t(lang, 'notes.deleteForever'),
+              tone: 'error',
+              icon: ICON.trash,
+              onSelect: () => (pendingForever = note),
+            },
+          ],
+        };
+      default:
+        return {
+          left: [
+            {
+              id: 'pin',
+              label: t(lang, note.pinned ? 'notes.unpin' : 'notes.pin'),
+              tone: 'info',
+              icon: ICON.pin,
+              onSelect: () => void togglePinRow(note),
+            },
+          ],
+          right: [
+            {
+              id: 'archive',
+              label: t(lang, 'notes.archive'),
+              tone: 'neutral',
+              icon: ICON.archive,
+              onSelect: () => void archiveRow(note),
+            },
+            trashAction(note),
+          ],
+        };
+    }
   }
 
   async function emptyTrash(): Promise<void> {
@@ -219,7 +435,12 @@
 </div>
 
 {#if successMessage}
-  <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="status">{successMessage}</div>
+  <div class="alert alert-success alert-soft flex items-center justify-between gap-2 text-sm py-2 mb-4" role="status">
+    <span>{successMessage}</span>
+    {#if undo}
+      <button type="button" class="btn btn-ghost btn-sm" onclick={undoTrash}>{t(lang, 'notes.undo')}</button>
+    {/if}
+  </div>
 {/if}
 
 {#if actionError}
@@ -288,8 +509,11 @@
 {:else}
   <ul class="flex flex-col gap-3" aria-label={t(lang, 'notes.title')}>
     {#each notes as note (note.id)}
+      {@const actions = rowActions(note)}
       <li>
-        <NoteItem {note} view={tab} {lang} timeZone={user.timezone} />
+        <SwipeRow leftActions={actions.left} rightActions={actions.right} moreLabel={t(lang, 'notes.moreActions')}>
+          <NoteItem {note} view={tab} {lang} timeZone={user.timezone} />
+        </SwipeRow>
       </li>
     {/each}
   </ul>
@@ -315,4 +539,19 @@
   busy={confirmBusy}
   onCancel={hideConfirm}
   onConfirm={emptyTrash}
+/>
+
+<ConfirmModal
+  open={pendingForever !== null}
+  {lang}
+  title={t(lang, 'notes.permanentModalTitle')}
+  body={t(lang, 'notes.permanentConfirm')}
+  confirmLabel={t(lang, 'notes.deleteForever')}
+  busy={foreverBusy}
+  onCancel={() => {
+    if (!foreverBusy) {
+      pendingForever = null;
+    }
+  }}
+  onConfirm={deleteForever}
 />

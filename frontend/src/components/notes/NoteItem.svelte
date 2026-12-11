@@ -17,13 +17,13 @@
   const countdown = $derived(note.purge_at ? trashCountdown(note.purge_at, new Date()) : null);
 </script>
 
-<!-- The whole card is one link to the note's page, so it works with the keyboard too. -->
+<!-- The whole card is one link to the note's page, so it works with the keyboard too. Inside SwipeRow, which draws the card and the ⋯ button. -->
 <a
   href="#/notes/{note.id}"
-  class="card bg-base-100 shadow-sm block transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+  class="block rounded-box p-4 pe-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
   aria-labelledby="note-title-{note.id}"
 >
-  <div class="p-4">
+  <div>
     <div class="flex items-start justify-between gap-2">
       <h2 id="note-title-{note.id}" class="font-semibold break-words min-w-0 line-clamp-2">{parts.title}</h2>
       {#if view === 'active' && note.pinned}
