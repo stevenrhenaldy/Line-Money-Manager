@@ -7,7 +7,7 @@ expenses today, and find them again in the web app. Examples:
 
 ```
 note call the landlord about the deposit
-# passport renewal opens on the 15th
+note: passport renewal opens on the 15th
 catatan beli hadiah ultah mama
 筆記 下週三 牙醫 3:30
 ```
@@ -33,16 +33,16 @@ space or a line break and some text:
 | English | `note`, `notes:`, `!note`, `/note` |
 | Indonesian | `catat`, `catatan` |
 | Chinese | `筆記`, `記事`, `备忘`, `備忘` |
-| Symbol | `#` followed by a space, e.g. `# buy stamps` |
 
 - Matching ignores letter case, and a colon after the word is allowed
   (`Note: ...`, `catatan: ...`).
 - The trigger word is removed; the rest, trimmed, is the note.
-- **`#` needs a space after it.** `#groceries 150` stays an expense tagged
-  `groceries`, as it is today. Only `# groceries 150` is a note. The help
-  text must show this difference clearly.
-- `note` on its own, or `#` alone, replies with a short hint on how to write
-  a note instead of saving an empty one.
+- **No `#` trigger.** `#` keeps meaning a tag, so `#groceries 150` stays an
+  expense tagged `groceries`, as it is today. A `# ` (hash and space) trigger
+  was considered and dropped: it is too easy to type by accident in place of
+  a `#tag`, and the mistake would silently turn an expense into a note.
+- A trigger word on its own (`note`) replies with a short hint on how to
+  write a note instead of saving an empty one.
 
 ### Where it sits in the parser order
 
@@ -90,6 +90,8 @@ After saving, reply with a small Flex card in the existing style (see
 - Header: "Note saved" with the first line of the note.
 - Tags as pills, if any.
 - Buttons: **Undo** (deletes the note) and **Open notes** (LIFF `#/notes`).
+- Undo does not expire. It only deletes that one note, so it is safe at any
+  time; if the note was already deleted, it replies "already removed".
 
 New commands:
 
@@ -97,6 +99,9 @@ New commands:
 |---|---|
 | `notes`, `!notes`, `/notes`, `catatan saya`, `我的筆記` | Shows the five most recent notes, pinned first, with an "Open notes" button |
 | `notes <word>` | Searches notes for that word or `#tag` and shows up to five matches |
+
+To keep the card short, each note in these lists shows only its first line,
+cut to one line with "…". The full text is in the web app.
 
 All replies are in the user's language (en, zh-TW, id), like the rest of the
 bot.
@@ -143,9 +148,9 @@ bot.
 ## Work breakdown
 
 1. **Parser:** `ParseNoteCommand` in `internal/service/bot/note_parser.go`,
-   with table tests for every trigger and language, `#` with and without a
-   space, empty notes, multi-line notes and the 2,000-character limit, plus a
-   test showing `#coffee 85` still parses as an expense.
+   with table tests for every trigger and language, empty notes, multi-line
+   notes and the 2,000-character limit, plus tests showing `#coffee 85` and
+   `# coffee 85` are not notes and `#coffee 85` still parses as an expense.
 2. **Storage:** migration `016_notes.sql`, `model.Note`, `NoteRepository` with
    owner-scoped queries, and tests.
 3. **Bot:** dispatch order change in `handleTextMessage`, the saved card,
@@ -156,10 +161,8 @@ bot.
 5. **Web app:** `#/notes` page, navbar entry, i18n strings and Help section.
 6. **Export and docs:** notes in the export, README and the bot help message.
 
-## Open questions
+## Decisions
 
-- Should Undo on the card expire (e.g. after 10 minutes), or always work
-  while the note exists?
-- Is `#<space>` too easy to type by accident in place of `#tag`? If it causes
-  mistakes, drop it and keep only the word triggers.
-- Should the chat list show five or ten notes?
+- Undo on the saved card never expires (it only deletes that note).
+- No `# ` trigger; `#` always means a tag.
+- Chat lists show five notes, one line each.

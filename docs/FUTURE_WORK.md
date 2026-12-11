@@ -55,6 +55,6 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
 - Dedicated `debts` + `debt_payments` ledger (`010_debts_iou_ledger.sql`), LINE bot quick prompts (`lent`/`borrowed`, `借出`/`借入`, `pinjamkan`/`pinjam`, `!debts`, `paid`/`settled`), and `#/debts` LIFF view are implemented.
 
 ## 4. Note-taking from the LINE chat
-- Save quick notes by starting a message with `note`, `catatan`, `筆記` or `# ` (hash and a space), then list, search, tag, pin and edit them in a new `#/notes` page.
+- Save quick notes by starting a message with `note`, `catatan` or `筆記`, then list, search, tag, pin and edit them in a new `#/notes` page.
 - Notes never create transactions or IOUs, and `#tag 150` keeps working as a tagged expense.
 - Full plan, including what it should not do: [NOTETAKING_PLAN.md](NOTETAKING_PLAN.md). Work happens on the `v2-notetaking` branch.
