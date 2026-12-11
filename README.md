@@ -28,7 +28,7 @@
 - **Analytics & Shareable Summary Card:** 3M/6M/12M trend charts, category breakdown, cumulative cashflow, daily activity heatmap, day-of-week averages, top expenses, and one-click PNG/text summary card export.
 - **Monthly Budgets & Silent Recurring Rules:** Overall and per-category monthly budgets with inline reply alerts (zero push messages) and timezone-aware recurring transactions.
 - **Taiwan e-Invoice Lottery & 載具 CSV Import:** Automatic MOF draw number syncing, countdown to the next draw when unpublished, and carrier CSV import (supports official `M|`/`D|` format and standard itemized CSVs) with duplicate skipping.
-- **Notes from Chat:** Start a message with `note`, `nb`, `catatan` or `筆記` to save a note, with `#tags`, multi-line text, an inline **Undo**, and `notes` / `catatanku` to list or search. The **Notes** page adds pin, archive, tag filter, and a **Trash** that keeps deleted notes for 7 days before automatic cleanup.
+- **Notes from Chat:** Start a message with `note`, `nb`, `catatan` or `筆記` to save a note, with `#tags`, multi-line text, an inline **Undo**, and `notes` / `catatanku` to list or search. The **Notes** list opens each note on its own page (like transactions and IOUs) with pin, archive, tag filter, and a **Trash** that keeps deleted notes for 7 days before automatic cleanup.
 - **Multi-Format Exports:** Generate and download or email **Excel (`.xlsx`)**, **CSV**, and **PDF statements** featuring the Money Manager logo, color-coded summary cards, proportional Latin + Traditional Chinese (`CJK`) fonts, and wrapped multi-line notes.
 - **Multi-Language, Dark Mode & Privacy:** Full **English**, **繁體中文 (`zh-TW`)**, and **Bahasa Indonesia (`id`)** support, dark mode toggle, and a Dashboard **Hide Amounts** privacy toggle.
 
@@ -50,9 +50,9 @@
 | ![Share Card Modal](docs/screenshots/share-card.png) | ![Taiwan e-Invoice Lottery](docs/screenshots/invoices.png) |
 
 ### Notes, Archive & Trash
-| Notes (Light Mode) | Trash (Dark Mode) |
+| Notes List (Light Mode) | Note Page (Dark Mode) |
 | :---: | :---: |
-| <img src="docs/screenshots/notes-light.png" alt="Notes page" width="320"> | <img src="docs/screenshots/notes-trash-dark.png" alt="Notes Trash" width="320"> |
+| <img src="docs/screenshots/notes-light.png" alt="Notes list" width="320"> | <img src="docs/screenshots/notes-note-dark.png" alt="Note page" width="320"> |
 
 ---
 
@@ -227,6 +227,7 @@ catatan beli hadiah ultah mama
 | `POST` | `/api/v1/invoices/check` | Bearer JWT | Check invoices against winning draw numbers |
 | `POST` | `/api/v1/invoices/import-csv` | Bearer JWT | Import Taiwan e-invoice CSV |
 | `GET` | `/api/v1/notes` | Bearer JWT | List notes (`?view=active\|archived\|trash&q=&tag=&cursor=&limit=`) |
+| `GET` | `/api/v1/notes/:id` | Bearer JWT | Get one note by UUID (any state, including Trash) |
 | `POST` | `/api/v1/notes` | Bearer JWT | Create note |
 | `PUT` | `/api/v1/notes/:id` | Bearer JWT | Update note text, tags or pin |
 | `POST` | `/api/v1/notes/:id/archive` | Bearer JWT | Archive note |

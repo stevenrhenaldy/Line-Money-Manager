@@ -82,7 +82,7 @@ New migration `016_notes.sql`:
 
 | Column | Notes |
 |---|---|
-| `id` | primary key |
+| `id` | UUID primary key, random (`gen_random_uuid()`), so the number of notes is not exposed |
 | `user_id` | owner, indexed, deleted with the account (`ON DELETE CASCADE`) |
 | `body` | the text, up to 2,000 characters |
 | `tags` | JSON array: `#hashtags` from the text plus tags added by hand (see Tags) |
@@ -107,7 +107,7 @@ After saving, reply with a small Flex card in the existing style (see
 - Header: "Note saved" with the first line of the note.
 - Tags as pills, if any.
 - Buttons: **Undo** (moves the note to Trash) and **Open notes** (LIFF
-  `#/notes`).
+  `#/notes/<id>`, the note's own page).
 - Undo does not expire. It only moves that one note to Trash, where it can
   still be restored for 7 days; if the note is already in Trash or gone, it
   replies "already removed".
@@ -176,14 +176,18 @@ included in the export.
 ## Web app
 
 - New page `#/notes` in the navbar menu, with three tabs: **Notes**,
-  **Archive** and **Trash**.
+  **Archive** and **Trash** (`#/notes?tab=archive` and `?tab=trash` open them).
   - Notes: newest first and pinned on top, with a search box and a tag filter.
-  - A text box at the top of Notes to add a note, with the tag input.
-  - Inline edit, pin/unpin, archive and delete on each note.
-  - Archive: unarchive and delete.
-  - Trash: restore, delete forever and Empty trash, with the days left shown.
+  - A **+ New note** button opens `#/notes/new`.
+  - Each note is a card that links to its own page `#/notes/<id>`.
+  - The note page (`NoteForm`) edits the text and tags, pins/unpins, archives
+    and moves the note to Trash. Back returns to the tab the note is in.
+  - Archive: unarchive and delete, from the note page.
+  - Trash: the note page is read-only, with restore and delete forever; the
+    list has Empty trash and the days left shown.
 - API under `/api/v1/notes`:
   - `GET` with `view` (`active`, `archived`, `trash`), `q`, `tag`, `cursor`
+  - `GET /:id` (any state, including Trash; a malformed or foreign id is a 404)
   - `POST`, `PUT /:id` (text, tags, pinned)
   - `POST /:id/archive`, `POST /:id/unarchive`
   - `DELETE /:id` (to Trash), `POST /:id/restore`
