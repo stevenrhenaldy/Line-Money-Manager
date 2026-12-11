@@ -73,10 +73,15 @@ New migration `016_notes.sql`:
 | `id` | primary key |
 | `user_id` | owner, indexed, deleted with the account (`ON DELETE CASCADE`) |
 | `body` | the text, up to 2,000 characters |
-| `tags` | JSON array, from `textutil.ExtractHashtags` (same as transactions) |
+| `tags` | JSON array: `#hashtags` from the text plus tags added by hand (see Tags) |
 | `pinned` | boolean, for keeping a few notes at the top |
+| `archived_at` | set when archived, empty otherwise |
+| `deleted_at` | set when moved to Trash (GORM soft delete), empty otherwise |
 | `source` | `chat` or `web` |
 | `created_at`, `updated_at` | `created_at` is shown in the user's timezone |
+
+Index on `(user_id, deleted_at, archived_at)` so the three views (Notes,
+Archive, Trash) stay fast.
 
 Notes belong to the user, not to a ledger: a note like "call the landlord"
 isn't tied to the Personal or Travel ledger. If ledger-specific notes turn out
@@ -89,9 +94,11 @@ After saving, reply with a small Flex card in the existing style (see
 
 - Header: "Note saved" with the first line of the note.
 - Tags as pills, if any.
-- Buttons: **Undo** (deletes the note) and **Open notes** (LIFF `#/notes`).
-- Undo does not expire. It only deletes that one note, so it is safe at any
-  time; if the note was already deleted, it replies "already removed".
+- Buttons: **Undo** (moves the note to Trash) and **Open notes** (LIFF
+  `#/notes`).
+- Undo does not expire. It only moves that one note to Trash, where it can
+  still be restored for 7 days; if the note is already in Trash or gone, it
+  replies "already removed".
 
 New commands:
 
@@ -101,20 +108,77 @@ New commands:
 | `notes <word>` | Searches notes for that word or `#tag` and shows up to five matches |
 
 To keep the card short, each note in these lists shows only its first line,
-cut to one line with "…". The full text is in the web app.
+cut to one line with "…". The full text is in the web app. Chat lists and
+search only show active notes, never archived or trashed ones.
 
 All replies are in the user's language (en, zh-TW, id), like the rest of the
 bot.
 
+## Archive and Trash
+
+A note can be in one of three places:
+
+| Place | Shown where | How it gets there | How it leaves |
+|---|---|---|---|
+| **Notes** | Web list, chat lists and search | New notes, Unarchive, Restore | Archive, Delete |
+| **Archive** | Web "Archive" tab only | Archive | Unarchive, Delete |
+| **Trash** | Web "Trash" tab only | Delete, chat Undo | Restore, Delete forever, automatic cleanup after 7 days |
+
+### Archive
+
+For notes that are done but worth keeping, such as an old trip packing list:
+they stay out of the way without the 7-day clock of Trash. Archiving also
+unpins the note. Archived notes are kept until the user deletes them, and are
+included in the export.
+
+### Trash
+
+- **Delete** never removes a note straight away: it moves it to Trash. Each
+  note in Trash shows "Deletes in N days" and a **Restore** button.
+- Restore puts the note back where it came from (Notes or Archive), with its
+  tags, pin and dates unchanged.
+- **Delete forever** (one note) and **Empty trash** (all of them) remove notes
+  immediately. Both ask for confirmation in the existing confirm modal and say
+  the action can't be undone.
+- **Automatic cleanup:** a background loop in `cmd/server/main.go`, like the
+  existing recurring-transactions loop, runs every hour and permanently
+  deletes notes that have been in Trash for more than 7 days. The 7 days are
+  a constant in one place (`NoteTrashRetention`), and the query is safe to
+  run on several servers at once.
+- Trashed notes are not in the export, and are removed with the account.
+
+## Tags
+
+- Tags come from two places: `#hashtags` in the text (as today for
+  transactions), and tags added or removed by hand in the web app.
+- Editing the note text adds any new `#hashtags` to its tags but never removes
+  tags on its own; tags are only removed by hand. This keeps one simple tag
+  list per note.
+- The web note editor uses the same tag input as the transaction form, with
+  the same rules (up to 10 tags, 32 characters each) and suggestions from the
+  user's existing tags, so a tag like `#tokyo-trip` can group both the trip's
+  expenses and its notes.
+- The Notes page has a tag filter, and `notes #tokyo-trip` in the chat lists
+  notes with that tag.
+
 ## Web app
 
-- New page `#/notes` in the navbar menu, with:
-  - A list, newest first and pinned on top, with a search box and a tag filter.
-  - A text box at the top to add a note.
-  - Inline edit, pin/unpin and delete (with the existing confirm modal).
-- API under `/api/v1/notes`: `GET` (with `q`, `tag`, `cursor`), `POST`,
-  `PUT /:id`, `DELETE /:id`, `POST /:id/pin`. Every query is filtered by the
-  signed-in user's ID, never by an ID from the request.
+- New page `#/notes` in the navbar menu, with three tabs: **Notes**,
+  **Archive** and **Trash**.
+  - Notes: newest first and pinned on top, with a search box and a tag filter.
+  - A text box at the top of Notes to add a note, with the tag input.
+  - Inline edit, pin/unpin, archive and delete on each note.
+  - Archive: unarchive and delete.
+  - Trash: restore, delete forever and Empty trash, with the days left shown.
+- API under `/api/v1/notes`:
+  - `GET` with `view` (`active`, `archived`, `trash`), `q`, `tag`, `cursor`
+  - `POST`, `PUT /:id` (text, tags, pinned)
+  - `POST /:id/archive`, `POST /:id/unarchive`
+  - `DELETE /:id` (to Trash), `POST /:id/restore`
+  - `DELETE /:id/permanent`, `DELETE /trash` (Empty trash)
+
+  Every query is filtered by the signed-in user's ID, never by an ID from the
+  request.
 - The Help page and the bot's `help` message gain a short "Notes" section.
 
 ## What it should not do
@@ -138,8 +202,9 @@ bot.
 
 ## Privacy and data
 
-- Notes are included in account deletion (cascade) and, as a separate sheet
-  or file, in the data export.
+- Notes, including archived and trashed ones, are removed with the account
+  (cascade). The export includes active and archived notes, as a separate
+  sheet or file.
 - Notes are not added to the Meilisearch transaction index. Search uses
   PostgreSQL `ILIKE` on the user's own notes, which is enough at this size. A
   `pg_trgm` index can come later if needed.
@@ -152,17 +217,25 @@ bot.
    notes and the 2,000-character limit, plus tests showing `#coffee 85` and
    `# coffee 85` are not notes and `#coffee 85` still parses as an expense.
 2. **Storage:** migration `016_notes.sql`, `model.Note`, `NoteRepository` with
-   owner-scoped queries, and tests.
-3. **Bot:** dispatch order change in `handleTextMessage`, the saved card,
+   owner-scoped queries for the three views, and tests.
+3. **Archive, Trash and cleanup:** archive/restore/delete-forever service
+   methods, the hourly cleanup loop, and tests that a note in Trash for 6 days
+   stays and one for 8 days is removed.
+4. **Bot:** dispatch order change in `handleTextMessage`, the saved card,
    Undo, and the `notes` list and search commands, with i18n strings in en,
    zh-TW and id.
-4. **API:** `NoteController` and routes, with request validation and tests
+5. **API:** `NoteController` and routes, with request validation and tests
    for ownership (user A can't read or change user B's notes).
-5. **Web app:** `#/notes` page, navbar entry, i18n strings and Help section.
-6. **Export and docs:** notes in the export, README and the bot help message.
+6. **Web app:** `#/notes` page with the three tabs and tag input, navbar
+   entry, i18n strings and Help section.
+7. **Export and docs:** notes in the export, README and the bot help message.
 
 ## Decisions
 
-- Undo on the saved card never expires (it only deletes that note).
+- Undo on the saved card never expires; it moves that note to Trash.
+- Deleting moves notes to Trash, restorable for 7 days, then removed
+  automatically. Users can also delete forever or empty Trash themselves.
+- Archive is included, for notes that are done but worth keeping.
+- Tags can be added and removed by hand, not only through `#hashtags`.
 - No `# ` trigger; `#` always means a tag.
 - Chat lists show five notes, one line each.
