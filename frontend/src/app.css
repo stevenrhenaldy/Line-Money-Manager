@@ -93,6 +93,14 @@
     --root-bg: var(--color-base-200);
   }
 
+  /* LINE's in-app browser shows white behind the page when it bounces past the top or
+     bottom, whatever the page colour, so stop the page itself from bouncing.
+     Scrollable areas inside the page (modals, lists) keep their own scrolling. */
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
   body {
     background-color: var(--color-base-200);
     color: var(--color-base-content);
