@@ -120,6 +120,7 @@ type Service struct {
 	merchantRules  MerchantRuleStore
 	debtStore      DebtStore
 	ledgerStore    LedgerStore
+	noteStore      NoteStore
 	richMenu       *richmenu.Linker
 	draftMu        sync.Mutex
 	receiptDrafts  map[string]ReceiptDraft
@@ -613,6 +614,12 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		}
 		return s.handleLedgerSwitch(ctx, e.ReplyToken, user, data)
 
+	case noteUndoAction:
+		if s.noteStore == nil {
+			return nil
+		}
+		return s.handleNoteUndo(ctx, e.ReplyToken, user, data)
+
 	case "undo_debt":
 		if s.debtStore == nil {
 			return nil
@@ -748,6 +755,17 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 
 	if isLiffSharedMessage(text) {
 		return nil
+	}
+
+	// Notes come before IOUs and quick entry, so "note lunch with joel 150" is not a 150 expense.
+	if s.noteStore != nil {
+		msgs, handled, err := s.noteTextMessages(ctx, user, text)
+		if err != nil {
+			return err
+		}
+		if handled {
+			return s.reply(replyToken, msgs...)
+		}
 	}
 
 	if s.debtStore != nil {

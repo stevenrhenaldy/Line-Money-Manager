@@ -88,6 +88,17 @@ func TestDumpFlexPreview(t *testing.T) {
 				ID: 2, Direction: model.DebtDirectionBorrowed, Counterparty: "Alice",
 				Amount: 1200, Date: "2026-12-08",
 			}, symbol, decimals, liffURL)},
+			{"note-saved", buildNoteSavedMessage(lang, &dto.NoteItem{
+				ID: 7, Body: "call the landlord about the deposit\nask about the 15th",
+				Tags: []string{"home", "rent", "todo", "urgent"},
+			}, liffURL)},
+			{"note-list", buildNoteListMessage(lang, NoteListCommand{}, &dto.NoteListResponse{
+				Notes: []dto.NoteItem{
+					{ID: 3, Body: "passport renewal opens on the 15th", Pinned: true},
+					{ID: 2, Body: "catatan beli hadiah ultah mama, dan kado untuk Joel minggu depan yang sangat panjang sekali"},
+					{ID: 1, Body: "call the landlord about the deposit\nsecond line"},
+				},
+			}, liffURL)},
 			{"debt-summary", buildDebtSummaryFlex(lang, &dto.DebtListResponse{
 				CurrencySymbol: symbol, CurrencyDecimals: decimals,
 				TotalOwedToYou: 1700, TotalYouOwe: 1200, NetBalance: 500,

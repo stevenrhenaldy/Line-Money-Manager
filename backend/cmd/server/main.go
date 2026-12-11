@@ -94,6 +94,7 @@ func main() {
 	recurringRepo := repository.NewRecurringRepository(db)
 	invoiceDrawRepo := repository.NewInvoiceDrawRepository(db)
 	debtRepo := repository.NewDebtRepository(db)
+	noteRepo := repository.NewNoteRepository(db)
 	ledgerRepo := repository.NewLedgerRepository(db)
 
 	merchantRuleRepo := repository.NewMerchantRuleRepository(db)
@@ -127,11 +128,13 @@ func main() {
 	}
 	txSvc.SetSearchService(searchSvc)
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	exportSvc.SetNoteRepository(noteRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
 	recurringSvc.SetSearchService(searchSvc)
 	debtSvc := service.NewDebtService(debtRepo, userRepo, txRepo, refRepo)
 	debtSvc.SetSearchService(searchSvc)
+	noteSvc := service.NewNoteService(noteRepo)
 	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
 	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
 	invoiceSvc.SetCategoryLister(refRepo)
@@ -152,6 +155,7 @@ func main() {
 	botSvc.SetBudgetChecker(budgetSvc)
 	botSvc.SetMerchantRuleService(merchantRuleSvc)
 	botSvc.SetDebtService(debtSvc)
+	botSvc.SetNoteService(noteSvc)
 	botSvc.SetLedgerService(ledgerSvc)
 
 	authCtrl := controller.NewAuthController(cfg, authSvc, userRepo, refRepo)
@@ -165,6 +169,7 @@ func main() {
 	invoiceCtrl := controller.NewInvoiceController(invoiceSvc)
 	merchantRuleCtrl := controller.NewMerchantRuleController(merchantRuleSvc)
 	debtCtrl := controller.NewDebtController(debtSvc)
+	noteCtrl := controller.NewNoteController(noteSvc)
 	ledgerCtrl := controller.NewLedgerController(ledgerSvc)
 
 	router := routes.NewRouter(routes.Dependencies{
@@ -183,6 +188,7 @@ func main() {
 		InvoiceCtrl:      invoiceCtrl,
 		MerchantRuleCtrl: merchantRuleCtrl,
 		DebtCtrl:         debtCtrl,
+		NoteCtrl:         noteCtrl,
 		LedgerCtrl:       ledgerCtrl,
 	})
 
@@ -229,6 +235,32 @@ func main() {
 	go func() {
 		defer wg.Done()
 		invoiceSyncer.RunScheduledSync(ctx)
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		runPurge := func() {
+			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			if n, err := noteSvc.PurgeExpired(runCtx, time.Now()); err != nil {
+				slog.Warn("expired notes cleanup failed", "error", err)
+			} else if n > 0 {
+				slog.Info("purged expired notes from trash", "count", n)
+			}
+		}
+
+		runPurge()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				runPurge()
+			}
+		}
 	}()
 
 	errCh := make(chan error, 1)

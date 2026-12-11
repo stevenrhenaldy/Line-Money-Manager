@@ -89,6 +89,18 @@ var requiredKeys = []string{
 	"debt_paid_reply",
 	"debt_settled_reply",
 	"debt_not_found_person",
+	"note_saved",
+	"note_empty_hint",
+	"note_too_long",
+	"note_undone",
+	"note_undo_not_found",
+	"note_open_notes",
+	"note_pinned",
+	"notes_list_title",
+	"notes_search_title",
+	"notes_list_empty",
+	"notes_search_empty",
+	"notes_list_more",
 }
 
 var seededCategories = []string{
