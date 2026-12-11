@@ -15,7 +15,7 @@
   import { t } from '../lib/i18n';
   import { shareTextMessage } from '../lib/liff';
   import type { AuthUser, DebtDirection, DebtItem } from '../lib/types';
-  import DebtConfirmModal from './debts/DebtConfirmModal.svelte';
+  import ConfirmModal from './ConfirmModal.svelte';
   import DebtPaymentsCard from './debts/DebtPaymentsCard.svelte';
 
   interface Props {
@@ -434,7 +434,7 @@
   </div>
 {/if}
 
-<DebtConfirmModal
+<ConfirmModal
   open={confirmAction !== null}
   {lang}
   title={t(lang, confirmAction === 'writeOff' ? 'debts.writeOffModalTitle' : 'debts.deleteModalTitle')}

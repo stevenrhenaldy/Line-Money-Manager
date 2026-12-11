@@ -1,4 +1,4 @@
-function resolveLocale(langCode = 'en'): string {
+export function resolveLocale(langCode = 'en'): string {
   if (langCode === 'zh-TW') {
     return 'zh-TW';
   }

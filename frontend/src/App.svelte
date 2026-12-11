@@ -23,6 +23,7 @@
     | { name: 'debts' }
     | { name: 'debtNew'; query: string }
     | { name: 'debtEdit'; id: number }
+    | { name: 'notes' }
     | { name: 'new' }
     | { name: 'edit'; id: number }
     | { name: 'export' }
@@ -43,6 +44,9 @@
     }
     if (clean === '/debts') {
       return { name: 'debts' };
+    }
+    if (clean === '/notes') {
+      return { name: 'notes' };
     }
     if (clean === '/transactions/new') {
       return { name: 'new' };
@@ -244,6 +248,16 @@
           </div>
         {:then { default: DebtsView }}
           <DebtsView {user} onUnauthorized={handleUnauthorized} />
+        {/await}
+      {:else if route.name === 'notes'}
+        {#await import('./components/NotesView.svelte')}
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
+          </div>
+        {:then { default: NotesView }}
+          <NotesView {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
         {#await import('./components/DebtForm.svelte')}

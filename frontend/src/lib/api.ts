@@ -26,6 +26,11 @@ import type {
   MerchantRuleItem,
   MonthlyTransactionsResponse,
   MonthlyTrendsResponse,
+  CreateNotePayload,
+  Note,
+  NoteListResponse,
+  NoteView,
+  UpdateNotePayload,
   ReceiptScanResult,
   RecordDebtPaymentPayload,
   UpdateDebtPayload,
@@ -604,4 +609,74 @@ export function setLineLedger(id: number): Promise<LedgerItem> {
   return request<LedgerItem>(`/api/v1/ledgers/${id}/line-default`, {
     method: 'POST',
   });
+}
+
+export interface NoteListParams {
+  view?: NoteView;
+  q?: string;
+  tag?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
+export function getNotes(params: NoteListParams = {}): Promise<NoteListResponse> {
+  const query = new URLSearchParams();
+  if (params.view) {
+    query.set('view', params.view);
+  }
+  if (params.q) {
+    query.set('q', params.q);
+  }
+  if (params.tag) {
+    query.set('tag', params.tag);
+  }
+  if (params.cursor) {
+    query.set('cursor', params.cursor);
+  }
+  if (params.limit !== undefined) {
+    query.set('limit', String(params.limit));
+  }
+  const suffix = query.toString();
+  return request<NoteListResponse>(suffix ? `/api/v1/notes?${suffix}` : '/api/v1/notes');
+}
+
+export function createNote(payload: CreateNotePayload): Promise<Note> {
+  return request<Note>('/api/v1/notes', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateNote(id: number, payload: UpdateNotePayload): Promise<Note> {
+  return request<Note>(`/api/v1/notes/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function archiveNote(id: number): Promise<Note> {
+  return request<Note>(`/api/v1/notes/${id}/archive`, { method: 'POST' });
+}
+
+export function unarchiveNote(id: number): Promise<Note> {
+  return request<Note>(`/api/v1/notes/${id}/unarchive`, { method: 'POST' });
+}
+
+/** Moves a note to Trash. */
+export function deleteNote(id: number): Promise<void> {
+  return request<void>(`/api/v1/notes/${id}`, { method: 'DELETE' });
+}
+
+export function restoreNote(id: number): Promise<Note> {
+  return request<Note>(`/api/v1/notes/${id}/restore`, { method: 'POST' });
+}
+
+/** Removes a note in Trash for good. */
+export function deleteNotePermanently(id: number): Promise<void> {
+  return request<void>(`/api/v1/notes/${id}/permanent`, { method: 'DELETE' });
+}
+
+/** Removes every note in Trash for good. */
+export function emptyNoteTrash(): Promise<{ deleted: number }> {
+  return request<{ deleted: number }>('/api/v1/notes/trash', { method: 'DELETE' });
 }

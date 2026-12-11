@@ -23,6 +23,7 @@
   } from '../lib/types';
   import LedgerField from './ledgers/LedgerField.svelte';
   import ReceiptScannerCard from './transactions/ReceiptScannerCard.svelte';
+  import TagInput from './TagInput.svelte';
 
   interface Props {
     user: AuthUser;
@@ -49,7 +50,6 @@
   let amount = $state('');
   let note = $state('');
   let tags = $state<string[]>([]);
-  let tagInput = $state('');
   let invoiceNumber = $state('');
   let scannedMerchant = $state('');
   let scannedSellerTaxID = $state('');
@@ -89,7 +89,6 @@
       amount = String(tx.amount);
       note = tx.note;
       tags = tx.tags ? [...tx.tags] : [];
-      tagInput = '';
       currencySymbol = tx.currency_symbol;
       originalLedgerId = tx.ledger_id ?? null;
       ledgerId = originalLedgerId;
@@ -152,7 +151,6 @@
       amount = '';
       note = '';
       tags = [];
-      tagInput = '';
       invoiceNumber = '';
       scannedMerchant = '';
       scannedSellerTaxID = '';
@@ -172,31 +170,6 @@
       type = nextType;
       categoryId = '';
     }
-  }
-
-  function addTagFromInput(): void {
-    const cleaned = tagInput
-      .trim()
-      .replace(/^#+/, '')
-      .toLowerCase()
-      .replace(/\s+/g, '-');
-    if (!cleaned || tags.includes(cleaned) || tags.length >= 10) {
-      tagInput = '';
-      return;
-    }
-    tags = [...tags, cleaned];
-    tagInput = '';
-  }
-
-  function handleTagKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' || event.key === ',') {
-      event.preventDefault();
-      addTagFromInput();
-    }
-  }
-
-  function removeTag(tag: string): void {
-    tags = tags.filter((item) => item !== tag);
   }
 
   function handleReceiptScanned(res: ReceiptScanResult): void {
@@ -489,44 +462,13 @@
             {t(lang, 'tx.tagsLabel')}
             <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
           </label>
-          <div class="join w-full">
-            <label class="input join-item flex-1">
-              <span class="opacity-60">#</span>
-              <input
-                id="tx-tags-input"
-                type="text"
-                class="grow"
-                maxlength="32"
-                placeholder={t(lang, 'tx.tagsPlaceholder')}
-                bind:value={tagInput}
-                onkeydown={handleTagKeydown}
-              />
-            </label>
-            <button
-              type="button"
-              class="btn join-item"
-              onclick={addTagFromInput}
-              disabled={!tagInput.trim() || tags.length >= 10}
-            >
-              {t(lang, 'tx.tagsAdd')}
-            </button>
-          </div>
-          {#if tags.length > 0}
-            <div class="flex flex-wrap gap-1 mt-2">
-              {#each tags as tag (tag)}
-                <span class="badge badge-soft badge-primary gap-1">
-                  #{tag}
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs btn-circle min-h-0 h-5 w-5 p-0"
-                    aria-label={`Remove ${tag}`}
-                    onclick={() => removeTag(tag)}
-                  >✕</button>
-                </span>
-              {/each}
-            </div>
-          {/if}
-          <span class="block text-xs text-base-content/60 mt-1">{t(lang, 'tx.tagsHint')}</span>
+          <TagInput
+            {lang}
+            id="tx-tags-input"
+            bind:tags
+            placeholder={t(lang, 'tx.tagsPlaceholder')}
+            hint={t(lang, 'tx.tagsHint')}
+          />
         </div>
 
         {#if !isEdit && isInLiffClient()}

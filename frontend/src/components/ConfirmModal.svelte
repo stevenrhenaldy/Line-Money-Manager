@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n';
+  import { t } from '../lib/i18n';
 
   interface Props {
     open: boolean;
@@ -41,14 +41,14 @@
   }}
 />
 
-<!-- Mirrors the delete-transaction modal in TransactionForm.svelte. -->
+<!-- Shared confirm dialog for destructive actions; mirrors the delete-transaction modal in TransactionForm.svelte. -->
 {#if open}
   <div
     class="modal modal-open modal-bottom sm:modal-middle"
     tabindex="-1"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="debtConfirmModalLabel"
+    aria-labelledby="confirmModalLabel"
     onclick={(e) => {
       if (e.target === e.currentTarget) {
         cancel();
@@ -62,7 +62,7 @@
   >
     <div class="modal-box">
       <div class="flex items-center justify-between gap-2 mb-3">
-        <h2 class="text-lg font-semibold" id="debtConfirmModalLabel">{title}</h2>
+        <h2 class="text-lg font-semibold" id="confirmModalLabel">{title}</h2>
         <button
           type="button"
           class="btn btn-ghost btn-circle text-lg"

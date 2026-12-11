@@ -13,7 +13,7 @@
 
   interface Props {
     user: AuthUser;
-    currentRoute: 'dashboard' | 'analytics' | 'debts' | 'new' | 'edit' | 'export' | 'invoices' | 'settings' | 'help';
+    currentRoute: 'dashboard' | 'analytics' | 'debts' | 'notes' | 'new' | 'edit' | 'export' | 'invoices' | 'settings' | 'help';
     ledgers: LedgerItem[];
     onSwitchLedger: (ledgerId: number) => Promise<void>;
     onLogout: () => void;
@@ -33,6 +33,7 @@
     [
       { route: 'dashboard', href: '#/', labelKey: 'nav.dashboard' },
       { route: 'debts', href: '#/debts', labelKey: 'nav.debts' },
+      { route: 'notes', href: '#/notes', labelKey: 'nav.notes' },
       { route: 'analytics', href: '#/analytics', labelKey: 'nav.analytics' },
       { route: 'invoices', href: '#/invoices', labelKey: 'nav.invoices' },
     ].filter((item) => isTwdUser || item.route !== 'invoices'),

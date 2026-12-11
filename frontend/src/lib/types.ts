@@ -487,3 +487,39 @@ export interface UpdateLedgerPayload {
   archived: boolean;
   hide_cents: boolean;
 }
+
+/** A note: free text with tags, kept in Notes, Archive or Trash. */
+export interface Note {
+  id: number;
+  body: string;
+  tags: string[];
+  pinned: boolean;
+  /** RFC3339; set when the note is archived. */
+  archived_at: string | null;
+  /** RFC3339; set while the note is in Trash. */
+  deleted_at: string | null;
+  /** deleted_at + 7 days while in Trash; null otherwise. */
+  purge_at: string | null;
+  source: 'chat' | 'web';
+  created_at: string;
+  updated_at: string;
+}
+
+/** The three places a note can be: Notes (active), Archive and Trash. */
+export type NoteView = 'active' | 'archived' | 'trash';
+
+export interface NoteListResponse {
+  notes: Note[];
+  next_cursor: string | null;
+}
+
+export interface CreateNotePayload {
+  body: string;
+  tags?: string[];
+}
+
+export interface UpdateNotePayload {
+  body?: string;
+  tags?: string[];
+  pinned?: boolean;
+}

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError, getCategories } from '../lib/api';
   import { t, translateCategory } from '../lib/i18n';
+  import { TRASH_RETENTION_DAYS } from '../lib/notes';
   import {
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
@@ -220,5 +221,19 @@
         <div class="text-sm text-base-content/60">{t(lang, 'help.cmdUndoDesc')}</div>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="card bg-base-100 shadow-sm mb-4">
+  <div class="p-4 sm:p-6">
+    <h2 class="text-base font-semibold mb-2">{t(lang, 'help.notesTitle')}</h2>
+    <p class="text-sm text-base-content/60 mb-3">{t(lang, 'help.notesIntro')}</p>
+    <div class="flex flex-wrap items-center gap-1.5 mb-3">
+      <code class="badge badge-ghost font-mono">note ...</code>
+      <code class="badge badge-ghost font-mono">catatan ...</code>
+      <code class="badge badge-ghost font-mono">筆記 ...</code>
+    </div>
+    <p class="text-sm text-base-content/60 mb-1">{t(lang, 'help.notesTagHint')}</p>
+    <p class="text-sm text-base-content/60">{t(lang, 'help.notesTrashHint', { days: TRASH_RETENTION_DAYS })}</p>
   </div>
 </div>
