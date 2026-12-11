@@ -12,7 +12,7 @@ func TestBuildRichMenuRequest(t *testing.T) {
 	if req.Name != "Money Manager Menu Dark" {
 		t.Fatalf("unexpected rich menu name: %s", req.Name)
 	}
-	if req.Size.Width != 2500 || req.Size.Height != 1000 {
+	if req.Size.Width != 2500 || req.Size.Height != 920 {
 		t.Fatalf("unexpected rich menu size: %dx%d", req.Size.Width, req.Size.Height)
 	}
 	if len(req.Areas) != 5 {
@@ -54,7 +54,7 @@ func TestBuildRichMenuRequest(t *testing.T) {
 	}
 
 	dashboardArea := req.Areas[4]
-	if dashboardArea.Bounds.X != 0 || dashboardArea.Bounds.Y != 648 || dashboardArea.Bounds.Width != 2500 || dashboardArea.Bounds.Height != 352 {
+	if dashboardArea.Bounds.X != 0 || dashboardArea.Bounds.Y != 648 || dashboardArea.Bounds.Width != 2500 || dashboardArea.Bounds.Height != 272 {
 		t.Fatalf("dashboard area unexpected bounds: %+v", dashboardArea.Bounds)
 	}
 	dashAct, ok := dashboardArea.Action.(*messaging_api.UriAction)
