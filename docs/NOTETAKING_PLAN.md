@@ -30,13 +30,25 @@ space or a line break and some text:
 
 | Language | Words |
 |---|---|
-| English | `note`, `notes:`, `!note`, `/note` |
-| Indonesian | `catat`, `catatan` |
+| English | `note`, `notes:`, `!note`, `/note`, `nb` |
+| Indonesian | `catat`, `catet`, `catatan`, `catetan` |
 | Chinese | `筆記`, `記事`, `备忘`, `備忘` |
 
 - Matching ignores letter case, and a colon after the word is allowed
-  (`Note: ...`, `catatan: ...`).
+  (`Note: ...`, `catatan: ...`, `NB: ...`).
 - The trigger word is removed; the rest, trimmed, is the note.
+- Chinese words also need a space, a colon or a line break after them, so
+  compounds stay expenses: `筆記本 150` (a notebook) and `筆記型電腦` (a
+  laptop) are not notes.
+- Triggers must be the whole first word: `nb` matches `nb beli susu` and
+  `NB: ...`, but not `nbc` or `nbsp`; `catet` doesn't match `catetin`.
+- The list commands (`catatanku`, `catatan aku`, `catatan saya` and the same
+  with `catetan`) are exact messages and are checked first, so they list notes
+  instead of saving "aku" or "saya" as a note. `catatanku`/`catetanku` are one
+  word, so they are not note triggers either.
+- `catatan aku` and `catatan saya` list notes only when sent on their own.
+  With more words after them they are a normal note: `catatan aku beli susu`
+  saves "aku beli susu".
 - **No `#` trigger.** `#` keeps meaning a tag, so `#groceries 150` stays an
   expense tagged `groceries`, as it is today. A `# ` (hash and space) trigger
   was considered and dropped: it is too easy to type by accident in place of
@@ -104,8 +116,8 @@ New commands:
 
 | Command | Does |
 |---|---|
-| `notes`, `!notes`, `/notes`, `catatan saya`, `我的筆記` | Shows the five most recent notes, pinned first, with an "Open notes" button |
-| `notes <word>` | Searches notes for that word or `#tag` and shows up to five matches |
+| `notes`, `!notes`, `/notes`, `catatanku`, `catetanku`, `catatan aku`, `catetan aku`, `catatan saya`, `catetan saya`, `我的筆記` | Shows the five most recent notes, pinned first, with an "Open notes" button |
+| `notes <word>`, `catatanku <word>`, `catetanku <word>` | Searches notes for that word or `#tag` and shows up to five matches |
 
 To keep the card short, each note in these lists shows only its first line,
 cut to one line with "…". The full text is in the web app. Chat lists and

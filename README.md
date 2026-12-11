@@ -28,6 +28,7 @@
 - **Analytics & Shareable Summary Card:** 3M/6M/12M trend charts, category breakdown, cumulative cashflow, daily activity heatmap, day-of-week averages, top expenses, and one-click PNG/text summary card export.
 - **Monthly Budgets & Silent Recurring Rules:** Overall and per-category monthly budgets with inline reply alerts (zero push messages) and timezone-aware recurring transactions.
 - **Taiwan e-Invoice Lottery & 載具 CSV Import:** Automatic MOF draw number syncing, countdown to the next draw when unpublished, and carrier CSV import (supports official `M|`/`D|` format and standard itemized CSVs) with duplicate skipping.
+- **Notes from Chat:** Start a message with `note`, `nb`, `catatan` or `筆記` to save a note, with `#tags`, multi-line text, an inline **Undo**, and `notes` / `catatanku` to list or search. The **Notes** page adds pin, archive, tag filter, and a **Trash** that keeps deleted notes for 7 days before automatic cleanup.
 - **Multi-Format Exports:** Generate and download or email **Excel (`.xlsx`)**, **CSV**, and **PDF statements** featuring the Money Manager logo, color-coded summary cards, proportional Latin + Traditional Chinese (`CJK`) fonts, and wrapped multi-line notes.
 - **Multi-Language, Dark Mode & Privacy:** Full **English**, **繁體中文 (`zh-TW`)**, and **Bahasa Indonesia (`id`)** support, dark mode toggle, and a Dashboard **Hide Amounts** privacy toggle.
 
@@ -47,6 +48,11 @@
 | Shareable Analytics Card | Taiwan e-Invoice Lottery & 載具 CSV Import |
 | :---: | :---: |
 | ![Share Card Modal](docs/screenshots/share-card.png) | ![Taiwan e-Invoice Lottery](docs/screenshots/invoices.png) |
+
+### Notes, Archive & Trash
+| Notes (Light Mode) | Trash (Dark Mode) |
+| :---: | :---: |
+| <img src="docs/screenshots/notes-light.png" alt="Notes page" width="320"> | <img src="docs/screenshots/notes-trash-dark.png" alt="Notes Trash" width="320"> |
 
 ---
 
@@ -165,6 +171,24 @@ Available chat commands:
 - `!cancel` — cancel an active guided transaction
 - **Undo** — tap the **Undo** button on any transaction receipt card to delete that transaction
 
+### Notes
+
+Start a message with a note word to save it as a note instead of a transaction:
+
+```text
+note call the landlord about the deposit #home
+NB: passport renewal opens on the 15th
+catatan beli hadiah ultah mama
+筆記 下週三 牙醫 3:30
+```
+
+- Note words (whole first word, any case, optional `:`): `note`, `!note`, `/note`, `notes:`, `nb`, `catat`, `catet`, `catatan`, `catetan`, `筆記`, `記事`, `備忘`, `备忘`. Chinese words need a space, colon or line break after them, so `筆記本 150` (a notebook) is still an expense.
+- Notes can span several lines (up to 2,000 characters). `#tags` in the text become tags.
+- A note never creates a transaction or IOU, even with an amount in it, and `#coffee 85` is still a tagged expense.
+- `notes`, `catatanku`, `catetanku`, `catatan aku`, `catatan saya`, `我的筆記` — list the 5 most recent notes (pinned first).
+- `notes <words>` / `catatanku <words>` — search notes; `notes #tag` filters by tag. `catatan aku beli susu` with more words is saved as a note.
+- **Undo** on the "Note saved" card moves the note to Trash. Deleted notes can be restored from the **Notes** page for 7 days, then are removed automatically.
+
 ---
 
 ## API Endpoints
@@ -202,7 +226,16 @@ Available chat commands:
 | `GET` | `/api/v1/invoices/draws` | Bearer JWT | Get Taiwan e-invoice winning draw numbers |
 | `POST` | `/api/v1/invoices/check` | Bearer JWT | Check invoices against winning draw numbers |
 | `POST` | `/api/v1/invoices/import-csv` | Bearer JWT | Import Taiwan e-invoice CSV |
-| `POST` | `/api/v1/export` | Bearer JWT | Generate export (`format`: `xlsx`, `csv`, or `pdf`) in memory and email via SMTP |
+| `GET` | `/api/v1/notes` | Bearer JWT | List notes (`?view=active\|archived\|trash&q=&tag=&cursor=&limit=`) |
+| `POST` | `/api/v1/notes` | Bearer JWT | Create note |
+| `PUT` | `/api/v1/notes/:id` | Bearer JWT | Update note text, tags or pin |
+| `POST` | `/api/v1/notes/:id/archive` | Bearer JWT | Archive note |
+| `POST` | `/api/v1/notes/:id/unarchive` | Bearer JWT | Move note back from Archive |
+| `DELETE` | `/api/v1/notes/:id` | Bearer JWT | Move note to Trash (kept 7 days) |
+| `POST` | `/api/v1/notes/:id/restore` | Bearer JWT | Restore note from Trash |
+| `DELETE` | `/api/v1/notes/:id/permanent` | Bearer JWT | Delete a note in Trash forever |
+| `DELETE` | `/api/v1/notes/trash` | Bearer JWT | Empty Trash |
+| `POST` | `/api/v1/export` | Bearer JWT | Generate export (`format`: `xlsx`, `csv`, or `pdf`) in memory and email via SMTP; Excel includes a Notes sheet |
 | `GET` | `/api/v1/export/download` | Bearer JWT | Download Excel (`.xlsx`), CSV, or PDF export directly |
 
 ---
