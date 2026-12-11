@@ -16,7 +16,7 @@
     todayISO,
   } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
-  import { isInLiffClient, sendTextToChat, shareTextMessage } from '../lib/liff';
+  import { canShareInLine, isInLiffClient, sendTextToChat, shareTextMessage } from '../lib/liff';
   import {
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
@@ -671,15 +671,17 @@
       </button>
     {/if}
     {#if !loading && data}
-      <button
-        id="share-summary-btn"
-        type="button"
-        class="btn btn-xs btn-ghost"
-        disabled={liffActionBusy}
-        onclick={handleShareSummary}
-      >
-        {t(lang, 'liff.shareSummary')}
-      </button>
+      {#if canShareInLine()}
+        <button
+          id="share-summary-btn"
+          type="button"
+          class="btn btn-xs btn-ghost"
+          disabled={liffActionBusy}
+          onclick={handleShareSummary}
+        >
+          {t(lang, 'liff.shareSummary')}
+        </button>
+      {/if}
       {#if isInLiffClient()}
         <button
           id="send-chat-btn"

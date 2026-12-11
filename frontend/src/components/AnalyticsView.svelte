@@ -9,6 +9,7 @@
   } from '../lib/api';
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import { canShareInLine } from '../lib/liff';
   import type {
     AnalyticsResponse,
     AuthUser,
@@ -153,19 +154,19 @@
   }
 </script>
 
-<div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-  <div>
-    <h1 class="text-xl font-bold mb-0">{t(lang, 'analytics.title')}</h1>
-    <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.subtitle')}</p>
-  </div>
+<div class="mb-4">
+  <h1 class="text-xl font-bold mb-0">{t(lang, 'analytics.title')}</h1>
+  <p class="text-sm text-base-content/60 mb-0">{t(lang, 'analytics.subtitle')}</p>
+</div>
 
-  <div class="flex items-center gap-2 flex-wrap">
-    <MonthNav {lang} timezone={user.timezone} bind:year bind:month />
+<div class="flex items-center justify-between gap-2 mb-4">
+  <MonthNav {lang} timezone={user.timezone} bind:year bind:month />
 
+  {#if canShareInLine()}
     <button
       id="share-analytics-btn"
       type="button"
-      class="btn btn-outline btn-primary btn-sm text-nowrap"
+      class="btn btn-sm btn-ghost text-nowrap"
       disabled={loading || !analyticsData}
       onclick={() => {
         if (analyticsData && !loading) {
@@ -175,7 +176,7 @@
     >
       {t(lang, 'analytics.shareCard')}
     </button>
-  </div>
+  {/if}
 </div>
 
 {#if errorMessage}

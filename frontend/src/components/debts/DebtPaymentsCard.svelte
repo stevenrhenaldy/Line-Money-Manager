@@ -11,7 +11,8 @@
     busy: boolean;
     /** amount === null settles the remaining balance in full. */
     onRecordPayment: (amount: number | null) => void;
-    onRemind: () => void;
+    /** Omitted outside the LINE app, where a reminder can't be shared; the button is then hidden. */
+    onRemind?: () => void;
     onWriteOff: () => void;
   }
 
@@ -96,7 +97,7 @@
           {/if}
           {t(lang, 'debts.settleFull', { amount: `${symbol}${formatNumber(debt.remaining, decimals)}` })}
         </button>
-        {#if isLent}
+        {#if isLent && onRemind}
           <button type="button" class="btn" disabled={busy} onclick={onRemind}>
             {t(lang, 'debts.sendReminder')}
           </button>

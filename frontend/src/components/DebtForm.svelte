@@ -13,7 +13,7 @@
   import { parseDebtPrefill, recentPeople } from '../lib/debts';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { shareTextMessage } from '../lib/liff';
+  import { canShareInLine, shareTextMessage } from '../lib/liff';
   import type { AuthUser, DebtDirection, DebtItem } from '../lib/types';
   import ConfirmModal from './ConfirmModal.svelte';
   import DebtPaymentsCard from './debts/DebtPaymentsCard.svelte';
@@ -295,7 +295,7 @@
       {decimals}
       {busy}
       onRecordPayment={handleRecordPayment}
-      onRemind={handleRemind}
+      onRemind={canShareInLine() ? handleRemind : undefined}
       onWriteOff={() => (confirmAction = 'writeOff')}
     />
   {/if}

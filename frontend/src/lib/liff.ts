@@ -79,6 +79,15 @@ export function canShareTargetPicker(): boolean {
   }
 }
 
+/**
+ * True only inside the LINE app with the share picker available. Share and
+ * chat buttons are hidden everywhere else (a normal browser or the home-screen
+ * app), where LINE can't send anything for the user.
+ */
+export function canShareInLine(): boolean {
+  return isInLiffClient() && canShareTargetPicker();
+}
+
 export function getLiffEnvironment(): {
   inClient: boolean;
   os: string;

@@ -16,7 +16,7 @@
   } from './lib/api';
   import { t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
-  import { closeLiffWindow, getLiffIdToken } from './lib/liff';
+  import { closeLiffWindow, getLiffIdToken, isInLiffClient } from './lib/liff';
   import type { AuthUser, LedgerItem, NoteView } from './lib/types';
 
   type ParsedRoute =
@@ -417,9 +417,11 @@
           <div class="alert alert-info alert-soft text-start text-sm mb-4" role="status">
             {t(uiLang, 'settings.deletedRejoinHint')}
           </div>
-          <button type="button" class="btn w-full" onclick={() => closeLiffWindow()}>
-            {t(uiLang, 'liff.closeWindow')}
-          </button>
+          {#if isInLiffClient()}
+            <button type="button" class="btn w-full" onclick={() => closeLiffWindow()}>
+              {t(uiLang, 'liff.closeWindow')}
+            </button>
+          {/if}
         {:else if authStatus === 'logged_out'}
           <p class="text-sm text-base-content/60 mb-4">{t(uiLang, 'app.signedOut')}</p>
           <button type="button" class="btn btn-primary w-full" onclick={() => authenticate()}>
