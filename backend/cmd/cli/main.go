@@ -292,7 +292,7 @@ func buildRichMenuRequest(name, liffURL string) *messaging_api.RichMenuRequest {
 	return &messaging_api.RichMenuRequest{
 		Size: &messaging_api.RichMenuSize{
 			Width:  2500,
-			Height: 843,
+			Height: 1000,
 		},
 		Selected:    true,
 		Name:        name,
@@ -327,7 +327,7 @@ func buildRichMenuRequest(name, liffURL string) *messaging_api.RichMenuRequest {
 				},
 			},
 			{
-				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 648, Width: 2500, Height: 195},
+				Bounds: &messaging_api.RichMenuBounds{X: 0, Y: 648, Width: 2500, Height: 352},
 				Action: &messaging_api.UriAction{
 					Label: "Dashboard",
 					Uri:   liffURL,

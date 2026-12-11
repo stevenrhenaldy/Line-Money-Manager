@@ -450,7 +450,7 @@
 
         <div class="mb-4">
           <label for="tx-amount" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
-          <label class="input input-lg w-full font-semibold">
+          <label class="input w-full font-semibold">
             <span class="font-medium opacity-60">{activeCurrencySymbol}</span>
             <input
               id="tx-amount"
@@ -490,7 +490,7 @@
             <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
           </label>
           <div class="join w-full">
-            <label class="input input-sm join-item flex-1">
+            <label class="input join-item flex-1">
               <span class="opacity-60">#</span>
               <input
                 id="tx-tags-input"
@@ -504,7 +504,7 @@
             </label>
             <button
               type="button"
-              class="btn btn-sm join-item"
+              class="btn join-item"
               onclick={addTagFromInput}
               disabled={!tagInput.trim() || tags.length >= 10}
             >
@@ -603,7 +603,7 @@
         </h2>
         <button
           type="button"
-          class="btn btn-sm btn-ghost btn-circle"
+          class="btn btn-ghost btn-circle text-lg"
           aria-label={t(lang, 'tx.close')}
           disabled={deleting}
           onclick={hideDeleteModal}

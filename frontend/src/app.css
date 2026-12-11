@@ -97,6 +97,9 @@
     background-color: var(--color-base-200);
     color: var(--color-base-content);
     -webkit-font-smoothing: antialiased;
+    /* With viewport-fit=cover the page is drawn under the iOS home indicator;
+       keep the last content above it. */
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   h1,

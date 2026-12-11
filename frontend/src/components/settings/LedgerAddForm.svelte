@@ -49,7 +49,7 @@
     <input
       id="ledger-new-name"
       type="text"
-      class="input input-sm w-full"
+      class="input w-full"
       maxlength={LEDGER_NAME_MAX}
       placeholder={t(lang, 'ledgers.namePlaceholder')}
       bind:value={name}
@@ -62,7 +62,7 @@
     </label>
     <select
       id="ledger-new-currency"
-      class="select select-sm w-full"
+      class="select w-full"
       bind:value={currencyId}
       disabled={adding || disabled}
     >

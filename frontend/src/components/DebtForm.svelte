@@ -365,7 +365,7 @@
 
         <div class="mb-4">
           <label for="debt-amount" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
-          <label class="input input-lg w-full font-semibold">
+          <label class="input w-full font-semibold">
             <span class="font-medium opacity-60">{symbol}</span>
             <input
               id="debt-amount"

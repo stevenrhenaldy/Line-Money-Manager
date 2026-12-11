@@ -166,7 +166,7 @@
                 <input
                   id={`ledger-name-${ledger.id}`}
                   type="text"
-                  class="input input-sm w-full"
+                  class="input w-full"
                   maxlength={LEDGER_NAME_MAX}
                   placeholder={ledger.currency_code}
                   bind:value={editName}
@@ -179,7 +179,7 @@
                 </label>
                 <select
                   id={`ledger-currency-${ledger.id}`}
-                  class="select select-sm w-full"
+                  class="select w-full"
                   bind:value={editCurrencyId}
                   disabled={busyId === ledger.id}
                 >
@@ -191,7 +191,7 @@
               <div class="col-span-12 sm:col-span-3 flex gap-2">
                 <button
                   type="button"
-                  class="btn btn-primary btn-sm flex-1"
+                  class="btn btn-primary flex-1"
                   disabled={busyId === ledger.id}
                   onclick={() => saveEdit(ledger)}
                 >
@@ -199,7 +199,7 @@
                 </button>
                 <button
                   type="button"
-                  class="btn btn-sm flex-1"
+                  class="btn flex-1"
                   disabled={busyId === ledger.id}
                   onclick={() => (editingId = null)}
                 >

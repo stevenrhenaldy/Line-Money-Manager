@@ -3,14 +3,15 @@
   Source of the LINE rich menu images (menu-light.png and menu-dark.png).
 
   To regenerate: open this file in Chrome as menu.html#light or menu.html#dark,
-  set the viewport to 1250 x 422 at device scale factor 2 (DevTools device
-  toolbar), capture a screenshot and crop it to 2500 x 843 from the top left.
+  set the viewport to 1250 x 500 at device scale factor 2 (DevTools device
+  toolbar) and capture a screenshot; the result is exactly 2500 x 1000.
   The font comes from the frontend's node_modules, so run `npm install` in
   frontend/ first.
 
   Tap areas in cmd/cli/main.go (buildRichMenuRequest) follow this layout: four
   cards split at the middle of each gap (x = 0, 636, 1250, 1866, 2500) and the
-  bar below y = 648. Keep them in step if the layout changes.
+  bar below y = 648 (the middle of the gap above the bar). Keep them in step if
+  the layout changes.
 
   Colours mirror the lmm-light and lmm-dark themes in frontend/src/app.css.
 -->
@@ -26,11 +27,11 @@
   }
   html, body { margin: 0; padding: 0; }
 
-  /* 1250 x 421.5 CSS px at scale 2 = LINE's 2500 x 843 menu: the app's page
-     colour behind four of its cards, then a full-width primary button. */
+  /* 1250 x 500 CSS px at scale 2 = LINE's 2500 x 1000 menu: the app's page
+     colour behind four cards (301.5px tall), then a large full-width primary button. */
   .menu {
-    width: 1250px; height: 421.5px; box-sizing: border-box; padding: 16px; gap: 12px;
-    display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr 76px;
+    width: 1250px; height: 500px; box-sizing: border-box; padding: 16px; gap: 12px;
+    display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 301.5px 1fr;
     font-family: 'Plus Jakarta Sans', sans-serif; background: var(--page);
   }
   .tile {
@@ -49,10 +50,10 @@
   .bar {
     grid-column: 1 / -1; border-radius: 20px; background: var(--primary); color: var(--primary-text);
     display: flex; align-items: center; justify-content: center; gap: 14px;
-    font-size: 30px; font-weight: 700;
+    font-size: 44px; font-weight: 700;
   }
   .bar svg {
-    width: 30px; height: 30px; fill: none; stroke: currentColor;
+    width: 44px; height: 44px; fill: none; stroke: currentColor;
     stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
   }
 

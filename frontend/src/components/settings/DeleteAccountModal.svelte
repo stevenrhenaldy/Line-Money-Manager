@@ -85,7 +85,7 @@
         </h2>
         <button
           type="button"
-          class="btn btn-sm btn-ghost btn-circle"
+          class="btn btn-ghost btn-circle text-lg"
           aria-label={t(lang, 'tx.cancel')}
           disabled={deleting}
           onclick={onClose}

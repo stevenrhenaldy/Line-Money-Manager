@@ -117,7 +117,7 @@
         <input
           id="merchant-rule-pattern"
           type="text"
-          class="input input-sm w-full"
+          class="input w-full"
           maxlength="128"
           placeholder={t(lang, 'rules.patternPlaceholder')}
           bind:value={pattern}
@@ -131,7 +131,7 @@
         </label>
         <select
           id="merchant-rule-category"
-          class="select select-sm w-full"
+          class="select w-full"
           bind:value={selectedCategoryId}
           disabled={saving || expenseCategories.length === 0}
         >
@@ -142,7 +142,7 @@
       </div>
 
       <div class="col-span-12 sm:col-span-2 grid">
-        <button type="submit" class="btn btn-primary btn-sm" disabled={saving}>
+        <button type="submit" class="btn btn-primary" disabled={saving}>
           {saving ? t(lang, 'rules.saving') : t(lang, 'rules.save')}
         </button>
       </div>

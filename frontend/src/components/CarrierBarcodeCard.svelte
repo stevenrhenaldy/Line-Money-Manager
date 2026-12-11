@@ -125,7 +125,7 @@
             <input
               id="carrier-code-input"
               type="text"
-              class="input input-sm w-full font-mono uppercase"
+              class="input w-full font-mono uppercase"
               maxlength="8"
               autocomplete="off"
               autocapitalize="characters"
@@ -216,7 +216,7 @@
         </h3>
         <button
           type="button"
-          class="btn btn-sm btn-ghost btn-circle"
+          class="btn btn-ghost btn-circle text-lg"
           aria-label={t(lang, 'carrier.close')}
           onclick={() => (enlarged = false)}
         >✕</button>

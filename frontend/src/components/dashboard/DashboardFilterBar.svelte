@@ -50,7 +50,7 @@
         <input
           id="dashboard-search"
           type="search"
-          class="input input-sm w-full"
+          class="input w-full"
           placeholder={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
           aria-label={t(lang, 'dashboard.searchAllMonthsPlaceholder')}
           value={searchQuery}
@@ -59,7 +59,7 @@
       </div>
       <div>
         <select
-          class="select select-sm w-full"
+          class="select w-full"
           aria-label={t(lang, 'dashboard.allTypes')}
           value={filterType}
           onchange={(e) =>
@@ -72,7 +72,7 @@
       </div>
       <div>
         <select
-          class="select select-sm w-full"
+          class="select w-full"
           aria-label={t(lang, 'dashboard.allCategories')}
           value={filterCategory}
           onchange={(e) => onFilterCategoryChange((e.currentTarget as HTMLSelectElement).value)}
@@ -87,7 +87,7 @@
         <div class="grid">
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn"
             onclick={onClearFilters}
           >
             {t(lang, 'dashboard.clearFilters')}
@@ -98,7 +98,7 @@
         <button
           id="toggle-select-btn"
           type="button"
-          class="btn btn-sm text-nowrap"
+          class="btn text-nowrap"
           class:btn-primary={selectMode}
           onclick={onToggleSelectMode}
         >
