@@ -62,16 +62,17 @@
   <button
     id="ledger-switcher-btn"
     type="button"
-    class="btn btn-sm btn-ghost gap-1 font-medium ledger-switcher-btn"
+    class="btn btn-sm btn-ghost gap-1 font-medium ledger-switcher-btn max-md:px-2"
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label={`${t(lang, 'ledgers.switcherLabel')}: ${activeLabel}`}
     title={t(lang, 'ledgers.switcherLabel')}
     onclick={() => (open = !open)}
   >
-    <span class="truncate">{activeLabel}</span>
+    <!-- On phones the ledger name gives way first, so the app title in the navbar stays readable. -->
+    <span class="truncate max-md:max-w-24">{activeLabel}</span>
     {#if active?.currency_symbol}
-      <span class="text-base-content/60 shrink-0">{active.currency_symbol}</span>
+      <span class="text-base-content/60 shrink-0 max-[400px]:hidden">{active.currency_symbol}</span>
     {/if}
     <svg
       xmlns="http://www.w3.org/2000/svg"

@@ -114,9 +114,10 @@
 {/snippet}
 
 <nav class="navbar app-navbar bg-base-100 border-b border-base-300 sticky top-0 z-30">
-  <div class="w-full max-w-5xl mx-auto px-4 flex items-center gap-2 flex-wrap">
+  <div class="w-full max-w-5xl mx-auto px-4 max-[380px]:px-3 flex items-center gap-2 flex-wrap">
+    <!-- flex-1 lets the title take the leftover width on phones; md:flex-none keeps desktop unchanged. -->
     <a
-      class="flex shrink-0 items-center gap-2 font-semibold md:me-4"
+      class="flex min-w-0 flex-1 items-center gap-2 font-semibold md:me-4 md:flex-none"
       href="#/"
       onclick={closeMenus}
     >
@@ -125,10 +126,9 @@
         alt={t(lang, 'app.title')}
         width="28"
         height="28"
-        class="rounded"
+        class="shrink-0 rounded"
       />
-      <!-- On narrow phones the logo alone leaves room for the ledger switcher. -->
-      <span class="hidden min-[420px]:inline">{t(lang, 'app.title')}</span>
+      <span class="min-w-0 truncate max-md:text-base">{t(lang, 'app.title')}</span>
     </a>
 
     <ul class="menu menu-horizontal menu-sm gap-1 hidden md:flex me-auto">
@@ -146,7 +146,7 @@
       {/each}
     </ul>
 
-    <div class="flex min-w-0 items-center gap-1 ms-auto">
+    <div class="flex shrink-0 items-center gap-0.5 sm:gap-1 ms-auto">
       {#if showLedgerSwitcher(ledgers)}
         <LedgerSwitcher {lang} {ledgers} onSwitch={onSwitchLedger} />
       {/if}
@@ -154,7 +154,7 @@
       <button
         id="theme-toggle-btn"
         type="button"
-        class="btn btn-sm btn-ghost btn-square"
+        class="btn btn-sm btn-ghost btn-square shrink-0"
         aria-label={themeToggleLabel}
         title={themeToggleLabel}
         onclick={() => toggleTheme()}
@@ -251,7 +251,7 @@
       <button
         id="mobile-menu-btn"
         type="button"
-        class="btn btn-sm btn-ghost btn-square md:hidden"
+        class="btn btn-sm btn-ghost btn-square shrink-0 md:hidden"
         aria-controls="mobileNavbarMenu"
         aria-expanded={mobileMenuOpen}
         aria-label={t(lang, 'nav.toggle')}
