@@ -10,6 +10,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/google/uuid"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"gorm.io/gorm"
 )
@@ -26,7 +27,7 @@ const (
 // NoteStore is the part of NoteService the LINE chat uses.
 type NoteStore interface {
 	CreateNote(ctx context.Context, userID uint64, body string, tags []string, source string) (*dto.NoteItem, error)
-	Trash(ctx context.Context, userID, noteID uint64) error
+	Trash(ctx context.Context, userID uint64, noteID uuid.UUID) error
 	List(ctx context.Context, userID uint64, f service.NoteListFilter) (*dto.NoteListResponse, error)
 }
 
@@ -95,11 +96,12 @@ func (s *Service) handleNoteUndo(ctx context.Context, replyToken string, user *m
 // that is already in Trash, or belongs to someone else, reports as already removed.
 func (s *Service) noteUndoMessage(ctx context.Context, user *model.User, data map[string]any) (messaging_api.MessageInterface, error) {
 	langCode := user.LanguageCode()
-	noteIDFloat, ok := data["note_id"].(float64)
-	if !ok || noteIDFloat <= 0 {
+	rawID, _ := data["note_id"].(string)
+	noteID, parseErr := uuid.Parse(rawID)
+	if parseErr != nil {
 		return &messaging_api.TextMessage{Text: i18n.T(langCode, "note_undo_not_found")}, nil
 	}
-	err := s.noteStore.Trash(ctx, user.ID, uint64(noteIDFloat))
+	err := s.noteStore.Trash(ctx, user.ID, noteID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return &messaging_api.TextMessage{Text: i18n.T(langCode, "note_undo_not_found")}, nil
 	}

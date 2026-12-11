@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   daysUntilPurge,
-  isLongNote,
   NOTE_MAX_CHARS,
   noteLength,
+  noteViewOf,
+  notesListHash,
+  parseNoteTab,
   splitNoteTitle,
+  takeNoteNotice,
+  setNoteNotice,
+  trashCountdown,
   uniqueTags,
   validateNoteBody,
 } from '../notes';
@@ -58,12 +63,45 @@ describe('splitNoteTitle', () => {
   });
 });
 
-describe('isLongNote', () => {
-  it('is false for short notes and true for long ones', () => {
-    assert.equal(isLongNote('title\nshort body'), false);
-    assert.equal(isLongNote('title\n1\n2\n3\n4\n5'), true);
-    assert.equal(isLongNote(`title\n${'a'.repeat(300)}`), true);
-    assert.equal(isLongNote('a very long single line '.repeat(20)), false);
+describe('noteViewOf', () => {
+  it('puts a trashed note in Trash even if it was archived', () => {
+    assert.equal(noteViewOf({ archived_at: null, deleted_at: null }), 'active');
+    assert.equal(noteViewOf({ archived_at: '2026-12-01T00:00:00Z', deleted_at: null }), 'archived');
+    assert.equal(noteViewOf({ archived_at: '2026-12-01T00:00:00Z', deleted_at: '2026-12-02T00:00:00Z' }), 'trash');
+  });
+});
+
+describe('parseNoteTab and notesListHash', () => {
+  it('maps the ?tab= values to views, and unknown values to Notes', () => {
+    assert.equal(parseNoteTab('archive'), 'archived');
+    assert.equal(parseNoteTab('trash'), 'trash');
+    assert.equal(parseNoteTab('archived'), 'active');
+    assert.equal(parseNoteTab(null), 'active');
+  });
+
+  it('builds the list hash each view goes back to', () => {
+    assert.equal(notesListHash('active'), '#/notes');
+    assert.equal(notesListHash('archived'), '#/notes?tab=archive');
+    assert.equal(notesListHash('trash'), '#/notes?tab=trash');
+    assert.equal(parseNoteTab(notesListHash('archived').split('tab=')[1] ?? null), 'archived');
+  });
+});
+
+describe('trashCountdown', () => {
+  const now = new Date('2026-12-10T12:00:00Z');
+
+  it('chooses the key for today, one day and several days', () => {
+    assert.deepEqual(trashCountdown('2026-12-10T20:00:00Z', now), { key: 'notes.deletesToday', days: 0 });
+    assert.deepEqual(trashCountdown('2026-12-11T13:00:00Z', now), { key: 'notes.deletesInOne', days: 1 });
+    assert.deepEqual(trashCountdown('2026-12-17T12:00:00Z', now), { key: 'notes.deletesInDays', days: 7 });
+  });
+});
+
+describe('takeNoteNotice', () => {
+  it('returns the notice once, then nothing', () => {
+    setNoteNotice('Note saved.');
+    assert.equal(takeNoteNotice(), 'Note saved.');
+    assert.equal(takeNoteNotice(), '');
   });
 });
 
@@ -82,8 +120,8 @@ describe('validateNoteBody', () => {
 describe('uniqueTags', () => {
   it('returns each tag once, sorted', () => {
     const notes = [
-      note({ id: 1, body: 'a', tags: ['travel', 'home'] }),
-      note({ id: 2, body: 'b', tags: ['home'] }),
+      note({ id: '00000001-0000-4000-8000-000000000000', body: 'a', tags: ['travel', 'home'] }),
+      note({ id: '00000002-0000-4000-8000-000000000000', body: 'b', tags: ['home'] }),
     ];
     assert.deepEqual(uniqueTags(notes), ['home', 'travel']);
   });

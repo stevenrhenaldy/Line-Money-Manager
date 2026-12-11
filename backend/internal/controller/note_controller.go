@@ -11,6 +11,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -49,6 +50,22 @@ func (ctrl *NoteController) List(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// Get returns one note in any state, including Trash.
+func (ctrl *NoteController) Get(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	noteID, ok := parseNoteID(c)
+	if !ok {
+		return
+	}
+
+	item, err := ctrl.svc.Get(c.Request.Context(), userID, noteID)
+	if err != nil {
+		handleNoteError(c, "get note", err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
 func (ctrl *NoteController) Create(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 	var req dto.CreateNoteRequest
@@ -66,7 +83,7 @@ func (ctrl *NoteController) Create(c *gin.Context) {
 
 func (ctrl *NoteController) Update(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	noteID, ok := parseIDParam(c)
+	noteID, ok := parseNoteID(c)
 	if !ok {
 		return
 	}
@@ -86,7 +103,7 @@ func (ctrl *NoteController) Update(c *gin.Context) {
 
 func (ctrl *NoteController) Archive(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	noteID, ok := parseIDParam(c)
+	noteID, ok := parseNoteID(c)
 	if !ok {
 		return
 	}
@@ -101,7 +118,7 @@ func (ctrl *NoteController) Archive(c *gin.Context) {
 
 func (ctrl *NoteController) Unarchive(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	noteID, ok := parseIDParam(c)
+	noteID, ok := parseNoteID(c)
 	if !ok {
 		return
 	}
@@ -117,7 +134,7 @@ func (ctrl *NoteController) Unarchive(c *gin.Context) {
 // Delete moves the note to Trash.
 func (ctrl *NoteController) Delete(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	noteID, ok := parseIDParam(c)
+	noteID, ok := parseNoteID(c)
 	if !ok {
 		return
 	}
@@ -131,7 +148,7 @@ func (ctrl *NoteController) Delete(c *gin.Context) {
 
 func (ctrl *NoteController) Restore(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	noteID, ok := parseIDParam(c)
+	noteID, ok := parseNoteID(c)
 	if !ok {
 		return
 	}
@@ -147,7 +164,7 @@ func (ctrl *NoteController) Restore(c *gin.Context) {
 // DeletePermanent removes a note that is already in Trash.
 func (ctrl *NoteController) DeletePermanent(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
-	noteID, ok := parseIDParam(c)
+	noteID, ok := parseNoteID(c)
 	if !ok {
 		return
 	}
@@ -169,6 +186,17 @@ func (ctrl *NoteController) EmptyTrash(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+}
+
+// parseNoteID reads the note id from the path. A malformed id gets the same 404 as a
+// note that does not exist, so the response never reveals anything about other notes.
+func parseNoteID(c *gin.Context) (uuid.UUID, bool) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "note not found"})
+		return uuid.Nil, false
+	}
+	return id, true
 }
 
 func handleNoteError(c *gin.Context, action string, err error) {

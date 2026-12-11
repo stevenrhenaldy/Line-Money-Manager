@@ -171,6 +171,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				if deps.NoteCtrl != nil {
 					jsonProtected.GET("/notes", deps.NoteCtrl.List)
 					jsonProtected.POST("/notes", deps.NoteCtrl.Create)
+					jsonProtected.GET("/notes/:id", deps.NoteCtrl.Get)
 					// "/notes/trash" (static) and "/notes/:id" (param) share DELETE; gin
 					// matches the static segment first, so both routes work.
 					jsonProtected.DELETE("/notes/trash", deps.NoteCtrl.EmptyTrash)

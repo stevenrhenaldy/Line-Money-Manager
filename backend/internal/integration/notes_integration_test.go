@@ -11,6 +11,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -46,13 +47,13 @@ func TestNotesOnPostgres(t *testing.T) {
 		t.Fatalf("create other: %v", err)
 	}
 
-	list := func(f service.NoteListFilter) []uint64 {
+	list := func(f service.NoteListFilter) []string {
 		t.Helper()
 		res, err := svc.List(ctx, owner.ID, f)
 		if err != nil {
 			t.Fatalf("list %+v: %v", f, err)
 		}
-		ids := make([]uint64, 0, len(res.Notes))
+		ids := make([]string, 0, len(res.Notes))
 		for _, n := range res.Notes {
 			ids = append(ids, n.ID)
 		}
@@ -61,7 +62,7 @@ func TestNotesOnPostgres(t *testing.T) {
 
 	// ILIKE is case-insensitive, scoped to the owner, and treats % literally.
 	if got := list(service.NoteListFilter{Query: "MILK"}); len(got) != 1 || got[0] != grocery.ID {
-		t.Fatalf("search MILK = %v, want [%d]", got, grocery.ID)
+		t.Fatalf("search MILK = %v, want [%s]", got, grocery.ID)
 	}
 	if got := list(service.NoteListFilter{Query: "100%"}); len(got) != 1 {
 		t.Fatalf("search 100%% = %v, want the grocery note only", got)
@@ -71,23 +72,23 @@ func TestNotesOnPostgres(t *testing.T) {
 	}
 	// JSONB tag filter.
 	if got := list(service.NoteListFilter{Tag: "home"}); len(got) != 1 || got[0] != plain.ID {
-		t.Fatalf("tag home = %v, want [%d]", got, plain.ID)
+		t.Fatalf("tag home = %v, want [%s]", got, plain.ID)
 	}
 
 	// Archive, then Trash, then Restore goes back to Archive.
-	if _, err := svc.Archive(ctx, owner.ID, plain.ID); err != nil {
+	if _, err := svc.Archive(ctx, owner.ID, uuid.MustParse(plain.ID)); err != nil {
 		t.Fatalf("archive: %v", err)
 	}
-	if err := svc.Trash(ctx, owner.ID, plain.ID); err != nil {
+	if err := svc.Trash(ctx, owner.ID, uuid.MustParse(plain.ID)); err != nil {
 		t.Fatalf("trash: %v", err)
 	}
 	if got := list(service.NoteListFilter{View: model.NoteViewTrash}); len(got) != 1 || got[0] != plain.ID {
-		t.Fatalf("trash view = %v, want [%d]", got, plain.ID)
+		t.Fatalf("trash view = %v, want [%s]", got, plain.ID)
 	}
-	if err := svc.Trash(ctx, owner.ID, plain.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := svc.Trash(ctx, owner.ID, uuid.MustParse(plain.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("second trash err = %v, want not found", err)
 	}
-	restored, err := svc.Restore(ctx, owner.ID, plain.ID)
+	restored, err := svc.Restore(ctx, owner.ID, uuid.MustParse(plain.ID))
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
@@ -96,15 +97,23 @@ func TestNotesOnPostgres(t *testing.T) {
 	}
 
 	// Another user can't trash or delete the owner's note.
-	if err := svc.Trash(ctx, other.ID, grocery.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := svc.Trash(ctx, other.ID, uuid.MustParse(grocery.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("other user trash err = %v, want not found", err)
 	}
 
+	// Get reads a note in any state, but only for its owner.
+	if got, err := svc.Get(ctx, owner.ID, uuid.MustParse(plain.ID)); err != nil || got.DeletedAt != nil {
+		t.Fatalf("get active note = %+v, err=%v", got, err)
+	}
+	if _, err := svc.Get(ctx, other.ID, uuid.MustParse(grocery.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("other user get err = %v, want not found", err)
+	}
+
 	// Cleanup: a note 8 days in Trash is removed, one 6 days in Trash stays.
-	if err := svc.Trash(ctx, owner.ID, grocery.ID); err != nil {
+	if err := svc.Trash(ctx, owner.ID, uuid.MustParse(grocery.ID)); err != nil {
 		t.Fatalf("trash grocery: %v", err)
 	}
-	if err := svc.Trash(ctx, owner.ID, plain.ID); err != nil {
+	if err := svc.Trash(ctx, owner.ID, uuid.MustParse(plain.ID)); err != nil {
 		t.Fatalf("trash plain: %v", err)
 	}
 	now := time.Now()
@@ -118,7 +127,16 @@ func TestNotesOnPostgres(t *testing.T) {
 		t.Fatalf("purged %d notes, want 1", purged)
 	}
 	if got := list(service.NoteListFilter{View: model.NoteViewTrash}); len(got) != 1 || got[0] != plain.ID {
-		t.Fatalf("trash after purge = %v, want [%d]", got, plain.ID)
+		t.Fatalf("trash after purge = %v, want [%s]", got, plain.ID)
+	}
+
+	// A trashed note can still be read by its owner, with its purge time.
+	trashed, err := svc.Get(ctx, owner.ID, uuid.MustParse(plain.ID))
+	if err != nil || trashed.DeletedAt == nil || trashed.PurgeAt == nil {
+		t.Fatalf("get trashed note = %+v, err=%v; want deleted_at and purge_at", trashed, err)
+	}
+	if _, err := svc.Get(ctx, other.ID, uuid.MustParse(plain.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("other user get trashed err = %v, want not found", err)
 	}
 
 	// Empty trash removes the rest; the other user's note is untouched.

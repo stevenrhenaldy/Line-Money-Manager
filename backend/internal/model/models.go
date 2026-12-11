@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
@@ -388,7 +389,7 @@ const (
 // Note is a short personal note. Archived notes have ArchivedAt set; notes in
 // Trash have DeletedAt set (GORM soft delete, so default queries skip them).
 type Note struct {
-	ID         uint64         `gorm:"primaryKey" json:"id"`
+	ID         uuid.UUID      `gorm:"type:uuid;primaryKey" json:"id"`
 	UserID     uint64         `gorm:"not null" json:"user_id"`
 	Body       string         `gorm:"type:text;not null" json:"body"`
 	Tags       datatypes.JSON `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`

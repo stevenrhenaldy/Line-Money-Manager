@@ -6,6 +6,7 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -54,7 +55,7 @@ func (r *NoteRepository) List(ctx context.Context, userID uint64, view, q, tag s
 }
 
 // Get returns a note that is not in Trash (active or archived).
-func (r *NoteRepository) Get(ctx context.Context, userID, noteID uint64) (*model.Note, error) {
+func (r *NoteRepository) Get(ctx context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error) {
 	var n model.Note
 	err := r.db.WithContext(ctx).Where("id = ? AND user_id = ?", noteID, userID).First(&n).Error
 	if err != nil {
@@ -64,7 +65,7 @@ func (r *NoteRepository) Get(ctx context.Context, userID, noteID uint64) (*model
 }
 
 // GetAny returns a note in any state, including Trash.
-func (r *NoteRepository) GetAny(ctx context.Context, userID, noteID uint64) (*model.Note, error) {
+func (r *NoteRepository) GetAny(ctx context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error) {
 	var n model.Note
 	err := r.db.WithContext(ctx).Unscoped().Where("id = ? AND user_id = ?", noteID, userID).First(&n).Error
 	if err != nil {
@@ -104,7 +105,7 @@ func (r *NoteRepository) Save(ctx context.Context, note *model.Note) error {
 
 // Trash moves an owned note that is not already in Trash into Trash (soft delete).
 // It returns the number of rows changed.
-func (r *NoteRepository) Trash(ctx context.Context, userID, noteID uint64) (int64, error) {
+func (r *NoteRepository) Trash(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", noteID, userID).
 		Delete(&model.Note{})
@@ -112,7 +113,7 @@ func (r *NoteRepository) Trash(ctx context.Context, userID, noteID uint64) (int6
 }
 
 // Restore clears deleted_at on an owned note in Trash. It returns the number of rows changed.
-func (r *NoteRepository) Restore(ctx context.Context, userID, noteID uint64) (int64, error) {
+func (r *NoteRepository) Restore(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).Unscoped().Model(&model.Note{}).
 		Where("id = ? AND user_id = ? AND deleted_at IS NOT NULL", noteID, userID).
 		Update("deleted_at", nil)
@@ -120,7 +121,7 @@ func (r *NoteRepository) Restore(ctx context.Context, userID, noteID uint64) (in
 }
 
 // DeletePermanent removes an owned note, but only if it is in Trash.
-func (r *NoteRepository) DeletePermanent(ctx context.Context, userID, noteID uint64) (int64, error) {
+func (r *NoteRepository) DeletePermanent(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).Unscoped().
 		Where("id = ? AND user_id = ? AND deleted_at IS NOT NULL", noteID, userID).
 		Delete(&model.Note{})

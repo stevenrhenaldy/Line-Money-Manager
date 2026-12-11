@@ -490,7 +490,8 @@ export interface UpdateLedgerPayload {
 
 /** A note: free text with tags, kept in Notes, Archive or Trash. */
 export interface Note {
-  id: number;
+  /** UUID, random, so the number of notes is not exposed. */
+  id: string;
   body: string;
   tags: string[];
   pinned: boolean;

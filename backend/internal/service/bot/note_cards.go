@@ -31,6 +31,11 @@ func notesURL(liffURL string) string {
 	return strings.TrimRight(liffURL, "/") + "/#/notes"
 }
 
+// noteURL is the LIFF page of one note.
+func noteURL(liffURL, noteID string) string {
+	return notesURL(liffURL) + "/" + noteID
+}
+
 // flexPill is a small rounded label with a tinted background, sized to its text.
 func flexPill(text string, tone flexTone) *messaging_api.FlexBox {
 	return &messaging_api.FlexBox{
@@ -76,7 +81,7 @@ func flexTagPills(tags []string) messaging_api.FlexComponentInterface {
 }
 
 // buildNoteSavedMessage is the card sent after a note is saved: its first line, its tags,
-// and Undo (moves the note to Trash) plus Open Notes when the LIFF URL is set.
+// and Undo (moves the note to Trash) plus Open Notes, which opens this note, when the LIFF URL is set.
 func buildNoteSavedMessage(langCode string, note *dto.NoteItem, liffURL string) messaging_api.MessageInterface {
 	label := i18n.T(langCode, "note_saved")
 
@@ -109,7 +114,7 @@ func buildNoteSavedMessage(langCode string, note *dto.NoteItem, liffURL string) 
 	if liffURL != "" {
 		footer = flexFooterButtons(undo, flexPrimaryButton(&messaging_api.UriAction{
 			Label: textutil.TruncateRunes(i18n.T(langCode, "note_open_notes"), 20, false),
-			Uri:   notesURL(liffURL),
+			Uri:   noteURL(liffURL, note.ID),
 		}))
 	}
 

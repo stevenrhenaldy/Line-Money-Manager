@@ -11,9 +11,13 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
+	"github.com/google/uuid"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
 	"gorm.io/gorm"
 )
+
+// testNoteID is the id of the note used by the card tests.
+const testNoteID = "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f"
 
 // fakeNoteStore records what the chat asked of the notes service.
 type fakeNoteStore struct {
@@ -24,7 +28,7 @@ type fakeNoteStore struct {
 	listItems []dto.NoteItem
 	listNext  *string
 	trashErr  error
-	trashed   []uint64
+	trashed   []uuid.UUID
 	trashUser []uint64
 }
 
@@ -32,10 +36,10 @@ func (f *fakeNoteStore) CreateNote(_ context.Context, userID uint64, body string
 	f.created = append(f.created, body)
 	f.createTag = tags
 	f.createSrc = source
-	return &dto.NoteItem{ID: 42, Body: body, Source: source}, nil
+	return &dto.NoteItem{ID: testNoteID, Body: body, Source: source}, nil
 }
 
-func (f *fakeNoteStore) Trash(_ context.Context, userID, noteID uint64) error {
+func (f *fakeNoteStore) Trash(_ context.Context, userID uint64, noteID uuid.UUID) error {
 	f.trashUser = append(f.trashUser, userID)
 	f.trashed = append(f.trashed, noteID)
 	return f.trashErr
@@ -109,7 +113,7 @@ func TestNoteTextDispatch_HashtagExpenseIsNotANote(t *testing.T) {
 }
 
 func TestNoteTextDispatch_CatatanAkuListsAndBareWordIsNotANote(t *testing.T) {
-	store := &fakeNoteStore{listItems: []dto.NoteItem{{ID: 1, Body: "passport renewal"}}}
+	store := &fakeNoteStore{listItems: []dto.NoteItem{{ID: testNoteID, Body: "passport renewal"}}}
 	svc := NewService(nil, nil, nil, nil, nil, nil)
 	svc.SetNoteService(store)
 
@@ -195,7 +199,7 @@ func TestNoteTextDispatch_EmptyHintAndTooLong(t *testing.T) {
 
 func TestNoteUndoMessage(t *testing.T) {
 	user := noteTestUser("zh-TW")
-	data := map[string]any{"action": noteUndoAction, "note_id": float64(42)}
+	data := map[string]any{"action": noteUndoAction, "note_id": testNoteID}
 
 	store := &fakeNoteStore{}
 	svc := NewService(nil, nil, nil, nil, nil, nil)
@@ -208,8 +212,19 @@ func TestNoteUndoMessage(t *testing.T) {
 	if got := messageText(t, msg); got != i18n.T("zh-TW", "note_undone") {
 		t.Errorf("success text = %q", got)
 	}
-	if len(store.trashed) != 1 || store.trashed[0] != 42 || store.trashUser[0] != 9 {
-		t.Errorf("trashed ids=%v users=%v, want note 42 for user 9", store.trashed, store.trashUser)
+	if len(store.trashed) != 1 || store.trashed[0].String() != testNoteID || store.trashUser[0] != 9 {
+		t.Errorf("trashed ids=%v users=%v, want note %s for user 9", store.trashed, store.trashUser, testNoteID)
+	}
+
+	// A malformed id is treated as a note that is already gone; nothing is trashed.
+	store.trashed = nil
+	bad := map[string]any{"action": noteUndoAction, "note_id": "42"}
+	msg, err = svc.noteUndoMessage(context.Background(), user, bad)
+	if err != nil || len(store.trashed) != 0 {
+		t.Fatalf("malformed id: err=%v trashed=%v", err, store.trashed)
+	}
+	if got := messageText(t, msg); got != i18n.T("zh-TW", "note_undo_not_found") {
+		t.Errorf("malformed id text = %q", got)
 	}
 
 	store.trashErr = gorm.ErrRecordNotFound
@@ -229,7 +244,7 @@ func TestNoteUndoMessage(t *testing.T) {
 
 func TestBuildNoteSavedMessage_CardContent(t *testing.T) {
 	note := &dto.NoteItem{
-		ID:   7,
+		ID:   testNoteID,
 		Body: "call the landlord about the deposit\nsecond line that must not show",
 		Tags: []string{"home", "rent", "todo", "urgent"},
 	}
@@ -246,10 +261,10 @@ func TestBuildNoteSavedMessage_CardContent(t *testing.T) {
 		"#home", "#rent", "#todo",
 		"+1",
 		`\"action\":\"undo_note\"`,
-		`\"note_id\":7`,
+		`\"note_id\":\"` + testNoteID + `\"`,
 		i18n.T("en", "btn_undo"),
 		i18n.T("en", "note_open_notes"),
-		"https://liff.line.me/x/#/notes",
+		"https://liff.line.me/x/#/notes/" + testNoteID,
 	} {
 		if !strings.Contains(js, want) {
 			t.Errorf("saved card missing %q:\n%s", want, js)
@@ -261,7 +276,7 @@ func TestBuildNoteSavedMessage_CardContent(t *testing.T) {
 }
 
 func TestBuildNoteSavedMessage_NoLIFFURLHasOnlyUndo(t *testing.T) {
-	msg := buildNoteSavedMessage("id", &dto.NoteItem{ID: 1, Body: "beli susu"}, "")
+	msg := buildNoteSavedMessage("id", &dto.NoteItem{ID: testNoteID, Body: "beli susu"}, "")
 	raw, _ := json.Marshal(msg)
 	js := string(raw)
 	if strings.Contains(js, `"uri"`) {
@@ -274,8 +289,8 @@ func TestBuildNoteSavedMessage_NoLIFFURLHasOnlyUndo(t *testing.T) {
 
 func TestBuildNoteListMessage(t *testing.T) {
 	resp := &dto.NoteListResponse{Notes: []dto.NoteItem{
-		{ID: 3, Body: "passport renewal", Pinned: true},
-		{ID: 2, Body: "beli hadiah"},
+		{ID: testNoteID, Body: "passport renewal", Pinned: true},
+		{ID: testNoteID, Body: "beli hadiah"},
 	}}
 	msg := buildNoteListMessage("en", NoteListCommand{}, resp, "https://liff.line.me/x")
 	raw, _ := json.Marshal(msg)

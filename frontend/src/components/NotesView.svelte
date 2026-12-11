@@ -1,25 +1,20 @@
 <script lang="ts">
-  import { ApiError, archiveNote, createNote, deleteNote, deleteNotePermanently, emptyNoteTrash, getNotes, restoreNote, unarchiveNote, updateNote } from '../lib/api';
+  import { onMount, untrack } from 'svelte';
+  import { ApiError, emptyNoteTrash, getNotes } from '../lib/api';
   import { t } from '../lib/i18n';
-  import {
-    type NoteAction,
-    NOTE_MAX_CHARS,
-    noteLength,
-    TRASH_RETENTION_DAYS,
-    uniqueTags,
-    validateNoteBody,
-  } from '../lib/notes';
+  import { takeNoteNotice, TRASH_RETENTION_DAYS, uniqueTags } from '../lib/notes';
   import type { AuthUser, Note, NoteView } from '../lib/types';
   import ConfirmModal from './ConfirmModal.svelte';
   import NoteItem from './notes/NoteItem.svelte';
-  import TagInput from './TagInput.svelte';
 
   interface Props {
     user: AuthUser;
+    /** Tab to show first, from the ?tab= link parameter. */
+    initialTab?: NoteView;
     onUnauthorized: () => void;
   }
 
-  let { user, onUnauthorized }: Props = $props();
+  let { user, initialTab = 'active', onUnauthorized }: Props = $props();
 
   const lang = $derived(user.language_code);
   const PAGE_SIZE = 30;
@@ -29,7 +24,7 @@
     { view: 'trash', labelKey: 'notes.tabTrash' },
   ];
 
-  let tab = $state<NoteView>('active');
+  let tab = $state<NoteView>(untrack(() => initialTab));
   let searchText = $state('');
   let tag = $state('');
 
@@ -42,21 +37,12 @@
   let tagOptions = $state<string[]>([]);
   let loadSeq = 0;
 
-  let composerBody = $state('');
-  let composerTags = $state<string[]>([]);
-  let composerError = $state('');
-  let creating = $state(false);
-
   let successMessage = $state('');
   let actionError = $state('');
-  let busyId = $state<number | null>(null);
-
-  type ConfirmState = { kind: 'permanent'; note: Note } | { kind: 'emptyTrash' };
-  let confirm = $state<ConfirmState | null>(null);
+  let confirmEmpty = $state(false);
   let confirmBusy = $state(false);
 
   const hasFilters = $derived(searchText.trim() !== '' || tag !== '');
-  const charCount = $derived(noteLength(composerBody.trim()));
 
   function handleError(err: unknown, fallbackKey: string): string {
     if (err instanceof ApiError && err.status === 401) {
@@ -153,131 +139,42 @@
     loading = true;
   }
 
+  // The ?tab= link can change while this page stays mounted (for example from the navbar).
+  $effect(() => {
+    const next = initialTab;
+    untrack(() => selectTab(next));
+  });
+
+  onMount(() => {
+    // A note page that just saved or deleted a note leaves a message for this list.
+    successMessage = takeNoteNotice();
+  });
+
   function clearMessages(): void {
     successMessage = '';
     actionError = '';
   }
 
-  /** Puts an updated note back in place; on Notes, pinned notes stay on top. */
-  function replaceNote(updated: Note): void {
-    const next = notes.map((n) => (n.id === updated.id ? updated : n));
-    notes = tab === 'active'
-      ? [...next.filter((n) => n.pinned), ...next.filter((n) => !n.pinned)]
-      : next;
-  }
-
-  function removeNote(id: number): void {
-    notes = notes.filter((n) => n.id !== id);
-  }
-
-  async function createFromComposer(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
+  async function emptyTrash(): Promise<void> {
+    confirmBusy = true;
     clearMessages();
-    composerError = '';
-    const problem = validateNoteBody(composerBody);
-    if (problem) {
-      composerError = t(lang, problem === 'empty' ? 'notes.valEmpty' : 'notes.valTooLong', { max: NOTE_MAX_CHARS });
-      return;
-    }
-    creating = true;
     try {
-      await createNote({ body: composerBody.trim(), tags: composerTags });
-      composerBody = '';
-      composerTags = [];
-      successMessage = t(lang, 'notes.saved');
-      await loadNotes();
+      const res = await emptyNoteTrash();
+      notes = [];
+      nextCursor = null;
+      successMessage = t(lang, 'notes.trashEmptied', { count: res.deleted });
+      confirmEmpty = false;
     } catch (err) {
-      composerError = handleError(err, 'notes.actionError');
-    } finally {
-      creating = false;
-    }
-  }
-
-  /** Saves edited text and tags; resolves to an error message, or null on success. */
-  async function saveEdit(note: Note, body: string, tags: string[]): Promise<string | null> {
-    clearMessages();
-    busyId = note.id;
-    try {
-      replaceNote(await updateNote(note.id, { body, tags }));
-      successMessage = t(lang, 'notes.updated');
-      return null;
-    } catch (err) {
-      return handleError(err, 'notes.actionError');
-    } finally {
-      busyId = null;
-    }
-  }
-
-  async function performAction(note: Note, action: NoteAction): Promise<void> {
-    if (action === 'deleteForever') {
-      confirm = { kind: 'permanent', note };
-      return;
-    }
-    clearMessages();
-    busyId = note.id;
-    try {
-      switch (action) {
-        case 'pin':
-          replaceNote(await updateNote(note.id, { pinned: !note.pinned }));
-          break;
-        case 'archive':
-          await archiveNote(note.id);
-          removeNote(note.id);
-          successMessage = t(lang, 'notes.archived');
-          break;
-        case 'unarchive':
-          await unarchiveNote(note.id);
-          removeNote(note.id);
-          successMessage = t(lang, 'notes.unarchived');
-          break;
-        case 'delete':
-          await deleteNote(note.id);
-          removeNote(note.id);
-          successMessage = t(lang, 'notes.trashed');
-          break;
-        case 'restore':
-          await restoreNote(note.id);
-          removeNote(note.id);
-          successMessage = t(lang, 'notes.restored');
-          break;
-      }
-    } catch (err) {
+      confirmEmpty = false;
       actionError = handleError(err, 'notes.actionError');
     } finally {
-      busyId = null;
+      confirmBusy = false;
     }
   }
 
   function hideConfirm(): void {
     if (!confirmBusy) {
-      confirm = null;
-    }
-  }
-
-  async function confirmAction(): Promise<void> {
-    if (!confirm) {
-      return;
-    }
-    const current = confirm;
-    confirmBusy = true;
-    clearMessages();
-    try {
-      if (current.kind === 'permanent') {
-        await deleteNotePermanently(current.note.id);
-        removeNote(current.note.id);
-        successMessage = t(lang, 'notes.deleted');
-      } else {
-        const res = await emptyNoteTrash();
-        notes = [];
-        nextCursor = null;
-        successMessage = t(lang, 'notes.trashEmptied', { count: res.deleted });
-      }
-      confirm = null;
-    } catch (err) {
-      confirm = null;
-      actionError = handleError(err, 'notes.actionError');
-    } finally {
-      confirmBusy = false;
+      confirmEmpty = false;
     }
   }
 
@@ -300,6 +197,9 @@
     <h1 class="text-lg font-semibold">{t(lang, 'notes.title')}</h1>
     <p class="text-sm text-base-content/60">{t(lang, 'notes.subtitle')}</p>
   </div>
+  <a href="#/notes/new" class="btn btn-primary btn-sm font-semibold px-3 whitespace-nowrap">
+    {t(lang, 'notes.addBtn')}
+  </a>
 </div>
 
 <div role="tablist" aria-label={t(lang, 'notes.tabsAria')} class="tabs tabs-box mb-4">
@@ -331,53 +231,6 @@
   </div>
 {/if}
 
-{#if tab === 'active'}
-  <form class="card bg-base-100 shadow-sm mb-4" onsubmit={createFromComposer} novalidate>
-    <div class="p-4 sm:p-6">
-      <label for="note-body" class="block text-sm font-medium mb-1.5">{t(lang, 'notes.addLabel')}</label>
-      <textarea
-        id="note-body"
-        class="textarea w-full"
-        rows="3"
-        placeholder={t(lang, 'notes.addPlaceholder')}
-        disabled={creating}
-        bind:value={composerBody}
-      ></textarea>
-      <span class="block text-xs text-base-content/60 text-end mt-1">
-        {t(lang, 'notes.charCount', { count: charCount, max: NOTE_MAX_CHARS })}
-      </span>
-
-      <div class="mt-3">
-        <label for="note-tags" class="block text-sm font-medium mb-1.5">
-          {t(lang, 'tx.tagsLabel')}
-          <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
-        </label>
-        <TagInput
-          {lang}
-          id="note-tags"
-          bind:tags={composerTags}
-          placeholder={t(lang, 'tx.tagsPlaceholder')}
-          hint={t(lang, 'tx.tagsHint')}
-          disabled={creating}
-        />
-      </div>
-
-      {#if composerError}
-        <div class="alert alert-error alert-soft text-sm py-2 mt-3" role="alert">{composerError}</div>
-      {/if}
-
-      <div class="flex justify-end mt-4">
-        <button type="submit" class="btn btn-primary" disabled={creating}>
-          {#if creating}
-            <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
-          {/if}
-          {creating ? t(lang, 'notes.saving') : t(lang, 'notes.addBtn')}
-        </button>
-      </div>
-    </div>
-  </form>
-{/if}
-
 {#if tab !== 'trash'}
   <div class="flex flex-col sm:flex-row gap-2 mb-4">
     <label class="input w-full sm:flex-1">
@@ -404,8 +257,8 @@
     <button
       type="button"
       class="btn btn-outline btn-error btn-sm"
-      disabled={loading || notes.length === 0 || busyId !== null}
-      onclick={() => (confirm = { kind: 'emptyTrash' })}
+      disabled={loading || notes.length === 0}
+      onclick={() => (confirmEmpty = true)}
     >
       {t(lang, 'notes.emptyTrash')}
     </button>
@@ -436,15 +289,7 @@
   <ul class="flex flex-col gap-3" aria-label={t(lang, 'notes.title')}>
     {#each notes as note (note.id)}
       <li>
-        <NoteItem
-          {note}
-          view={tab}
-          {lang}
-          timeZone={user.timezone}
-          busy={busyId === note.id}
-          onSaveEdit={(body, tags) => saveEdit(note, body, tags)}
-          onAction={(action) => performAction(note, action)}
-        />
+        <NoteItem {note} view={tab} {lang} timeZone={user.timezone} />
       </li>
     {/each}
   </ul>
@@ -462,12 +307,12 @@
 {/if}
 
 <ConfirmModal
-  open={confirm !== null}
+  open={confirmEmpty}
   {lang}
-  title={confirm?.kind === 'emptyTrash' ? t(lang, 'notes.emptyTrashModalTitle') : t(lang, 'notes.permanentModalTitle')}
-  body={confirm?.kind === 'emptyTrash' ? t(lang, 'notes.emptyTrashConfirm') : t(lang, 'notes.permanentConfirm')}
-  confirmLabel={confirm?.kind === 'emptyTrash' ? t(lang, 'notes.emptyTrash') : t(lang, 'notes.deleteForever')}
+  title={t(lang, 'notes.emptyTrashModalTitle')}
+  body={t(lang, 'notes.emptyTrashConfirm')}
+  confirmLabel={t(lang, 'notes.emptyTrash')}
   busy={confirmBusy}
   onCancel={hideConfirm}
-  onConfirm={confirmAction}
+  onConfirm={emptyTrash}
 />

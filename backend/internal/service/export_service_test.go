@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -238,9 +239,10 @@ func (f *fakeNoteExportSource) List(_ context.Context, _ uint64, view, _, tag st
 }
 
 func TestLoadExportNotesActiveAndArchivedOnly(t *testing.T) {
+	activeID, archivedID := uuid.New(), uuid.New()
 	src := &fakeNoteExportSource{
-		active:   []model.Note{{ID: 1, Body: "active one"}},
-		archived: []model.Note{{ID: 2, Body: "archived one"}},
+		active:   []model.Note{{ID: activeID, Body: "active one"}},
+		archived: []model.Note{{ID: archivedID, Body: "archived one"}},
 	}
 	svc := &ExportService{}
 	svc.SetNoteRepository(src)
@@ -249,7 +251,7 @@ func TestLoadExportNotesActiveAndArchivedOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadExportNotes: %v", err)
 	}
-	if len(notes) != 2 || notes[0].ID != 1 || notes[1].ID != 2 {
+	if len(notes) != 2 || notes[0].ID != activeID || notes[1].ID != archivedID {
 		t.Fatalf("notes = %+v, want active then archived", notes)
 	}
 	for _, v := range src.views {
@@ -262,7 +264,7 @@ func TestLoadExportNotesActiveAndArchivedOnly(t *testing.T) {
 func TestLoadExportNotesPagesThroughLargeSets(t *testing.T) {
 	many := make([]model.Note, exportNotePage+3)
 	for i := range many {
-		many[i] = model.Note{ID: uint64(i + 1), Body: "n"}
+		many[i] = model.Note{ID: uuid.New(), Body: "n"}
 	}
 	src := &fakeNoteExportSource{active: many}
 	svc := &ExportService{}
@@ -297,9 +299,9 @@ func TestBuildExcelBufferNotesSheet(t *testing.T) {
 	}
 	archivedAt := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	notes := []model.Note{
-		{ID: 1, Body: "=HYPERLINK(\"evil\")\nsecond line", Tags: []byte(`["trip"]`), Pinned: true,
+		{ID: uuid.New(), Body: "=HYPERLINK(\"evil\")\nsecond line", Tags: []byte(`["trip"]`), Pinned: true,
 			CreatedAt: time.Date(2026, 3, 15, 10, 30, 0, 0, time.UTC)},
-		{ID: 2, Body: "old packing list", ArchivedAt: &archivedAt,
+		{ID: uuid.New(), Body: "old packing list", ArchivedAt: &archivedAt,
 			CreatedAt: time.Date(2026, 2, 1, 8, 0, 0, 0, time.UTC)},
 	}
 

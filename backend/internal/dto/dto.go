@@ -501,7 +501,7 @@ type RecordDebtPaymentRequest struct {
 }
 
 type NoteItem struct {
-	ID         uint64   `json:"id"`
+	ID         string   `json:"id"`
 	Body       string   `json:"body"`
 	Tags       []string `json:"tags"`
 	Pinned     bool     `json:"pinned"`

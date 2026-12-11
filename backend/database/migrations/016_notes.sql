@@ -4,7 +4,7 @@
 -- are removed for good by the server's hourly cleanup after 7 days.
 
 CREATE TABLE IF NOT EXISTS notes (
-    id BIGSERIAL PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 2000),
     tags JSONB NOT NULL DEFAULT '[]'::jsonb,

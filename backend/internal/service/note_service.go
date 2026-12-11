@@ -12,6 +12,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -37,13 +38,13 @@ var (
 
 type noteRepository interface {
 	List(ctx context.Context, userID uint64, view, q, tag string, offset, limit int) ([]model.Note, error)
-	Get(ctx context.Context, userID, noteID uint64) (*model.Note, error)
-	GetAny(ctx context.Context, userID, noteID uint64) (*model.Note, error)
+	Get(ctx context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error)
+	GetAny(ctx context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error)
 	Create(ctx context.Context, note *model.Note) error
 	Save(ctx context.Context, note *model.Note) error
-	Trash(ctx context.Context, userID, noteID uint64) (int64, error)
-	Restore(ctx context.Context, userID, noteID uint64) (int64, error)
-	DeletePermanent(ctx context.Context, userID, noteID uint64) (int64, error)
+	Trash(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error)
+	Restore(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error)
+	DeletePermanent(ctx context.Context, userID uint64, noteID uuid.UUID) (int64, error)
 	EmptyTrash(ctx context.Context, userID uint64) (int64, error)
 	PurgeTrashedBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }
@@ -88,6 +89,7 @@ func (s *NoteService) CreateNote(ctx context.Context, userID uint64, body string
 
 	now := s.now()
 	n := &model.Note{
+		ID:        uuid.New(),
 		UserID:    userID,
 		Body:      text,
 		Tags:      encodeNoteTags(textutil.MergeTags(tags, text)),
@@ -102,12 +104,23 @@ func (s *NoteService) CreateNote(ctx context.Context, userID uint64, body string
 	return &item, nil
 }
 
+// Get returns one of the user's notes in any state: active, archived or in Trash.
+// Errors: gorm.ErrRecordNotFound for a missing note or one that belongs to another user.
+func (s *NoteService) Get(ctx context.Context, userID uint64, noteID uuid.UUID) (*dto.NoteItem, error) {
+	n, err := s.repo.GetAny(ctx, userID, noteID)
+	if err != nil {
+		return nil, err
+	}
+	item := toNoteItem(n)
+	return &item, nil
+}
+
 // UpdateNote changes an owned note that is not in Trash. A nil field is left alone.
 // Tags become the given tags (or the current tags when req.Tags is nil), plus any
 // #hashtag in the new body that the old body did not have. Editing the text never
 // removes a tag by itself.
 // Errors: ErrNoteBodyEmpty, ErrNoteBodyTooLong, ErrNotePinnedArchived, gorm.ErrRecordNotFound.
-func (s *NoteService) UpdateNote(ctx context.Context, userID, noteID uint64, req dto.UpdateNoteRequest) (*dto.NoteItem, error) {
+func (s *NoteService) UpdateNote(ctx context.Context, userID uint64, noteID uuid.UUID, req dto.UpdateNoteRequest) (*dto.NoteItem, error) {
 	n, err := s.repo.Get(ctx, userID, noteID)
 	if err != nil {
 		return nil, err
@@ -147,7 +160,7 @@ func (s *NoteService) UpdateNote(ctx context.Context, userID, noteID uint64, req
 
 // Archive moves a note to the archive and unpins it. Archiving an archived note keeps its
 // original archive time.
-func (s *NoteService) Archive(ctx context.Context, userID, noteID uint64) (*dto.NoteItem, error) {
+func (s *NoteService) Archive(ctx context.Context, userID uint64, noteID uuid.UUID) (*dto.NoteItem, error) {
 	n, err := s.repo.Get(ctx, userID, noteID)
 	if err != nil {
 		return nil, err
@@ -166,7 +179,7 @@ func (s *NoteService) Archive(ctx context.Context, userID, noteID uint64) (*dto.
 }
 
 // Unarchive moves a note back to Notes.
-func (s *NoteService) Unarchive(ctx context.Context, userID, noteID uint64) (*dto.NoteItem, error) {
+func (s *NoteService) Unarchive(ctx context.Context, userID uint64, noteID uuid.UUID) (*dto.NoteItem, error) {
 	n, err := s.repo.Get(ctx, userID, noteID)
 	if err != nil {
 		return nil, err
@@ -184,7 +197,7 @@ func (s *NoteService) Unarchive(ctx context.Context, userID, noteID uint64) (*dt
 
 // Trash moves an owned note from Notes or Archive to Trash. Notes already in Trash, and
 // notes that do not exist or belong to another user, return gorm.ErrRecordNotFound.
-func (s *NoteService) Trash(ctx context.Context, userID, noteID uint64) error {
+func (s *NoteService) Trash(ctx context.Context, userID uint64, noteID uuid.UUID) error {
 	affected, err := s.repo.Trash(ctx, userID, noteID)
 	if err != nil {
 		return err
@@ -197,7 +210,7 @@ func (s *NoteService) Trash(ctx context.Context, userID, noteID uint64) error {
 
 // Restore moves a note out of Trash, back to Notes or Archive as it was.
 // Errors: gorm.ErrRecordNotFound, ErrNoteNotInTrash.
-func (s *NoteService) Restore(ctx context.Context, userID, noteID uint64) (*dto.NoteItem, error) {
+func (s *NoteService) Restore(ctx context.Context, userID uint64, noteID uuid.UUID) (*dto.NoteItem, error) {
 	n, err := s.repo.GetAny(ctx, userID, noteID)
 	if err != nil {
 		return nil, err
@@ -218,7 +231,7 @@ func (s *NoteService) Restore(ctx context.Context, userID, noteID uint64) (*dto.
 }
 
 // DeleteForever removes a note that is in Trash. Errors: gorm.ErrRecordNotFound, ErrNoteNotInTrash.
-func (s *NoteService) DeleteForever(ctx context.Context, userID, noteID uint64) error {
+func (s *NoteService) DeleteForever(ctx context.Context, userID uint64, noteID uuid.UUID) error {
 	n, err := s.repo.GetAny(ctx, userID, noteID)
 	if err != nil {
 		return err
@@ -336,7 +349,7 @@ func formatNoteTime(t time.Time) string {
 
 func toNoteItem(n *model.Note) dto.NoteItem {
 	item := dto.NoteItem{
-		ID:        n.ID,
+		ID:        n.ID.String(),
 		Body:      n.Body,
 		Tags:      n.TagList(),
 		Pinned:    n.Pinned,

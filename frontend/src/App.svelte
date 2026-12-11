@@ -3,6 +3,7 @@
   import Dashboard from './components/Dashboard.svelte';
   import Navbar from './components/Navbar.svelte';
   import TransactionForm from './components/TransactionForm.svelte';
+  import { parseNoteTab } from './lib/notes';
   import {
     activateLedger,
     ApiError,
@@ -15,7 +16,7 @@
   import { t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
   import { closeLiffWindow, getLiffIdToken } from './lib/liff';
-  import type { AuthUser, LedgerItem } from './lib/types';
+  import type { AuthUser, LedgerItem, NoteView } from './lib/types';
 
   type ParsedRoute =
     | { name: 'dashboard' }
@@ -23,7 +24,9 @@
     | { name: 'debts' }
     | { name: 'debtNew'; query: string }
     | { name: 'debtEdit'; id: number }
-    | { name: 'notes' }
+    | { name: 'notes'; tab: NoteView }
+    | { name: 'noteNew' }
+    | { name: 'noteEdit'; id: string }
     | { name: 'new' }
     | { name: 'edit'; id: number }
     | { name: 'export' }
@@ -46,7 +49,10 @@
       return { name: 'debts' };
     }
     if (clean === '/notes') {
-      return { name: 'notes' };
+      return { name: 'notes', tab: parseNoteTab(new URLSearchParams(query).get('tab')) };
+    }
+    if (clean === '/notes/new') {
+      return { name: 'noteNew' };
     }
     if (clean === '/transactions/new') {
       return { name: 'new' };
@@ -70,11 +76,29 @@
     if (debtEditMatch) {
       return { name: 'debtEdit', id: Number(debtEditMatch[1]) };
     }
+    const noteEditMatch = /^\/notes\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(clean);
+    if (noteEditMatch) {
+      return { name: 'noteEdit', id: noteEditMatch[1] };
+    }
     const editMatch = /^\/transactions\/(\d+)$/.exec(clean);
     if (editMatch) {
       return { name: 'edit', id: Number(editMatch[1]) };
     }
     return { name: 'dashboard' };
+  }
+
+  /** The navbar item a route belongs to; the add and edit pages stay under their list. */
+  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'noteNew' | 'noteEdit'> {
+    switch (current.name) {
+      case 'debtNew':
+      case 'debtEdit':
+        return 'debts';
+      case 'noteNew':
+      case 'noteEdit':
+        return 'notes';
+      default:
+        return current.name;
+    }
   }
 
   function detectBrowserLang(): string {
@@ -214,7 +238,7 @@
 {#if authStatus === 'authenticated' && user}
   <Navbar
     {user}
-    currentRoute={route.name === 'debtNew' || route.name === 'debtEdit' ? 'debts' : route.name}
+    currentRoute={navRouteOf(route)}
     {ledgers}
     onSwitchLedger={switchLedger}
     onLogout={handleLogout}
@@ -257,7 +281,21 @@
             </span>
           </div>
         {:then { default: NotesView }}
-          <NotesView {user} onUnauthorized={handleUnauthorized} />
+          <NotesView {user} initialTab={route.tab} onUnauthorized={handleUnauthorized} />
+        {/await}
+      {:else if route.name === 'noteNew' || route.name === 'noteEdit'}
+        {#await import('./components/NoteForm.svelte')}
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
+          </div>
+        {:then { default: NoteForm }}
+          <NoteForm
+            {user}
+            noteId={route.name === 'noteEdit' ? route.id : undefined}
+            onUnauthorized={handleUnauthorized}
+          />
         {/await}
       {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
         {#await import('./components/DebtForm.svelte')}

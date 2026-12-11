@@ -640,6 +640,11 @@ export function getNotes(params: NoteListParams = {}): Promise<NoteListResponse>
   return request<NoteListResponse>(suffix ? `/api/v1/notes?${suffix}` : '/api/v1/notes');
 }
 
+/** One note in any state, including Trash. */
+export function getNote(id: string): Promise<Note> {
+  return request<Note>(`/api/v1/notes/${id}`);
+}
+
 export function createNote(payload: CreateNotePayload): Promise<Note> {
   return request<Note>('/api/v1/notes', {
     method: 'POST',
@@ -647,32 +652,32 @@ export function createNote(payload: CreateNotePayload): Promise<Note> {
   });
 }
 
-export function updateNote(id: number, payload: UpdateNotePayload): Promise<Note> {
+export function updateNote(id: string, payload: UpdateNotePayload): Promise<Note> {
   return request<Note>(`/api/v1/notes/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
   });
 }
 
-export function archiveNote(id: number): Promise<Note> {
+export function archiveNote(id: string): Promise<Note> {
   return request<Note>(`/api/v1/notes/${id}/archive`, { method: 'POST' });
 }
 
-export function unarchiveNote(id: number): Promise<Note> {
+export function unarchiveNote(id: string): Promise<Note> {
   return request<Note>(`/api/v1/notes/${id}/unarchive`, { method: 'POST' });
 }
 
 /** Moves a note to Trash. */
-export function deleteNote(id: number): Promise<void> {
+export function deleteNote(id: string): Promise<void> {
   return request<void>(`/api/v1/notes/${id}`, { method: 'DELETE' });
 }
 
-export function restoreNote(id: number): Promise<Note> {
+export function restoreNote(id: string): Promise<Note> {
   return request<Note>(`/api/v1/notes/${id}/restore`, { method: 'POST' });
 }
 
 /** Removes a note in Trash for good. */
-export function deleteNotePermanently(id: number): Promise<void> {
+export function deleteNotePermanently(id: string): Promise<void> {
   return request<void>(`/api/v1/notes/${id}/permanent`, { method: 'DELETE' });
 }
 

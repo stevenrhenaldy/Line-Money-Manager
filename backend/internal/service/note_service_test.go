@@ -10,18 +10,18 @@ import (
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 // fakeNoteRepo keeps notes in memory with the same scoping as NoteRepository: queries
 // are per user, default reads skip Trash, and trash-only calls see only trashed notes.
 type fakeNoteRepo struct {
-	notes  map[uint64]*model.Note
-	nextID uint64
-	now    func() time.Time
+	notes map[uuid.UUID]*model.Note
+	now   func() time.Time
 }
 
-func (f *fakeNoteRepo) owned(userID, noteID uint64) *model.Note {
+func (f *fakeNoteRepo) owned(userID uint64, noteID uuid.UUID) *model.Note {
 	n, ok := f.notes[noteID]
 	if !ok || n.UserID != userID {
 		return nil
@@ -86,10 +86,10 @@ func fakeNoteBefore(view string, a, b *model.Note) bool {
 			return a.CreatedAt.After(b.CreatedAt)
 		}
 	}
-	return a.ID > b.ID
+	return a.ID.String() > b.ID.String()
 }
 
-func (f *fakeNoteRepo) Get(_ context.Context, userID, noteID uint64) (*model.Note, error) {
+func (f *fakeNoteRepo) Get(_ context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error) {
 	n := f.owned(userID, noteID)
 	if n == nil || n.DeletedAt.Valid {
 		return nil, gorm.ErrRecordNotFound
@@ -98,7 +98,7 @@ func (f *fakeNoteRepo) Get(_ context.Context, userID, noteID uint64) (*model.Not
 	return &cp, nil
 }
 
-func (f *fakeNoteRepo) GetAny(_ context.Context, userID, noteID uint64) (*model.Note, error) {
+func (f *fakeNoteRepo) GetAny(_ context.Context, userID uint64, noteID uuid.UUID) (*model.Note, error) {
 	n := f.owned(userID, noteID)
 	if n == nil {
 		return nil, gorm.ErrRecordNotFound
@@ -109,10 +109,11 @@ func (f *fakeNoteRepo) GetAny(_ context.Context, userID, noteID uint64) (*model.
 
 func (f *fakeNoteRepo) Create(_ context.Context, note *model.Note) error {
 	if f.notes == nil {
-		f.notes = make(map[uint64]*model.Note)
+		f.notes = make(map[uuid.UUID]*model.Note)
 	}
-	f.nextID++
-	note.ID = f.nextID
+	if note.ID == uuid.Nil {
+		note.ID = uuid.New()
+	}
 	cp := *note
 	f.notes[note.ID] = &cp
 	return nil
@@ -129,7 +130,7 @@ func (f *fakeNoteRepo) Save(_ context.Context, note *model.Note) error {
 	return nil
 }
 
-func (f *fakeNoteRepo) Trash(_ context.Context, userID, noteID uint64) (int64, error) {
+func (f *fakeNoteRepo) Trash(_ context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
 	n := f.owned(userID, noteID)
 	if n == nil || n.DeletedAt.Valid {
 		return 0, nil
@@ -138,7 +139,7 @@ func (f *fakeNoteRepo) Trash(_ context.Context, userID, noteID uint64) (int64, e
 	return 1, nil
 }
 
-func (f *fakeNoteRepo) Restore(_ context.Context, userID, noteID uint64) (int64, error) {
+func (f *fakeNoteRepo) Restore(_ context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
 	n := f.owned(userID, noteID)
 	if n == nil || !n.DeletedAt.Valid {
 		return 0, nil
@@ -147,7 +148,7 @@ func (f *fakeNoteRepo) Restore(_ context.Context, userID, noteID uint64) (int64,
 	return 1, nil
 }
 
-func (f *fakeNoteRepo) DeletePermanent(_ context.Context, userID, noteID uint64) (int64, error) {
+func (f *fakeNoteRepo) DeletePermanent(_ context.Context, userID uint64, noteID uuid.UUID) (int64, error) {
 	n := f.owned(userID, noteID)
 	if n == nil || !n.DeletedAt.Valid {
 		return 0, nil
@@ -190,7 +191,7 @@ func containsString(list []string, want string) bool {
 // newNoteTestService returns a service with an in-memory repo and a clock the test can move.
 func newNoteTestService() (*NoteService, *fakeNoteRepo, *time.Time) {
 	clock := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
-	repo := &fakeNoteRepo{notes: make(map[uint64]*model.Note)}
+	repo := &fakeNoteRepo{notes: make(map[uuid.UUID]*model.Note)}
 	repo.now = func() time.Time { return clock }
 	svc := newNoteServiceWithDeps(repo, func() time.Time { return clock })
 	return svc, repo, &clock
@@ -260,11 +261,11 @@ func TestNoteService_BodyLengthLimits(t *testing.T) {
 		t.Fatalf("CreateNote failed: %v", err)
 	}
 	long := strings.Repeat("b", 2001)
-	if _, err := svc.UpdateNote(ctx, 1, created.ID, dto.UpdateNoteRequest{Body: &long}); !errors.Is(err, ErrNoteBodyTooLong) {
+	if _, err := svc.UpdateNote(ctx, 1, uuid.MustParse(created.ID), dto.UpdateNoteRequest{Body: &long}); !errors.Is(err, ErrNoteBodyTooLong) {
 		t.Fatalf("update too long: expected ErrNoteBodyTooLong, got %v", err)
 	}
 	empty := "  "
-	if _, err := svc.UpdateNote(ctx, 1, created.ID, dto.UpdateNoteRequest{Body: &empty}); !errors.Is(err, ErrNoteBodyEmpty) {
+	if _, err := svc.UpdateNote(ctx, 1, uuid.MustParse(created.ID), dto.UpdateNoteRequest{Body: &empty}); !errors.Is(err, ErrNoteBodyEmpty) {
 		t.Fatalf("update blank: expected ErrNoteBodyEmpty, got %v", err)
 	}
 }
@@ -278,7 +279,7 @@ func TestNoteService_UpdateTagRules(t *testing.T) {
 		t.Fatalf("CreateNote failed: %v", err)
 	}
 	assertNoteTags(t, created.Tags, []string{"home"})
-	id := created.ID
+	id := uuid.MustParse(created.ID)
 
 	// Removing a tag by hand.
 	none := []string{}
@@ -332,12 +333,12 @@ func TestNoteService_ArchiveUnpinsAndPinningArchivedFails(t *testing.T) {
 		t.Fatalf("CreateNote failed: %v", err)
 	}
 	pin := true
-	pinned, err := svc.UpdateNote(ctx, 1, created.ID, dto.UpdateNoteRequest{Pinned: &pin})
+	pinned, err := svc.UpdateNote(ctx, 1, uuid.MustParse(created.ID), dto.UpdateNoteRequest{Pinned: &pin})
 	if err != nil || !pinned.Pinned {
 		t.Fatalf("pin failed: %+v, err=%v", pinned, err)
 	}
 
-	archived, err := svc.Archive(ctx, 1, created.ID)
+	archived, err := svc.Archive(ctx, 1, uuid.MustParse(created.ID))
 	if err != nil {
 		t.Fatalf("Archive failed: %v", err)
 	}
@@ -345,11 +346,11 @@ func TestNoteService_ArchiveUnpinsAndPinningArchivedFails(t *testing.T) {
 		t.Fatalf("archive should unpin and set archived_at: %+v", archived)
 	}
 
-	if _, err := svc.UpdateNote(ctx, 1, created.ID, dto.UpdateNoteRequest{Pinned: &pin}); !errors.Is(err, ErrNotePinnedArchived) {
+	if _, err := svc.UpdateNote(ctx, 1, uuid.MustParse(created.ID), dto.UpdateNoteRequest{Pinned: &pin}); !errors.Is(err, ErrNotePinnedArchived) {
 		t.Fatalf("pinning archived note: expected ErrNotePinnedArchived, got %v", err)
 	}
 
-	unarchived, err := svc.Unarchive(ctx, 1, created.ID)
+	unarchived, err := svc.Unarchive(ctx, 1, uuid.MustParse(created.ID))
 	if err != nil || unarchived.ArchivedAt != nil || unarchived.Pinned {
 		t.Fatalf("Unarchive = %+v, err=%v", unarchived, err)
 	}
@@ -363,11 +364,11 @@ func TestNoteService_TrashAndRestoreReturnsToArchive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateNote failed: %v", err)
 	}
-	if _, err := svc.Archive(ctx, 1, created.ID); err != nil {
+	if _, err := svc.Archive(ctx, 1, uuid.MustParse(created.ID)); err != nil {
 		t.Fatalf("Archive failed: %v", err)
 	}
 
-	if err := svc.Trash(ctx, 1, created.ID); err != nil {
+	if err := svc.Trash(ctx, 1, uuid.MustParse(created.ID)); err != nil {
 		t.Fatalf("Trash failed: %v", err)
 	}
 	trashed, err := svc.List(ctx, 1, NoteListFilter{View: model.NoteViewTrash})
@@ -388,17 +389,17 @@ func TestNoteService_TrashAndRestoreReturnsToArchive(t *testing.T) {
 
 	// Trashed notes can only be restored or deleted forever.
 	text := "changed"
-	if _, err := svc.UpdateNote(ctx, 1, created.ID, dto.UpdateNoteRequest{Body: &text}); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.UpdateNote(ctx, 1, uuid.MustParse(created.ID), dto.UpdateNoteRequest{Body: &text}); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("update trashed: expected not found, got %v", err)
 	}
-	if _, err := svc.Archive(ctx, 1, created.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.Archive(ctx, 1, uuid.MustParse(created.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("archive trashed: expected not found, got %v", err)
 	}
-	if err := svc.Trash(ctx, 1, created.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := svc.Trash(ctx, 1, uuid.MustParse(created.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("trash twice: expected not found, got %v", err)
 	}
 
-	restored, err := svc.Restore(ctx, 1, created.ID)
+	restored, err := svc.Restore(ctx, 1, uuid.MustParse(created.ID))
 	if err != nil {
 		t.Fatalf("Restore failed: %v", err)
 	}
@@ -408,7 +409,7 @@ func TestNoteService_TrashAndRestoreReturnsToArchive(t *testing.T) {
 	if list, _ := svc.List(ctx, 1, NoteListFilter{View: model.NoteViewArchived}); len(list.Notes) != 1 {
 		t.Fatalf("restored note should be in Archive again: %+v", list.Notes)
 	}
-	if _, err := svc.Restore(ctx, 1, created.ID); !errors.Is(err, ErrNoteNotInTrash) {
+	if _, err := svc.Restore(ctx, 1, uuid.MustParse(created.ID)); !errors.Is(err, ErrNoteNotInTrash) {
 		t.Fatalf("restore of a non-trashed note: expected ErrNoteNotInTrash, got %v", err)
 	}
 }
@@ -421,17 +422,17 @@ func TestNoteService_DeleteForeverOnlyFromTrash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateNote failed: %v", err)
 	}
-	if err := svc.DeleteForever(ctx, 1, a.ID); !errors.Is(err, ErrNoteNotInTrash) {
+	if err := svc.DeleteForever(ctx, 1, uuid.MustParse(a.ID)); !errors.Is(err, ErrNoteNotInTrash) {
 		t.Fatalf("delete forever of an active note: expected ErrNoteNotInTrash, got %v", err)
 	}
 
-	if err := svc.Trash(ctx, 1, a.ID); err != nil {
+	if err := svc.Trash(ctx, 1, uuid.MustParse(a.ID)); err != nil {
 		t.Fatalf("Trash failed: %v", err)
 	}
-	if err := svc.DeleteForever(ctx, 1, a.ID); err != nil {
+	if err := svc.DeleteForever(ctx, 1, uuid.MustParse(a.ID)); err != nil {
 		t.Fatalf("DeleteForever from trash failed: %v", err)
 	}
-	if _, err := svc.Restore(ctx, 1, a.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.Restore(ctx, 1, uuid.MustParse(a.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("restore after delete forever: expected not found, got %v", err)
 	}
 
@@ -440,7 +441,7 @@ func TestNoteService_DeleteForeverOnlyFromTrash(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateNote failed: %v", err)
 		}
-		if err := svc.Trash(ctx, 1, note.ID); err != nil {
+		if err := svc.Trash(ctx, 1, uuid.MustParse(note.ID)); err != nil {
 			t.Fatalf("Trash failed: %v", err)
 		}
 	}
@@ -463,7 +464,7 @@ func TestNoteService_PurgeRemovesOnlyNotesTrashedOverSevenDays(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateNote failed: %v", err)
 	}
-	if err := svc.Trash(ctx, 1, old.ID); err != nil {
+	if err := svc.Trash(ctx, 1, uuid.MustParse(old.ID)); err != nil {
 		t.Fatalf("Trash failed: %v", err)
 	}
 
@@ -472,7 +473,7 @@ func TestNoteService_PurgeRemovesOnlyNotesTrashedOverSevenDays(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateNote failed: %v", err)
 	}
-	if err := svc.Trash(ctx, 1, recent.ID); err != nil {
+	if err := svc.Trash(ctx, 1, uuid.MustParse(recent.ID)); err != nil {
 		t.Fatalf("Trash failed: %v", err)
 	}
 
@@ -502,24 +503,24 @@ func TestNoteService_OtherUserCannotSeeOrChangeNotes(t *testing.T) {
 	}
 
 	text := "hijacked"
-	if _, err := svc.UpdateNote(ctx, 2, mine.ID, dto.UpdateNoteRequest{Body: &text}); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.UpdateNote(ctx, 2, uuid.MustParse(mine.ID), dto.UpdateNoteRequest{Body: &text}); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("user 2 update: expected not found, got %v", err)
 	}
-	if _, err := svc.Archive(ctx, 2, mine.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.Archive(ctx, 2, uuid.MustParse(mine.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("user 2 archive: expected not found, got %v", err)
 	}
-	if err := svc.Trash(ctx, 2, mine.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := svc.Trash(ctx, 2, uuid.MustParse(mine.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("user 2 trash: expected not found, got %v", err)
 	}
 
 	// Trash it as its owner, then try the trash-only actions as user 2.
-	if err := svc.Trash(ctx, 1, mine.ID); err != nil {
+	if err := svc.Trash(ctx, 1, uuid.MustParse(mine.ID)); err != nil {
 		t.Fatalf("owner Trash failed: %v", err)
 	}
-	if _, err := svc.Restore(ctx, 2, mine.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := svc.Restore(ctx, 2, uuid.MustParse(mine.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("user 2 restore: expected not found, got %v", err)
 	}
-	if err := svc.DeleteForever(ctx, 2, mine.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := svc.DeleteForever(ctx, 2, uuid.MustParse(mine.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("user 2 delete forever: expected not found, got %v", err)
 	}
 	if removed, _ := svc.EmptyTrash(ctx, 2); removed != 0 {
@@ -545,7 +546,7 @@ func TestNoteService_ListOrderSearchTagAndPages(t *testing.T) {
 	*clock = start.Add(3 * time.Minute)
 	_, _ = svc.CreateNote(ctx, 1, "tokyo packing #tokyo-trip", nil, model.NoteSourceWeb)
 	pin := true
-	if _, err := svc.UpdateNote(ctx, 1, pinnedNote.ID, dto.UpdateNoteRequest{Pinned: &pin}); err != nil {
+	if _, err := svc.UpdateNote(ctx, 1, uuid.MustParse(pinnedNote.ID), dto.UpdateNoteRequest{Pinned: &pin}); err != nil {
 		t.Fatalf("pin failed: %v", err)
 	}
 
@@ -582,5 +583,38 @@ func TestNoteService_ListOrderSearchTagAndPages(t *testing.T) {
 		if _, err := svc.List(ctx, 1, NoteListFilter{Cursor: cursor}); !errors.Is(err, ErrInvalidNoteCursor) {
 			t.Fatalf("cursor %q: expected ErrInvalidNoteCursor, got %v", cursor, err)
 		}
+	}
+}
+
+func TestNoteService_GetReturnsOwnedNoteInAnyState(t *testing.T) {
+	svc, _, _ := newNoteTestService()
+	ctx := context.Background()
+
+	created, err := svc.CreateNote(ctx, 1, "passport copy", []string{"travel"}, model.NoteSourceWeb)
+	if err != nil {
+		t.Fatalf("CreateNote failed: %v", err)
+	}
+
+	got, err := svc.Get(ctx, 1, uuid.MustParse(created.ID))
+	if err != nil || got.Body != "passport copy" || got.DeletedAt != nil {
+		t.Fatalf("Get active = %+v, err=%v", got, err)
+	}
+
+	if err := svc.Trash(ctx, 1, uuid.MustParse(created.ID)); err != nil {
+		t.Fatalf("Trash failed: %v", err)
+	}
+	trashed, err := svc.Get(ctx, 1, uuid.MustParse(created.ID))
+	if err != nil {
+		t.Fatalf("Get trashed failed: %v", err)
+	}
+	if trashed.DeletedAt == nil || trashed.PurgeAt == nil || trashed.ID != created.ID {
+		t.Fatalf("trashed note should include deleted_at and purge_at: %+v", trashed)
+	}
+
+	if _, err := svc.Get(ctx, 2, uuid.MustParse(created.ID)); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("another user's note: expected not found, got %v", err)
+	}
+	if _, err := svc.Get(ctx, 1, uuid.New()); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("missing note: expected not found, got %v", err)
 	}
 }

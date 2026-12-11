@@ -1,13 +1,10 @@
 import { resolveLocale } from './format';
-import type { Note } from './types';
+import type { Note, NoteView } from './types';
 
 /** Longest note body, counted in characters (the backend uses the same count). */
 export const NOTE_MAX_CHARS = 2000;
 /** Notes in Trash are removed after this many days. */
 export const TRASH_RETENTION_DAYS = 7;
-/** A note whose text runs past these limits gets a "Show more" toggle. */
-const LONG_NOTE_CHARS = 240;
-const LONG_NOTE_LINES = 4;
 
 const DAY_MS = 86_400_000;
 
@@ -42,12 +39,6 @@ export function splitNoteTitle(body: string): { title: string; rest: string } {
   };
 }
 
-/** True when the text under the title is long enough to need clamping. */
-export function isLongNote(body: string): boolean {
-  const { rest } = splitNoteTitle(body);
-  return rest.length > LONG_NOTE_CHARS || rest.split('\n').length > LONG_NOTE_LINES;
-}
-
 /**
  * Whole days left before a trashed note is removed, from its purge_at time.
  * Zero means less than a full day is left (shown as "today").
@@ -58,6 +49,64 @@ export function daysUntilPurge(purgeAt: string, now: Date): number {
     return 0;
   }
   return Math.floor(remaining / DAY_MS);
+}
+
+/** Which list a note is in: Trash wins, then Archive, otherwise Notes (active). */
+export function noteViewOf(note: Pick<Note, 'archived_at' | 'deleted_at'>): NoteView {
+  if (note.deleted_at) {
+    return 'trash';
+  }
+  return note.archived_at ? 'archived' : 'active';
+}
+
+/** Reads the ?tab= value of the Notes page; anything unknown means the Notes tab. */
+export function parseNoteTab(raw: string | null): NoteView {
+  switch (raw) {
+    case 'archive':
+      return 'archived';
+    case 'trash':
+      return 'trash';
+    default:
+      return 'active';
+  }
+}
+
+/** Hash of the Notes page showing the tab a note belongs to. */
+export function notesListHash(view: NoteView): string {
+  switch (view) {
+    case 'archived':
+      return '#/notes?tab=archive';
+    case 'trash':
+      return '#/notes?tab=trash';
+    default:
+      return '#/notes';
+  }
+}
+
+/** Translation key and days for the "Deletes in ..." line of a trashed note. */
+export function trashCountdown(purgeAt: string, now: Date): { key: string; days: number } {
+  const days = daysUntilPurge(purgeAt, now);
+  if (days === 0) {
+    return { key: 'notes.deletesToday', days };
+  }
+  return { key: days === 1 ? 'notes.deletesInOne' : 'notes.deletesInDays', days };
+}
+
+let pendingNotice = '';
+
+/**
+ * Keeps a success message for the next Notes page that opens, because the note
+ * page leaves after saving or deleting.
+ */
+export function setNoteNotice(message: string): void {
+  pendingNotice = message;
+}
+
+/** Returns the pending notice once and clears it. */
+export function takeNoteNotice(): string {
+  const message = pendingNotice;
+  pendingNotice = '';
+  return message;
 }
 
 /** Every distinct tag used by the given notes, sorted for the tag filter. */
