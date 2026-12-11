@@ -54,10 +54,28 @@ const DAISY_THEMES: Record<ResolvedTheme, string> = {
   dark: 'lmm-dark',
 };
 
+/**
+ * Top bar colour per theme, used for the browser and phone status bar
+ * (<meta name="theme-color">). Keep in step with .app-navbar in app.css.
+ */
+const TOP_BAR_COLORS: Record<ResolvedTheme, string> = {
+  light: '#ffffff',
+  dark: '#000000',
+};
+
 function applyTheme(resolved: ResolvedTheme): void {
-  if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-theme', DAISY_THEMES[resolved]);
+  if (typeof document === 'undefined') {
+    return;
   }
+  document.documentElement.setAttribute('data-theme', DAISY_THEMES[resolved]);
+
+  let themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!themeColor) {
+    themeColor = document.createElement('meta');
+    themeColor.name = 'theme-color';
+    document.head.appendChild(themeColor);
+  }
+  themeColor.content = TOP_BAR_COLORS[resolved];
 }
 
 function notifyListeners(mode: ThemeMode, resolved: ResolvedTheme): void {
