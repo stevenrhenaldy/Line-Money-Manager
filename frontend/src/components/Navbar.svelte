@@ -128,7 +128,9 @@
         height="28"
         class="shrink-0 rounded"
       />
-      <span class="min-w-0 truncate max-md:text-base">{t(lang, 'app.title')}</span>
+      <!-- Optical nudge: the title's box is centred, but at this size Plus Jakarta Sans draws
+           the lowercase letters ~2px below the logo and menu links. -->
+      <span class="min-w-0 truncate max-md:text-base -translate-y-0.5">{t(lang, 'app.title')}</span>
     </a>
 
     <ul class="menu menu-horizontal menu-sm gap-1 hidden md:flex me-auto">
