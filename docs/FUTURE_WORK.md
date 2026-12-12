@@ -16,7 +16,7 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
   - Optional Streamable HTTP (`/mcp`) for remote self-hosted deployments behind TLS + Bearer Personal Access Token.
 
 ### Authentication & Security (Zero-IDOR)
-- **Personal Access Tokens (PATs):** Forward-only migration `010_api_tokens.sql` (`api_tokens` table storing SHA-256 token hashes, `user_id`, `name`, `scope` [`read` | `read+write`], `last_used_at`, `expires_at`), managed from a **Developer / API Tokens** card in Settings.
+- **Personal Access Tokens (PATs):** Forward-only migration `002_api_tokens.sql` (`api_tokens` table storing SHA-256 token hashes, `user_id`, `name`, `scope` [`read` | `read+write`], `last_used_at`, `expires_at`), managed from a **Developer / API Tokens** card in Settings.
 - **Strict Ownership:** Every MCP tool resolves `userID` exclusively from the authenticated token (never from tool arguments), enforcing existing service-level ownership checks.
 - **Safety Guardrails:** `--readonly` flag disables all mutating tools; destructive actions (bulk delete) return a dry-run preview unless `confirm: true` is passed; per-token rate limiting on HTTP transport.
 
@@ -48,11 +48,11 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
 
 ### Phased Rollout
 1. **Phase 1 (Read-only `stdio` MVP):** `backend/cmd/mcp` with read-only tools + resources + prompts, `--readonly` default, unit & integration tests.
-2. **Phase 2 (PAT Auth & Write Tools):** `010_api_tokens.sql`, `POST/GET/DELETE /api/v1/tokens`, Settings UI token manager, write/bulk tools with dry-run confirmation.
+2. **Phase 2 (PAT Auth & Write Tools):** `002_api_tokens.sql`, `POST/GET/DELETE /api/v1/tokens`, Settings UI token manager, write/bulk tools with dry-run confirmation.
 3. **Phase 3 (Remote `/mcp` + MCP Apps UI):** Streamable HTTP endpoint + optional interactive spending/budget chart widgets.
 
 ## 3. Lending & Borrowing (IOU Ledger) with LINE Bot Quick Prompts *(Implemented)*
-- Dedicated `debts` + `debt_payments` ledger (`010_debts_iou_ledger.sql`), LINE bot quick prompts (`lent`/`borrowed`, `借出`/`借入`, `pinjamkan`/`pinjam`, `!debts`, `paid`/`settled`), and `#/debts` LIFF view are implemented.
+- Dedicated `debts` + `debt_payments` ledger (now part of `001_schema.sql`), LINE bot quick prompts (`lent`/`borrowed`, `借出`/`借入`, `pinjamkan`/`pinjam`, `!debts`, `paid`/`settled`), and `#/debts` LIFF view are implemented.
 
 ## 4. Note-taking from the LINE chat *(Implemented in v2.3.0)*
 - Save quick notes by starting a message with `note`, `catatan` or `筆記`, then list, search, tag, pin, archive and edit them in the `#/notes` pages. Deleted notes go to a Trash that can be restored for 7 days before automatic cleanup.

@@ -1,6 +1,6 @@
 # Note-taking: plan
 
-Status: planned, not started. Branch: `v2-notetaking`.
+Status: implemented in v2.3.0 (merged into `v2-dev` and `master`). This page is the original plan; where the code differs, the code and the README are current.
 
 Let users jot down quick notes in the LINE chat, the same way they log
 expenses today, and find them again in the web app. Examples:

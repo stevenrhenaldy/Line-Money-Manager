@@ -25,29 +25,35 @@
 
 - **LINE Bot Quick Entry & Onboarding:** Natural-language chat logging (`lunch 150 beef noodles`, `+salary 45000`, `150 午餐`), guided entry, monthly report command, inline **Undo** button, and first-time **Language → Currency → Timezone** setup wizard.
 - **Two-Tier Receipt Scanner (Chat + LIFF):** Send a receipt photo in LINE chat or upload directly inside the LIFF **Add Transaction** form. Uses **Taiwan e-Invoice Dual QR (`zbar`)** first and falls back to **Gemini Vision OCR**, with automatic category matching and duplicate invoice warnings.
-- **Analytics & Shareable Summary Card:** 3M/6M/12M trend charts, category breakdown, cumulative cashflow, daily activity heatmap, day-of-week averages, top expenses, and one-click PNG/text summary card export.
+- **Analytics & Shareable Summary Card:** 3M/6M/12M trend charts, category breakdown, cumulative cashflow, daily activity heatmap, day-of-week averages, top expenses, and a summary card you can share to a LINE chat from inside LINE.
 - **Monthly Budgets & Silent Recurring Rules:** Overall and per-category monthly budgets with inline reply alerts (zero push messages) and timezone-aware recurring transactions.
 - **Taiwan e-Invoice Lottery & 載具 CSV Import:** Automatic MOF draw number syncing, countdown to the next draw when unpublished, and carrier CSV import (supports official `M|`/`D|` format and standard itemized CSVs) with duplicate skipping.
-- **Notes from Chat:** Start a message with `note`, `nb`, `catatan` or `筆記` to save a note, with `#tags`, multi-line text, an inline **Undo**, and `notes` / `catatanku` to list or search. The **Notes** list opens each note on its own page (like transactions and IOUs) with pin, archive, tag filter, and a **Trash** that keeps deleted notes for 7 days before automatic cleanup.
+- **Lending & Borrowing (IOU):** Log money you lent or borrowed from chat (`lent Alex 500 dinner`, `借出`, `pinjamkan`) or the **Debts** page, grouped by person, with partial payments, due dates, write-offs and a **Remind** button that shares a reminder in LINE.
+- **Multiple Ledgers:** Keep separate books (e.g. *Personal* and *Tokyo trip*), each with its own currency, budgets, recurring rules and IOUs. Switch ledgers from the navbar and choose which one LINE chat entries go to.
+- **Notes from Chat:** Start a message with `note`, `nb`, `catatan` or `筆記` to save a note, with `#tags`, multi-line text, an inline **Undo**, and `notes` / `catatanku` to list or search. The **Notes** list opens each note on its own page (like transactions and IOUs) with pin, archive, swipe actions, tag filter, and a **Trash** that keeps deleted notes for 7 days before automatic cleanup.
 - **Multi-Format Exports:** Generate and download or email **Excel (`.xlsx`)**, **CSV**, and **PDF statements** featuring the Money Manager logo, color-coded summary cards, proportional Latin + Traditional Chinese (`CJK`) fonts, and wrapped multi-line notes.
-- **Multi-Language, Dark Mode & Privacy:** Full **English**, **繁體中文 (`zh-TW`)**, and **Bahasa Indonesia (`id`)** support, dark mode toggle, and a Dashboard **Hide Amounts** privacy toggle.
+- **Multi-Language, Dark Mode & Privacy:** Full **English**, **繁體中文 (`zh-TW`)**, and **Bahasa Indonesia (`id`)** support, dark mode toggle, light and dark LINE rich menus, and a Dashboard **Hide Amounts** privacy toggle.
+- **Works in LINE or any browser:** The same app runs inside LINE (LIFF) and as a normal web page. Actions that need LINE, such as **Share**, **Send to Chat** and IOU **Remind**, only appear inside the LINE app.
+- **UUID keys everywhere:** Every record uses a UUID, so links, API responses and chat buttons reveal nothing about how many records exist.
 
 ---
 
 ## Screenshots
 
 ### Dashboard & Monthly Budgets
-![Dashboard & Monthly Budgets](docs/screenshots/dashboard.png)
+| Desktop (Light Mode) | Phone (Dark Mode) |
+| :---: | :---: |
+| <img src="docs/screenshots/dashboard.png" alt="Dashboard on desktop" width="520"> | <img src="docs/screenshots/dashboard-phone.png" alt="Dashboard on a phone" width="260"> |
 
 ### Analytics (Light & Dark Mode)
 | Light Mode | Dark Mode |
 | :---: | :---: |
 | ![Analytics Light](docs/screenshots/analytics-light.png) | ![Analytics Dark](docs/screenshots/analytics-dark.png) |
 
-### Shareable Summary Card & Taiwan e-Invoice Lottery
-| Shareable Analytics Card | Taiwan e-Invoice Lottery & 載具 CSV Import |
+### Lending & Borrowing and Taiwan e-Invoice Lottery
+| Lending & Borrowing (IOU) | Taiwan e-Invoice Lottery & 載具 CSV Import |
 | :---: | :---: |
-| ![Share Card Modal](docs/screenshots/share-card.png) | ![Taiwan e-Invoice Lottery](docs/screenshots/invoices.png) |
+| ![Lending & Borrowing](docs/screenshots/debts.png) | ![Taiwan e-Invoice Lottery](docs/screenshots/invoices.png) |
 
 ### Notes, Archive & Trash
 | Notes List (Light Mode) | Note Page (Dark Mode) |
@@ -66,7 +72,7 @@ Nginx Proxy Manager (1 Proxy Host -> :8080)
         │
         ▼
 App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
-   ├── PostgreSQL 16 (users, transactions, categories, budgets, recurring, invoice_draws)
+   ├── PostgreSQL 16 (UUID keys: users, ledgers, transactions, categories, budgets, recurring, debts, notes, invoice_draws)
    ├── Redis 7       (reference/user caching, receipt drafts & rate limiting)
    ├── Meilisearch   (full-text transaction search index with Postgres fallback)
    └── SMTP          (in-memory Excel/CSV/PDF exports via excelize, gopdf & go-mail)
@@ -92,11 +98,12 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
 
    Optional receipt OCR fallback can be enabled by setting `GEMINI_API_KEY` and `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
 
-2. **Start the stack (pulls `ghcr.io/stevenrhenaldy/line-money-manager:latest`):**
+2. **Start the stack (pulls `ghcr.io/stevenrhenaldy/line-money-manager:${APP_IMAGE_TAG}`, default `latest`):**
    ```bash
    docker compose pull
    docker compose up -d
    ```
+   Image tags published by CI: `latest` and `v2-latest` (every `master` push and release), `YYYY-MM-DD`, and the release tag (e.g. `v2.3.0`). Set `APP_IMAGE_TAG` in `.env` to pin a release. If you auto-update containers (e.g. Watchtower on `v2-latest`), pin a release tag before upgrading across a breaking change such as the UUID switch.
    By default, `AUTO_MIGRATE=true` runs embedded SQL migrations and idempotent reference seeding (`SeedAll`) automatically on server startup.
 
 3. **Create & upload the LINE Rich Menus (light and dark):**
@@ -166,6 +173,21 @@ mrt 45
 salary 45000
 ```
 
+### IOUs
+
+```text
+lent Alex 500 dinner
+borrowed Jamie 800 taxi
+paid Alex 200
+settled Jamie
+```
+
+- Lend: `lent`, `lend`, `借出`, `借給`, `pinjamkan`, `pinjemin`, `kasih pinjam`, … Borrow: `borrowed`, `borrow`, `借入`, `欠`, `pinjam`, `utang`, `kasbon`, … The amount can come before or after the name.
+- `paid <name> <amount>` (`收款`, `還款`, `bayar`) records a repayment; `settled <name>` (`還清`, `結清`, `lunas`) settles everything with that person.
+- `!debts` (`!iou`, `/debts`, `借還`, `欠款`) lists open IOUs. Edit, record payments or write off an IOU on the **Debts** page.
+
+### Commands
+
 Available chat commands:
 
 - `report` / `summary` (`!report`, `/report`, `!summary`, `/summary`, `報表`, `laporan`) — show the monthly income/expense summary
@@ -195,6 +217,8 @@ catatan beli hadiah ultah mama
 
 ## API Endpoints
 
+All `:id` values are UUIDs; a malformed one returns `404`.
+
 | Method | Path | Auth | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | Public | PostgreSQL & Redis health check |
@@ -204,12 +228,17 @@ catatan beli hadiah ultah mama
 | `POST` | `/api/v1/auth/liff` | Public | Verifies LIFF ID token & returns JWT |
 | `GET` | `/api/v1/auth/me` | Bearer JWT | Authenticated user profile & preferences |
 | `PUT` | `/api/v1/auth/me` | Bearer JWT | Update language, currency, or timezone |
+| `PUT` | `/api/v1/auth/me/carrier-code` | Bearer JWT | Save or clear the Taiwan mobile barcode carrier |
+| `PUT` | `/api/v1/auth/me/chat-menu` | Bearer JWT | Choose the LINE rich menu theme (follow app, light, dark) |
+| `DELETE` | `/api/v1/auth/me` | Bearer JWT | Permanently delete the account and all its data |
 | `GET` | `/api/v1/settings/options` | Bearer JWT | Available languages, currencies & timezones |
 | `GET` | `/api/v1/transactions` | Bearer JWT | Monthly summary + daily grouped transactions (`?year=&month=`) |
 | `GET` | `/api/v1/transactions/analytics` | Bearer JWT | Category breakdown & daily/monthly spending analytics |
 | `GET` | `/api/v1/transactions/trends` | Bearer JWT | Monthly income & expense trend series |
 | `GET` | `/api/v1/transactions/search` | Bearer JWT | Search completed transactions (`?q=&type=&category_id=&limit=`) |
 | `POST` | `/api/v1/transactions` | Bearer JWT | Create transaction |
+| `POST` | `/api/v1/transactions/bulk-recategorize` | Bearer JWT | Change the category of up to 200 transactions |
+| `POST` | `/api/v1/transactions/bulk-delete` | Bearer JWT | Delete up to 200 transactions |
 | `POST` | `/api/v1/transactions/scan-receipt` | Bearer JWT | Scan uploaded receipt image (`zbar` QR / Gemini OCR) |
 | `GET` | `/api/v1/transactions/:id` | Bearer JWT | Get owned transaction |
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |
@@ -217,6 +246,9 @@ catatan beli hadiah ultah mama
 | `GET` | `/api/v1/categories` | Bearer JWT | List categories (`?type=1\|2`) |
 | `POST` | `/api/v1/categories` | Bearer JWT | Create custom category |
 | `DELETE` | `/api/v1/categories/:id` | Bearer JWT | Delete custom category |
+| `GET` | `/api/v1/merchant-rules` | Bearer JWT | List learned merchant → category rules |
+| `PUT` | `/api/v1/merchant-rules` | Bearer JWT | Create or update a merchant rule |
+| `DELETE` | `/api/v1/merchant-rules/:id` | Bearer JWT | Delete a merchant rule |
 | `GET` | `/api/v1/budgets` | Bearer JWT | Get monthly budget status |
 | `PUT` | `/api/v1/budgets` | Bearer JWT | Create or update category/overall budget |
 | `DELETE` | `/api/v1/budgets/:id` | Bearer JWT | Delete budget |
@@ -228,6 +260,18 @@ catatan beli hadiah ultah mama
 | `GET` | `/api/v1/invoices/draws` | Bearer JWT | Get Taiwan e-invoice winning draw numbers |
 | `POST` | `/api/v1/invoices/check` | Bearer JWT | Check invoices against winning draw numbers |
 | `POST` | `/api/v1/invoices/import-csv` | Bearer JWT | Import Taiwan e-invoice CSV |
+| `GET` | `/api/v1/ledgers` | Bearer JWT | List ledgers |
+| `POST` | `/api/v1/ledgers` | Bearer JWT | Create ledger |
+| `PUT` | `/api/v1/ledgers/:id` | Bearer JWT | Rename, archive or change a ledger's settings |
+| `POST` | `/api/v1/ledgers/:id/activate` | Bearer JWT | Switch the active ledger |
+| `POST` | `/api/v1/ledgers/:id/line-default` | Bearer JWT | Choose the ledger LINE chat entries go to |
+| `GET` | `/api/v1/debts` | Bearer JWT | List IOUs with totals |
+| `POST` | `/api/v1/debts` | Bearer JWT | Create IOU |
+| `GET` | `/api/v1/debts/:id` | Bearer JWT | Get IOU with payments |
+| `PUT` | `/api/v1/debts/:id` | Bearer JWT | Update IOU |
+| `POST` | `/api/v1/debts/:id/payments` | Bearer JWT | Record a payment |
+| `POST` | `/api/v1/debts/:id/write-off` | Bearer JWT | Write off the remaining amount |
+| `DELETE` | `/api/v1/debts/:id` | Bearer JWT | Delete IOU |
 | `GET` | `/api/v1/notes` | Bearer JWT | List notes (`?view=active\|archived\|trash&q=&tag=&cursor=&limit=`) |
 | `GET` | `/api/v1/notes/:id` | Bearer JWT | Get one note by UUID (any state, including Trash) |
 | `POST` | `/api/v1/notes` | Bearer JWT | Create note |
@@ -272,4 +316,4 @@ catatan beli hadiah ultah mama
 - **Backend unit & race tests:** `make test-unit`
 - **Backend integration tests (requires PostgreSQL & Redis):** `make test-integration`
 - **Frontend typecheck, unit tests & build:** `make frontend-check && make frontend-test && make frontend-build`
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit` (including `govulncheck`), `backend-integration`, `frontend`, and `docker` build checks on pushes and pull requests to `V2`, `master`, and `main`.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit` (including `govulncheck`), `backend-integration`, `frontend`, and `docker` build checks on pushes and pull requests to `V2`, `master`, and `main`. Pushes to `master` and `v2.*` tags also publish the Docker image to GHCR.

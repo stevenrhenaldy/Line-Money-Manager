@@ -46,6 +46,7 @@ flowchart LR
     Svc -->|"Tier 2 OCR"| Gemini
     Svc -->|"Export Email"| SMTP
     Workers -->|"Recurring 15m Ticker"| Svc
+    Workers -->|"Hourly Notes Trash Purge"| Svc
     Workers -->|"MOF Draw Syncer"| MOF
     Workers --> PG
 ```
@@ -57,119 +58,143 @@ flowchart LR
 - **Middleware (`backend/internal/middleware/`):** `JWTAuth` validates HS256 bearer tokens and checks live user existence via `UserExistenceChecker`; `Webhook` routes verify `X-Line-Signature` via HMAC-SHA256.
 - **Controllers (`backend/internal/controller/`):** Bind/validate DTOs, extract `userID := middleware.GetAuthUserID(c)` exclusively from JWT context (never from client query/body), and map domain errors to HTTP status codes.
 - **Services (`backend/internal/service/`):** Own all business logic, timezone localization (`user.Now()`), monetary rounding (`internal/money`), `#tag` parsing (`internal/textutil`), two-level merchant matching (`internal/match`), and async Meilisearch indexing.
-- **Repositories (`backend/internal/repository/`):** Encapsulate GORM queries, Redis cache-aside (`user:id:*`, `user:line:*`, `categories:*`, `languages:all`, `currencies:all`), and cache invalidation on mutations.
+- **Repositories (`backend/internal/repository/`):** Encapsulate GORM queries, Redis cache-aside (`user:v4:id:*`, `user:v4:line:*`, `ref:categories:*`, plus language and currency lists), and cache invalidation on mutations.
 
 ---
 
 ## 2. Database Schema & Relations (PostgreSQL 16)
 
-All schema changes are forward-only SQL migrations in `backend/database/migrations/` (`001` through `009`), applied via `AUTO_MIGRATE=true` or `backend/cmd/cli`.
+The schema is one forward-only baseline, `backend/database/migrations/001_schema.sql`, applied via `AUTO_MIGRATE=true` or `cli migrate up`. New migrations continue from `002`. Every primary and foreign key is a UUID: Go creates UUIDv7 values (`internal/idgen`, time-ordered) and `gen_random_uuid()` is the database default.
 
 ```mermaid
 erDiagram
     languages ||--o{ users : "preferred language"
     currencies ||--o{ users : "default currency"
+    currencies ||--o{ ledgers : "ledger currency"
+    users ||--o{ ledgers : "owns"
     users ||--o{ categories : "owns custom categories"
-    users ||--o{ transactions : "records"
-    users ||--o{ budgets : "sets"
-    users ||--o{ recurring_transactions : "schedules"
     users ||--o{ merchant_category_rules : "learns"
+    users ||--o{ notes : "writes"
+    ledgers ||--o{ transactions : "holds"
+    ledgers ||--o{ budgets : "holds"
+    ledgers ||--o{ recurring_transactions : "holds"
+    ledgers ||--o{ debts : "holds"
+    debts ||--o{ debt_payments : "repaid by"
     categories ||--o{ transactions : "classifies"
-    categories ||--o{ budgets : "scopes (nullable=overall)"
+    categories ||--o{ budgets : "scopes (NULL = overall)"
     categories ||--o{ recurring_transactions : "templates"
     categories ||--o{ merchant_category_rules : "maps to"
 
-    languages {
-        bigserial id PK
-        varchar code UK "en, zh-TW, id"
-        varchar name
-    }
-
-    currencies {
-        bigserial id PK
-        varchar code UK "USD, TWD, IDR, ..."
-        varchar name
-        varchar symbol
-        smallint decimals "0 or 2"
-    }
-
     users {
-        bigserial id PK
+        uuid id PK
         varchar line_user_id UK
-        varchar display_name
-        text picture_url
-        bigint language_id FK "ON DELETE SET NULL"
-        bigint currency_id FK "ON DELETE SET NULL"
-        varchar timezone "default UTC"
+        uuid language_id FK
+        uuid currency_id FK
+        varchar timezone
         varchar carrier_code "Taiwan /XXXXXXX"
-        smallint onboarding_step "0=lang,1=curr,2=done,3=tz"
+        uuid active_ledger_id FK "ledger shown in the web app"
+        uuid line_ledger_id FK "ledger chat entries go to"
+        varchar chat_menu_theme "auto | light | dark"
+        smallint onboarding_step
+    }
+
+    ledgers {
+        uuid id PK
+        uuid user_id FK
+        varchar name "empty = show currency code"
+        uuid currency_id FK
+        boolean archived
+        boolean hide_cents
     }
 
     categories {
-        bigserial id PK
-        bigint user_id FK "NULL=global, ON DELETE CASCADE"
+        uuid id PK
+        uuid user_id FK "NULL = shared"
         smallint type "1=income, 2=expense"
         varchar name
         jsonb aliases "GIN indexed"
     }
 
     transactions {
-        bigserial id PK
-        bigint user_id FK "ON DELETE CASCADE"
-        smallint type "1=income, 2=expense"
-        bigint category_id FK "ON DELETE SET NULL"
+        uuid id PK
+        uuid user_id FK
+        uuid ledger_id FK
+        smallint type
+        uuid category_id FK "ON DELETE SET NULL"
         numeric amount "NUMERIC(14,2)"
         date date
         text note
         jsonb tags "GIN indexed"
-        varchar invoice_number "Partial index (user_id, invoice_number)"
+        varchar invoice_number
         smallint step "0-3 guided, 5-6 completed"
     }
 
     budgets {
-        bigserial id PK
-        bigint user_id FK "ON DELETE CASCADE"
-        bigint category_id FK "NULL=overall, ON DELETE CASCADE"
-        numeric amount "NUMERIC(14,2) > 0"
+        uuid id PK
+        uuid ledger_id FK
+        uuid category_id FK "NULL = overall"
+        numeric amount
     }
 
     recurring_transactions {
-        bigserial id PK
-        bigint user_id FK "ON DELETE CASCADE"
-        smallint type "1=income, 2=expense"
-        bigint category_id FK "ON DELETE RESTRICT"
-        numeric amount "NUMERIC(14,2) > 0"
-        text note
+        uuid id PK
+        uuid ledger_id FK
+        uuid category_id FK "ON DELETE RESTRICT"
+        numeric amount
         varchar frequency "weekly | monthly"
-        smallint day_of_week
-        smallint day_of_month
         date next_run_date
         boolean active
     }
 
+    debts {
+        uuid id PK
+        uuid ledger_id FK
+        varchar direction "lent | borrowed"
+        varchar counterparty
+        numeric amount
+        numeric paid_amount
+        date due_date
+        varchar status "open | partial | settled"
+    }
+
+    debt_payments {
+        uuid id PK
+        uuid debt_id FK
+        numeric amount
+        date date
+    }
+
+    notes {
+        uuid id PK
+        uuid user_id FK
+        text body "1-2000 chars"
+        jsonb tags
+        boolean pinned
+        timestamptz archived_at "Archive"
+        timestamptz deleted_at "Trash, purged after 7 days"
+        varchar source "chat | web"
+    }
+
     merchant_category_rules {
-        bigserial id PK
-        bigint user_id FK "ON DELETE CASCADE"
-        varchar merchant_key "lowercase store or tax:8digits"
-        varchar display_pattern
-        bigint category_id FK "ON DELETE CASCADE"
+        uuid id PK
+        uuid user_id FK
+        varchar merchant_key "store name or tax:8digits"
+        uuid category_id FK
         integer hit_count
     }
 
     invoice_draws {
-        bigserial id PK
+        uuid id PK
         int year
         smallint start_month "1,3,5,7,9,11"
-        varchar special_prize
-        varchar grand_prize
         jsonb first_prizes
-        timestamptz published_at
     }
 ```
 
+`languages` and `currencies` are seeded reference tables. Every user-owned table cascades on user delete.
+
 ### Key Indexes & Constraints
-The schema is one baseline, `backend/database/migrations/001_schema.sql`. Every primary and
-foreign key is a UUID. Key constraints:
+Key constraints:
 
 - GIN index on `categories.aliases` and `transactions.tags`; `(user_id, date DESC)` and `(user_id, step)` on `transactions`.
 - `categories`: partial unique indexes on `(type, name) WHERE user_id IS NULL` (shared) and `(user_id, type, name) WHERE user_id IS NOT NULL` (custom).
@@ -179,17 +204,6 @@ foreign key is a UUID. Key constraints:
 - `debts`, `debt_payments`, `ledgers`, `notes` with the indexes used by their list queries.
 
 Databases from the old integer-key migrations (001-016) are copied with `cli db:import-legacy`; see [UUID_MIGRATION.md](UUID_MIGRATION.md).
-
---- | :--- |
-| `001_init.sql` | Core tables (`languages`, `currencies`, `categories`, `users`, `transactions`), GIN index on `categories.aliases`, `(user_id, date DESC)` and `(user_id, step)` indexes |
-| `002_timezone_numeric_currencies.sql` | `users.timezone`, `currencies.decimals`, `transactions.amount` upgraded to `NUMERIC(14,2)` |
-| `003_user_custom_categories.sql` | `categories.user_id` + partial unique indexes (`WHERE user_id IS NULL` vs `WHERE user_id IS NOT NULL`) |
-| `004_transaction_invoice_number.sql` | `transactions.invoice_number` + partial index `WHERE invoice_number IS NOT NULL` for e-Invoice deduplication |
-| `005_budgets_recurring_invoices.sql` | `budgets` (partial unique per user overall vs per category) & `recurring_transactions` (`(active, next_run_date)`) |
-| `006_invoice_draws.sql` | `invoice_draws` unique on `(year, start_month)` for official Taiwan e-Invoice lottery draws |
-| `007_transaction_tags.sql` | `transactions.tags` `JSONB` + GIN index `idx_transactions_tags_gin` |
-| `008_user_carrier_code.sql` | `users.carrier_code` (`VARCHAR(16)`) for Taiwan Mobile Barcode Carrier `/XXXXXXX` |
-| `009_merchant_category_rules.sql` | `merchant_category_rules` unique on `(user_id, merchant_key)` |
 
 ---
 
@@ -222,6 +236,9 @@ flowchart TD
 - **Zero Push Messages:** All bot responses use `replyToken` (strictly `0` Push API calls, preserving LINE Official Account free-tier quotas).
 - **Onboarding Wizard:** Language → Currency → Timezone → sends `!help` command guide automatically upon completion.
 - **Account Lifecycle:** Unfollowing the bot preserves user data (re-following restores immediately); permanent account deletion is explicitly initiated inside LIFF **Settings → Account** (`DELETE /api/v1/auth/me` with GitHub-style `DELETE` confirmation).
+- **Notes & IOUs from Chat:** Messages starting with a note word (`note`, `catatan`, `筆記`, …) become notes; `lent` / `borrowed` / `paid` / `settled` messages update the IOU ledger. Neither ever creates a transaction.
+- **Ledger Routing:** Chat entries go to the user's LINE ledger (`users.line_ledger_id`), which can differ from the ledger open in the web app.
+- **Postback IDs:** Buttons on Flex messages (Undo, IOU actions) carry UUIDs; cards sent before the UUID switch carry old numbers and are treated as not found.
 - **Inline Budget Alerts:** When a logged expense brings a category or overall monthly budget to `>= 80%` (warning) or `>= 100%` (exceeded), the warning is appended inline to the transaction confirmation Flex message.
 
 ---
@@ -235,6 +252,7 @@ flowchart TD
 | `POST /api/v1/auth/liff` | Verify LINE ID token, upsert profile, issue HS256 JWT (rate-limited by IP) |
 | `GET /api/v1/auth/me` | Current user profile, currency, timezone, language, `carrier_code` |
 | `PUT /api/v1/auth/me` | Update language, currency, and timezone |
+| `PUT /api/v1/auth/me/chat-menu` | Choose the LINE rich menu theme (follow app, light, dark) |
 | `PUT /api/v1/auth/me/carrier-code` | Save/validate (`/XXXXXXX`) or clear Taiwan Mobile Barcode Carrier |
 | `DELETE /api/v1/auth/me` | Permanently delete user account, cascade DB data, unlink Rich Menu, revoke JWT |
 | `GET /api/v1/settings/options` | Available languages, currencies, and curated timezones |
@@ -247,11 +265,23 @@ flowchart TD
 | `GET /api/v1/transactions/trends` | 3M / 6M / 12M cashflow trends |
 | `GET /api/v1/transactions/search` | Full-text search via Meilisearch (automatic PostgreSQL fallback) |
 | `POST /api/v1/transactions` | Create transaction (`#tags` merged from `tags` + `note`; optional receipt merchant/tax ID learning) |
+| `GET /api/v1/transactions/:id` | Get owned transaction |
 | `PUT /api/v1/transactions/:id` | Update owned transaction (auto-learns merchant rule when expense category changes) |
 | `DELETE /api/v1/transactions/:id` | Delete owned transaction |
 | `POST /api/v1/transactions/bulk-recategorize` | Bulk update category for up to 200 owned transactions + auto-learn merchant rules |
 | `POST /api/v1/transactions/bulk-delete` | Bulk delete up to 200 owned transactions |
 | `POST /api/v1/transactions/scan-receipt` | Upload receipt photo (`<= 8 MiB`) → Taiwan QR / Gemini OCR + duplicate invoice check |
+
+### Ledgers, IOUs & Notes
+| Method & Path | Description |
+| :--- | :--- |
+| `GET / POST /api/v1/ledgers`, `PUT /api/v1/ledgers/:id` | List, create, rename, archive or set `hide_cents` on ledgers |
+| `POST /api/v1/ledgers/:id/activate` | Switch the ledger shown in the web app |
+| `POST /api/v1/ledgers/:id/line-default` | Choose the ledger LINE chat entries go to |
+| `GET / POST /api/v1/debts`, `GET / PUT / DELETE /api/v1/debts/:id` | IOU ledger grouped by person, with owed/owing totals |
+| `POST /api/v1/debts/:id/payments`, `POST /api/v1/debts/:id/write-off` | Record a (partial) payment or write off the rest |
+| `GET / POST /api/v1/notes`, `GET / PUT / DELETE /api/v1/notes/:id` | Notes with `view=active\|archived\|trash`, search, tag filter and cursor paging; delete moves to Trash |
+| `POST /api/v1/notes/:id/archive \| unarchive \| restore`, `DELETE /api/v1/notes/:id/permanent`, `DELETE /api/v1/notes/trash` | Archive, restore and permanent delete |
 
 ### Categories, Auto-Category Rules, Budgets & Recurring
 | Method & Path | Description |
@@ -281,14 +311,19 @@ flowchart TD
 
 Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 4** with **daisyUI 5** (LINE-green `lmm-light`/`lmm-dark` themes with light/dark/auto support and 3-locale parity across `en`, `zh-TW`, `id`).
 
-- **Hash Routing (`frontend/src/App.svelte`):**
-  - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, LIFF Share / Send to Chat, Budget & Spending Breakdown, `DashboardFilterBar` (search, type, category, `#tag` pills, `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
+- **Hash Routing (`frontend/src/App.svelte`):** Record routes match UUIDs with the shared pattern in `lib/ids.ts`.
+  - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Share / Send to Chat (inside LINE only), Budget & Spending Breakdown, `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
   - `#/transactions/new` & `#/transactions/:id` — `TransactionForm.svelte` + `ReceiptScannerCard.svelte` + `#tag` chips.
-  - `#/analytics` — `AnalyticsView.svelte`: KPI cards, daily/cumulative/weekday SVG charts, activity heatmap, and PNG shareable summary card (`ShareCardModal`).
+  - `#/debts`, `#/debts/new`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share).
+  - `#/notes`, `#/notes/new`, `#/notes/:id` — `NotesView.svelte` (Notes/Archive/Trash tabs, search, tag filter, LINE-style swipe actions via `SwipeRow.svelte`) and `NoteForm.svelte`.
+  - `#/analytics` — `AnalyticsView.svelte`: KPI cards, daily/cumulative/weekday SVG charts, activity heatmap, and a shareable summary card (`ShareAnalyticsModal`, inside LINE only).
   - `#/invoices` — `InvoicesView.svelte`: `CarrierBarcodeCard` (zero-dependency **Code 39 SVG** on pure `#ffffff` scanning surface + tap-to-enlarge modal), Carrier CSV import, official MOF draw auto-fetch + countdown, and prize checker.
   - `#/export` — `ExportView.svelte`: Excel / CSV / PDF download or email export with optional `#tag` filter.
-  - `#/settings` — `SettingsView.svelte`: Antigravity-style 2-pane desktop sidebar + mobile horizontal pill tabs (`General`, `Categories`, `Auto-Category Rules`, `Budgets`, `Recurring`, `Account` with GitHub-style `DELETE` account modal).
+  - `#/settings` — `SettingsView.svelte`: Antigravity-style 2-pane desktop sidebar + mobile horizontal pill tabs (`General`, `Ledgers`, `Categories`, `Auto-Category Rules`, `Budgets`, `Recurring`, `Account` with GitHub-style `DELETE` account modal).
   - `#/help` — `HelpView.svelte`: Bot command cheat sheet & LIFF environment info.
+- **Navbar:** Ledger switcher, theme toggle and account menu; the app title stays visible on phones.
+- **LINE-only actions:** `lib/liff.ts` exposes `isInLiffClient()` and `canShareInLine()`. Share, Send to Chat, IOU Remind and the Close window button render only inside the LINE app, so the same build works as a plain web app.
+- **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll.
 
 ---
 
@@ -297,5 +332,6 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
 - **Container Image (`Dockerfile`):** Multi-stage build (Node 22 builds `frontend/dist` → Go 1.26 builds static `server` & `cli` binaries → Alpine runtime with `tzdata`, `zbar`, `font-droid`, `font-droid-nonlatin`, non-root user).
 - **CI/CD (`.github/workflows/ci.yml`):**
   - **PRs & pushes:** Frontend `svelte-check --fail-on-warnings`, `tsc --noEmit`, unit tests, `vite build`; Backend `go vet`, `-race` unit tests, PostgreSQL 16 + Redis 7 integration tests, and binary builds.
-  - **Releases (`master` pushes & `v*` tags):** Automated multi-arch (`linux/amd64` + `linux/arm64`) Docker builds published to `ghcr.io` (`:latest`, `:v2-latest`, `:<YYYYMMDD>`).
+  - **Releases (`master` pushes & `v2.*` tags):** Multi-arch (`linux/amd64` + `linux/arm64`) Docker images published to `ghcr.io` as `:latest`, `:v2-latest`, `:<YYYY-MM-DD>`, plus the tag name (e.g. `:v2.3.0`) for tag builds. `docker-compose.yml` uses `APP_IMAGE_TAG` (default `latest`).
+- **Startup guard:** The server and `cli migrate` refuse a database that still has the old integer-key schema (`database.ErrLegacySchema`); copy it with `cli db:import-legacy` first ([UUID_MIGRATION.md](UUID_MIGRATION.md)).
 - **Security Posture:** Strict user-ID scoping from JWT (`0` IDOR), HMAC webhook verification, Redis rate limiting, security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`), and no `{@html}` usage in Svelte components.
