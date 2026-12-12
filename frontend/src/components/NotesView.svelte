@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlusIcon from './PlusIcon.svelte';
   import { onMount, untrack } from 'svelte';
   import {
     ApiError,
@@ -414,6 +415,7 @@
     <p class="text-sm text-base-content/60">{t(lang, 'notes.subtitle')}</p>
   </div>
   <a href="#/notes/new" class="btn btn-primary btn-sm font-semibold px-3 whitespace-nowrap">
+    <PlusIcon />
     {t(lang, 'notes.addBtn')}
   </a>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlusIcon from './PlusIcon.svelte';
   import { onMount } from 'svelte';
   import { ApiError, getDebts } from '../lib/api';
   import { groupDebtsByPerson } from '../lib/debts';
@@ -70,6 +71,7 @@
     <p class="text-sm text-base-content/60">{t(lang, 'debts.subtitle')}</p>
   </div>
   <a href="#/debts/new" class="btn btn-primary btn-sm font-semibold px-3 whitespace-nowrap">
+    <PlusIcon />
     {t(lang, 'debts.addBtn')}
   </a>
 </div>

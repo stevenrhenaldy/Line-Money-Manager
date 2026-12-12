@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlusIcon from './PlusIcon.svelte';
   import { categoryColor } from '../lib/chartColors';
   import { untrack } from 'svelte';
   import {
@@ -606,6 +607,7 @@
     </button>
 
     <a href="#/transactions/new" class="btn btn-primary btn-sm font-semibold px-4 whitespace-nowrap">
+      <PlusIcon />
       {t(lang, 'dashboard.add')}
     </a>
   </div>
@@ -810,6 +812,7 @@
       <div class="px-4 py-12 text-center">
         <p class="text-base-content/60 mb-4">{t(lang, 'dashboard.empty', { month: monthLabel })}</p>
         <a href="#/transactions/new" class="btn btn-primary btn-sm">
+          <PlusIcon />
           {t(lang, 'dashboard.addTransaction')}
         </a>
       </div>
