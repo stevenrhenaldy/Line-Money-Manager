@@ -1,5 +1,5 @@
 /**
- * Sums typed into an amount field, such as "85+120" or "1200÷3".
+ * Sums typed into an amount field, such as "85+120" or "(850+120)÷3".
  * Parsed by hand: user text is never passed to eval.
  */
 
@@ -7,18 +7,31 @@ export type AmountOperator = '+' | '−' | '×' | '÷';
 
 const OPERATOR_PATTERN = /[+−×÷]/;
 
-/** True when the text is a sum and not just a number. */
-export function isAmountSum(text: string): boolean {
-  return OPERATOR_PATTERN.test(text);
+/** Far longer than any real sum; keeps pasted text from nesting brackets without end. */
+const MAX_SUM_LENGTH = 200;
+
+interface Operand {
+  value: number;
+  isPercent: boolean;
 }
 
-/** Turns typed or pasted text into the characters an amount can hold: digits, separators and + − × ÷. */
+/** True when the text is a sum and not just a number. */
+export function isAmountSum(text: string): boolean {
+  return /[^\d.,]/.test(text);
+}
+
+/**
+ * Tidies typed or pasted text: full-width characters become plain ones, * and / become × and ÷,
+ * and currency signs, letters, spaces and "=" go. Other symbols stay, so that the sum is
+ * refused: dropping the ^ from "2^3" would quietly make it 23.
+ */
 export function cleanAmountText(text: string): string {
   return text
+    .normalize('NFKC')
     .replace(/[*x]/gi, '×')
     .replace(/\//g, '÷')
     .replace(/[-–—]/g, '−')
-    .replace(/[^\d.,+−×÷]/g, '');
+    .replace(/[\p{L}\p{M}\p{Sc}\p{Cf}\s=]/gu, '');
 }
 
 /**
@@ -51,33 +64,77 @@ function parseNumber(text: string, isFactor: boolean): number | null {
   return Number(`${whole.replace(/[.,]/g, '') || '0'}.${fraction || '0'}`);
 }
 
-/** Works out a sum, × and ÷ before + and −. Null when it is unfinished or not valid. */
+/**
+ * Works out a sum: brackets first, then × and ÷, then + and −. Null when it is unfinished or
+ * not valid. "10%" is a tenth, but added or taken off it is a share of the amount before it,
+ * as on a phone calculator: "850+10%" is 935.
+ */
 export function evaluateAmount(text: string): number | null {
-  const tokens = text.split(/([+−×÷])/);
-  let total = 0;
-  let term = 0;
-  let sign = 1;
+  if (text.length > MAX_SUM_LENGTH) {
+    return null;
+  }
+  const tokens = text.match(/[\d.,]+|[^\d.,]/g) ?? [];
+  let position = 0;
 
-  for (let i = 0; i < tokens.length; i += 2) {
-    const operator = i === 0 ? '+' : tokens[i - 1];
-    const isFactor = operator === '×' || operator === '÷';
-    const value = parseNumber(tokens[i], isFactor);
+  function readSum(): number | null {
+    const first = readProduct();
+    if (first === null) {
+      return null;
+    }
+    let total = first.value;
+    while (tokens[position] === '+' || tokens[position] === '−') {
+      const sign = tokens[position++] === '−' ? -1 : 1;
+      const next = readProduct();
+      if (next === null) {
+        return null;
+      }
+      total += sign * (next.isPercent ? total * next.value : next.value);
+    }
+    return total;
+  }
+
+  function readProduct(): Operand | null {
+    const first = readOperand(false);
+    if (first === null) {
+      return null;
+    }
+    let { value, isPercent } = first;
+    while (tokens[position] === '×' || tokens[position] === '÷') {
+      const operator = tokens[position++];
+      const next = readOperand(true);
+      if (next === null) {
+        return null;
+      }
+      value = operator === '×' ? value * next.value : value / next.value;
+      isPercent = false;
+    }
+    return { value, isPercent };
+  }
+
+  /** A number or a sum in brackets, with an optional % after it. */
+  function readOperand(isFactor: boolean): Operand | null {
+    const token = tokens[position++];
+    let value: number | null;
+    if (token === '(') {
+      value = readSum();
+      if (tokens[position++] !== ')') {
+        return null;
+      }
+    } else {
+      value = parseNumber(token ?? '', isFactor || tokens[position] === '%');
+    }
     if (value === null) {
       return null;
     }
-    if (operator === '×') {
-      term *= value;
-    } else if (operator === '÷') {
-      term /= value;
-    } else {
-      total += sign * term;
-      sign = operator === '−' ? -1 : 1;
-      term = value;
+    const isPercent = tokens[position] === '%';
+    if (isPercent) {
+      position += 1;
     }
+    return { value: isPercent ? value / 100 : value, isPercent };
   }
 
-  total += sign * term;
-  return Number.isFinite(total) ? total : null;
+  const result = readSum();
+  return result !== null && position === tokens.length && Number.isFinite(result) ? result : null;
 }
 
 /** Rounds to the ledger's decimals, so 1.005 becomes 1.01 and not 1.00. */
@@ -121,15 +178,27 @@ export interface AmountEdit {
 /** Puts a key's text at the caret. An operator typed after another one replaces it. */
 export function insertAmountKey(text: string, start: number, end: number, key: string): AmountEdit {
   let from = start;
-  if (isAmountSum(key)) {
-    if (from === 0) {
+  if (OPERATOR_PATTERN.test(key)) {
+    if (from === 0 || text[from - 1] === '(') {
       return { text, caret: start };
     }
-    if (isAmountSum(text[from - 1])) {
+    if (OPERATOR_PATTERN.test(text[from - 1])) {
       from -= 1;
     }
   }
   return { text: text.slice(0, from) + key + text.slice(end), caret: from + key.length };
+}
+
+/**
+ * The one bracket key: closes the open bracket once there is a value in it, otherwise opens
+ * a new one. A bracket opened right after a value multiplies it.
+ */
+export function insertAmountBracket(text: string, start: number, end: number): AmountEdit {
+  const before = text.slice(0, start);
+  const followsValue = /[\d.,)%]$/.test(before);
+  const hasOpenBracket = before.split('(').length > before.split(')').length;
+  const key = followsValue ? (hasOpenBracket ? ')' : '×(') : '(';
+  return { text: before + key + text.slice(end), caret: start + key.length };
 }
 
 /** Deletes the selection, or the character before the caret. */

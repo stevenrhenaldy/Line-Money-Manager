@@ -5,6 +5,7 @@ import {
   cleanAmountText,
   deleteAmountKey,
   evaluateAmount,
+  insertAmountBracket,
   insertAmountKey,
   parseAmountField,
   roundAmount,
@@ -28,6 +29,23 @@ describe('evaluateAmount', () => {
     ['1..2', null],
     ['.', null],
     ['', null],
+    ['(85+15)×2', 200],
+    ['((1+2)×3+1)×2', 20],
+    ['100÷(2+3)', 20],
+    ['(85+15', null],
+    ['85+15)', null],
+    ['()', null],
+    ['2(3+4)', null],
+    ['100×10%', 10],
+    ['850+10%', 935],
+    ['850−10%', 765],
+    ['(800+50)+10%', 935],
+    ['100+50×10%', 105],
+    ['200÷50%', 400],
+    ['1000×1.125%', 11.25],
+    ['%', null],
+    ['5%%', null],
+    ['2^3', null],
   ];
   for (const [text, want] of cases) {
     it(`reads "${text}" as ${want}`, () => {
@@ -49,6 +67,12 @@ describe('evaluateAmount', () => {
 
   it('reads three decimals in a factor as decimals', () => {
     assert.equal(evaluateAmount('1000×1.125'), 1125);
+  });
+});
+
+describe('evaluateAmount limits', () => {
+  it('refuses endless brackets instead of overflowing the stack', () => {
+    assert.equal(evaluateAmount('('.repeat(100_000)), null);
   });
 });
 
@@ -80,6 +104,22 @@ describe('parseAmountField', () => {
 describe('editing', () => {
   it('cleans typed and pasted text', () => {
     assert.equal(cleanAmountText('NT$ 85 + 3*2 - 4/2'), '85+3×2−4÷2');
+    assert.equal(cleanAmountText('=（８５＋１５）＊１０％'), '(85+15)×10%');
+    assert.equal(cleanAmountText('1200元'), '1200');
+  });
+
+  it('keeps symbols it cannot work out, so the sum is refused', () => {
+    assert.equal(cleanAmountText('2^3'), '2^3');
+    assert.equal(parseAmountField('2^3', 0).error, 'tx.valAmountSum');
+  });
+
+  it('opens and closes brackets with one key', () => {
+    assert.deepEqual(insertAmountBracket('', 0, 0), { text: '(', caret: 1 });
+    assert.deepEqual(insertAmountBracket('(', 1, 1), { text: '((', caret: 2 });
+    assert.deepEqual(insertAmountBracket('(85+', 4, 4), { text: '(85+(', caret: 5 });
+    assert.deepEqual(insertAmountBracket('(85+15', 6, 6), { text: '(85+15)', caret: 7 });
+    assert.deepEqual(insertAmountBracket('85', 2, 2), { text: '85×(', caret: 4 });
+    assert.deepEqual(insertAmountKey('(', 1, 1, '+'), { text: '(', caret: 1 });
   });
 
   it('inserts at the caret and replaces a repeated operator', () => {

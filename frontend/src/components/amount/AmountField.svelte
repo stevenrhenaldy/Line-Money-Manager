@@ -10,6 +10,7 @@
     cleanAmountText,
     deleteAmountKey,
     evaluateAmount,
+    insertAmountBracket,
     insertAmountKey,
     isAmountSum,
     parseAmountField,
@@ -158,6 +159,10 @@
     void edit((text, start, end) => insertAmountKey(text, start, end, key));
   }
 
+  function pressBracket(): void {
+    void edit(insertAmountBracket);
+  }
+
   function switchMode(next: AmountEntryMode): void {
     saveAmountEntryMode(next);
     // Phones only swap keyboards on a new focus, within the same tap.
@@ -204,18 +209,36 @@
   </label>
 
   {#if open && mode === 'keys'}
-    <div class="grid grid-cols-5 gap-1.5 mt-2" use:keepFocus>
+    <div class="flex gap-1.5 mt-2" use:keepFocus>
       {#each AMOUNT_OPERATORS as operator (operator.symbol)}
         <button
           type="button"
           tabindex="-1"
-          class="btn text-xl"
+          class="btn flex-1 min-w-0 px-0 text-xl"
           aria-label={t(lang, operator.labelKey)}
           onclick={() => pressKey(operator.symbol)}
         >
           {operator.symbol}
         </button>
       {/each}
+      <button
+        type="button"
+        tabindex="-1"
+        class="btn flex-1 min-w-0 px-0 text-lg"
+        aria-label={t(lang, 'amount.brackets')}
+        onclick={pressBracket}
+      >
+        ( )
+      </button>
+      <button
+        type="button"
+        tabindex="-1"
+        class="btn flex-1 min-w-0 px-0 text-lg"
+        aria-label={t(lang, 'amount.percent')}
+        onclick={() => pressKey('%')}
+      >
+        %
+      </button>
       <button type="button" tabindex="-1" class="btn btn-ghost px-1 text-xs" onclick={() => switchMode('keypad')}>
         {t(lang, 'amount.useKeypad')}
       </button>
@@ -238,6 +261,7 @@
         {result}
         bind:height={keypadHeight}
         onKey={pressKey}
+        onBracket={pressBracket}
         onBackspace={() => void edit(deleteAmountKey)}
         onClear={() => (value = '')}
         onDone={() => input?.blur()}

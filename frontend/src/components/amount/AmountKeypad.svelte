@@ -12,6 +12,7 @@
     /** Height of the keypad, so the page can leave room for it. */
     height: number;
     onKey: (key: string) => void;
+    onBracket: () => void;
     onBackspace: () => void;
     onClear: () => void;
     onDone: () => void;
@@ -24,6 +25,7 @@
     result,
     height = $bindable(),
     onKey,
+    onBracket,
     onBackspace,
     onClear,
     onDone,
@@ -32,9 +34,9 @@
 
   const [plus, minus, times, divide] = AMOUNT_OPERATORS;
   const rows = [
-    { digits: ['7', '8', '9'], operator: divide },
-    { digits: ['4', '5', '6'], operator: times },
-    { digits: ['1', '2', '3'], operator: minus },
+    { digits: ['7', '8', '9'], operator: times },
+    { digits: ['4', '5', '6'], operator: minus },
+    { digits: ['1', '2', '3'], operator: plus },
   ];
 </script>
 
@@ -74,6 +76,28 @@
   </div>
 
   <div class="grid grid-cols-4 gap-1.5">
+    <button type="button" tabindex="-1" class="btn h-12 px-1 bg-base-300" onclick={onClear}>
+      {t(lang, 'amount.clear')}
+    </button>
+    <button
+      type="button"
+      tabindex="-1"
+      class="btn h-12 text-xl bg-base-300"
+      aria-label={t(lang, 'amount.brackets')}
+      onclick={onBracket}
+    >
+      ( )
+    </button>
+    <button
+      type="button"
+      tabindex="-1"
+      class="btn h-12 text-xl bg-base-300"
+      aria-label={t(lang, 'amount.percent')}
+      onclick={() => onKey('%')}
+    >
+      %
+    </button>
+    {@render operatorKey(divide)}
     {#each rows as row (row.operator.symbol)}
       {#each row.digits as digit (digit)}
         {@render digitKey(digit)}
@@ -91,11 +115,7 @@
     >
       ⌫
     </button>
-    {@render operatorKey(plus)}
-    <button type="button" tabindex="-1" class="btn h-12 col-span-2 bg-base-300" onclick={onClear}>
-      {t(lang, 'amount.clear')}
-    </button>
-    <button type="button" tabindex="-1" class="btn btn-primary h-12 col-span-2" onclick={onDone}>
+    <button type="button" tabindex="-1" class="btn btn-primary h-12 px-1" onclick={onDone}>
       {t(lang, 'amount.done')}
     </button>
   </div>
