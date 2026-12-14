@@ -63,3 +63,7 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
 - Every primary and foreign key is a UUID (UUIDv7 from Go, `gen_random_uuid()` as the database default), so URLs, API JSON, JWTs, LINE postback data, cache keys and search documents reveal no counts.
 - Done as a fresh UUID-only schema (`001_schema.sql`) plus a one-time import tool (`cli db:import-legacy`) instead of an in-place migration. The server refuses to start on an old integer-key database. Steps: [UUID_MIGRATION.md](UUID_MIGRATION.md).
 - After the switch everyone signs in again, and buttons on LINE cards sent before it no longer do anything.
+
+## 6. Payment methods (cash, debit card, credit card) *(Planned, on hold)*
+- An optional tag for how each transaction was paid, off by default, with a default method and bulk changes for past transactions. Waiting until users ask for it.
+- Full plan: [PAYMENT_METHODS_PLAN.md](PAYMENT_METHODS_PLAN.md).
