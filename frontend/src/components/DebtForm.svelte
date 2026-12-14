@@ -10,11 +10,13 @@
     updateDebt,
     writeOffDebt,
   } from '../lib/api';
+  import { parseAmountField } from '../lib/amountMath';
   import { parseDebtPrefill, recentPeople } from '../lib/debts';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
   import { canShareInLine, shareTextMessage } from '../lib/liff';
   import type { AuthUser, DebtDirection, DebtItem } from '../lib/types';
+  import AmountField from './amount/AmountField.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
   import DebtPaymentsCard from './debts/DebtPaymentsCard.svelte';
 
@@ -129,27 +131,18 @@
       errorMessage = t(lang, 'tx.valDate');
       return null;
     }
-    const parsed = Number(amount);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      errorMessage = decimals === 0 ? t(lang, 'tx.valAmountInteger') : t(lang, 'tx.valAmountPositive');
+    const parsed = parseAmountField(amount, decimals);
+    if (parsed.error !== null) {
+      errorMessage = t(lang, parsed.error);
       return null;
     }
-    if (decimals === 0 && !Number.isInteger(parsed)) {
-      errorMessage = t(lang, 'tx.valAmountInteger');
-      return null;
-    }
-    const rounded = Math.round(parsed * 100) / 100;
-    if (decimals > 0 && Math.abs(parsed - rounded) > 1e-9) {
-      errorMessage = t(lang, 'tx.valAmountDecimals');
-      return null;
-    }
-    if (debt && rounded < debt.paid_amount) {
+    if (debt && parsed.value < debt.paid_amount) {
       errorMessage = t(lang, 'debts.valAmountBelowPaid', {
         paid: `${symbol}${formatNumber(debt.paid_amount, decimals)}`,
       });
       return null;
     }
-    return rounded;
+    return parsed.value;
   }
 
   async function handleSubmit(event: SubmitEvent): Promise<void> {
@@ -363,23 +356,7 @@
           {/if}
         </div>
 
-        <div class="mb-4">
-          <label for="debt-amount" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
-          <label class="input w-full font-semibold">
-            <span class="font-medium opacity-60">{symbol}</span>
-            <input
-              id="debt-amount"
-              type="number"
-              inputmode={decimals > 0 ? 'decimal' : 'numeric'}
-              min={decimals > 0 ? '0.01' : '1'}
-              step={decimals > 0 ? '0.01' : '1'}
-              class="grow"
-              placeholder={decimals > 0 ? '0.00' : '0'}
-              bind:value={amount}
-              required
-            />
-          </label>
-        </div>
+        <AmountField {lang} id="debt-amount" {symbol} {decimals} bind:value={amount} />
 
         <div class="mb-4">
           <label for="debt-due-date" class="block text-sm font-medium mb-1.5">

@@ -8,6 +8,7 @@
     getTransaction,
     updateTransaction,
   } from '../lib/api';
+  import { parseAmountField } from '../lib/amountMath';
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
   import { showLedgerSwitcher } from '../lib/ledgers';
@@ -21,6 +22,7 @@
     type ReceiptScanResult,
     type TransactionType,
   } from '../lib/types';
+  import AmountField from './amount/AmountField.svelte';
   import LedgerField from './ledgers/LedgerField.svelte';
   import ReceiptScannerCard from './transactions/ReceiptScannerCard.svelte';
   import TagInput from './TagInput.svelte';
@@ -196,26 +198,10 @@
       errorMessage = t(lang, 'tx.valCategory');
       return null;
     }
-    const parsedAmount = Number(amount);
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      errorMessage =
-        decimals === 0 ? t(lang, 'tx.valAmountInteger') : t(lang, 'tx.valAmountPositive');
+    const parsedAmount = parseAmountField(amount, decimals);
+    if (parsedAmount.error !== null) {
+      errorMessage = t(lang, parsedAmount.error);
       return null;
-    }
-    let validatedAmount: number;
-    if (decimals === 0) {
-      if (!Number.isInteger(parsedAmount)) {
-        errorMessage = t(lang, 'tx.valAmountInteger');
-        return null;
-      }
-      validatedAmount = parsedAmount;
-    } else {
-      const rounded = Math.round(parsedAmount * 100) / 100;
-      if (rounded <= 0 || Math.abs(parsedAmount - rounded) > 1e-9) {
-        errorMessage = t(lang, 'tx.valAmountDecimals');
-        return null;
-      }
-      validatedAmount = rounded;
     }
     const trimmedNote = note.trim();
     if (!trimmedNote) {
@@ -226,7 +212,7 @@
       errorMessage = t(lang, 'tx.valNoteMax');
       return null;
     }
-    return validatedAmount;
+    return parsedAmount.value;
   }
 
   async function handleSubmit(event: SubmitEvent): Promise<void> {
@@ -421,23 +407,7 @@
           </select>
         </div>
 
-        <div class="mb-4">
-          <label for="tx-amount" class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
-          <label class="input w-full font-semibold">
-            <span class="font-medium opacity-60">{activeCurrencySymbol}</span>
-            <input
-              id="tx-amount"
-              type="number"
-              inputmode={decimals > 0 ? 'decimal' : 'numeric'}
-              min={decimals > 0 ? '0.01' : '1'}
-              step={decimals > 0 ? '0.01' : '1'}
-              class="grow"
-              placeholder={decimals > 0 ? '0.00' : '0'}
-              bind:value={amount}
-              required
-            />
-          </label>
-        </div>
+        <AmountField {lang} id="tx-amount" symbol={activeCurrencySymbol} {decimals} bind:value={amount} />
 
         {#if isEdit && ledgerId !== null && originalLedgerId !== null && showLedgerSwitcher(ledgers)}
           <LedgerField {lang} {ledgers} originalId={originalLedgerId} bind:value={ledgerId} disabled={saving} />
