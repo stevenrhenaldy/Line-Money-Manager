@@ -323,6 +323,7 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
   - `#/help` — `HelpView.svelte`: Bot command cheat sheet & LIFF environment info.
 - **Navbar:** Ledger switcher, theme toggle and account menu; the app title stays visible on phones.
 - **LINE-only actions:** `lib/liff.ts` exposes `isInLiffClient()` and `canShareInLine()`. Share, Send to Chat, IOU Remind and the Close window button render only inside the LINE app, so the same build works as a plain web app.
+- **Caching (`backend/internal/routes/spa.go`):** Files under `/assets` have a content hash in their name and are cached for a year; `index.html` and everything else is checked with the server on each load, so a new release shows the next time the app is opened. If the server is updated while the app is open, `lib/staleBuild.ts` reloads once when a page's old file is gone.
 - **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll.
 
 ---

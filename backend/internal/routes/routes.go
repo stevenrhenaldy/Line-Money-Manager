@@ -4,9 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
@@ -270,44 +267,5 @@ func healthHandler(db *gorm.DB, cache *database.Cache, searchSvc *service.Search
 			"redis":       redisStatus,
 			"meilisearch": meiliStatus,
 		})
-	}
-}
-
-func serveSPA(staticDir string) gin.HandlerFunc {
-	absRoot, err := filepath.Abs(staticDir)
-	if err != nil {
-		absRoot = filepath.Clean(staticDir)
-	}
-
-	return func(c *gin.Context) {
-		reqPath := c.Request.URL.Path
-		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") ||
-			reqPath == "/webhook" || strings.HasPrefix(reqPath, "/webhook/") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
-			return
-		}
-
-		cleaned := filepath.Clean("/" + reqPath)
-		relPath := strings.TrimPrefix(cleaned, "/")
-		target := filepath.Join(absRoot, relPath)
-
-		rel, err := filepath.Rel(absRoot, target)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
-			return
-		}
-
-		if info, err := os.Stat(target); err == nil && !info.IsDir() {
-			c.File(target)
-			return
-		}
-
-		indexPath := filepath.Join(absRoot, "index.html")
-		if info, err := os.Stat(indexPath); err == nil && !info.IsDir() {
-			c.File(indexPath)
-			return
-		}
-
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 	}
 }
