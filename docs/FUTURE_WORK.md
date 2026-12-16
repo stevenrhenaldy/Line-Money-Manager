@@ -67,3 +67,7 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
 ## 6. Payment methods (cash, debit card, credit card) *(Planned, on hold)*
 - An optional tag for how each transaction was paid, off by default, with a default method and bulk changes for past transactions. Waiting until users ask for it.
 - Full plan: [PAYMENT_METHODS_PLAN.md](PAYMENT_METHODS_PLAN.md).
+
+## 7. Telegram bot, Mini App and app account *(Planned, on hold)*
+- The same chat prompts and web app in Telegram, one account shared between chat apps, and browser sign-in with passkeys or a login link from the bot (no passwords). Waiting until users ask for it.
+- Full plan: [TELEGRAM_PLAN.md](TELEGRAM_PLAN.md).
