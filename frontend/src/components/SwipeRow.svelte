@@ -19,7 +19,7 @@
         if (!row?.el || row.el.contains(e.target as Node)) {
           return;
         }
-        swallowClick = row.el.closest('ul')?.contains(e.target as Node) ?? false;
+        swallowClick = row.el.closest('[data-swipe-list]')?.contains(e.target as Node) ?? false;
         row.close();
       },
       true,
@@ -349,6 +349,11 @@
 
   .swipe-card-dragging {
     transition: none;
+  }
+
+  /* Each card is its own layer, so the next card would cover this one's open ⋯ menu. */
+  .swipe-card:has(> .swipe-more[open]) {
+    z-index: 2;
   }
 
   .swipe-action:focus-visible {
