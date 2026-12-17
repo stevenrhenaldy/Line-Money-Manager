@@ -16,6 +16,7 @@
   } from './lib/api';
   import { t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
+  import { fadeIn } from './lib/motion';
   import { closeLiffWindow, getLiffIdToken, isInLiffClient } from './lib/liff';
   import type { AuthUser, LedgerItem, NoteView } from './lib/types';
 
@@ -123,6 +124,9 @@
   let user = $state<AuthUser | null>(null);
   let authError = $state('');
 
+  let pageEl = $state<HTMLElement | null>(null);
+  const routeName = $derived(route.name);
+
   const uiLang = $derived(user?.language_code || fallbackLang);
 
   let ledgers = $state<LedgerItem[]>([]);
@@ -166,6 +170,14 @@
   $effect(() => {
     if (authStatus === 'authenticated') {
       void refreshLedgers();
+    }
+  });
+
+  // Fade the page in when another one opens, not when only its id or tab changes.
+  $effect(() => {
+    void routeName;
+    if (pageEl) {
+      fadeIn(pageEl);
     }
   });
 
@@ -253,7 +265,7 @@
     onLogout={handleLogout}
   />
 
-  <main class="app-container py-4">
+  <main class="app-container py-4" bind:this={pageEl}>
     <!-- Re-create the view when the ledger changes so it loads that ledger's data. -->
     {#key user.active_ledger_id}
       {#if route.name === 'dashboard'}

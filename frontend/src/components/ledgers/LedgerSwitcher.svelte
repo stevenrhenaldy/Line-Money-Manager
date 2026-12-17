@@ -92,7 +92,7 @@
 
   {#if open}
     <div
-      class="absolute end-0 top-full mt-2 z-50 w-56 rounded-box bg-base-100 shadow-lg border border-base-300 p-1"
+      class="motion-pop absolute end-0 top-full mt-2 z-50 w-56 rounded-box bg-base-100 shadow-lg border border-base-300 p-1"
       role="menu"
     >
       <div class="px-3 py-1.5 text-xs font-semibold text-base-content/60 truncate">{t(lang, 'ledgers.switcherLabel')}</div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import PlusIcon from './PlusIcon.svelte';
   import { onMount, untrack } from 'svelte';
+  import { flip } from 'svelte/animate';
   import {
     ApiError,
     archiveNote,
@@ -13,6 +14,7 @@
     updateNote,
   } from '../lib/api';
   import { t } from '../lib/i18n';
+  import { motionMs } from '../lib/motion';
   import { noteViewOf, takeNoteNotice, TRASH_RETENTION_DAYS, uniqueTags } from '../lib/notes';
   import type { AuthUser, Note, NoteView } from '../lib/types';
   import type { SwipeAction } from '../lib/swipe';
@@ -509,10 +511,11 @@
     <div class="p-4 py-12 text-center text-base-content/60 text-sm">{emptyText}</div>
   </div>
 {:else}
-  <ul class="flex flex-col gap-3" aria-label={t(lang, 'notes.title')}>
+  <ul class="flex flex-col gap-3" aria-label={t(lang, 'notes.title')} data-swipe-list>
     {#each notes as note (note.id)}
       {@const actions = rowActions(note)}
-      <li>
+      <!-- Rows glide to their new place when a note is pinned, removed or put back. -->
+      <li animate:flip={{ duration: motionMs() }}>
         <SwipeRow leftActions={actions.left} rightActions={actions.right} moreLabel={t(lang, 'notes.moreActions')}>
           <NoteItem {note} view={tab} {lang} timeZone={user.timezone} />
         </SwipeRow>

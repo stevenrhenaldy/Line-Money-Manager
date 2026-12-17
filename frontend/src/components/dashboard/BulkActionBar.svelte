@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { slide } from 'svelte/transition';
   import { t, translateCategory } from '../../lib/i18n';
+  import { motionMs } from '../../lib/motion';
   import type { Category } from '../../lib/types';
 
   interface Props {
@@ -41,7 +43,7 @@
   }
 </script>
 
-<div class="card bg-base-100 border border-primary/50 shadow-sm mb-4">
+<div class="card bg-base-100 border border-primary/50 shadow-sm mb-4" transition:slide={{ duration: motionMs() }}>
   <div class="p-2 sm:p-4">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
       <span class="font-semibold text-sm text-primary">

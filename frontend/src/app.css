@@ -173,6 +173,65 @@
 }
 
 /*
+ * Motion. Short entrances for things that open on top of the page or report a
+ * result; closing is instant. Nothing here runs when the device asks for reduced
+ * motion. Transitions that need JavaScript take their timing from lib/motion.ts.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* Menus and pickers drop in from the button that opened them. */
+  .motion-pop {
+    animation: motion-pop 140ms ease-out;
+  }
+
+  /* Panels attached to the bottom edge of the screen, such as the keypad. */
+  .motion-sheet {
+    animation: motion-sheet 180ms ease-out;
+  }
+
+  .alert {
+    animation: motion-fade 160ms ease-out;
+  }
+
+  /* daisyUI fades the backdrop but not a box that is mounted already open:
+     a bottom sheet on phones, a centred box from Tailwind's sm width up. */
+  .modal-open > .modal-box {
+    animation: motion-sheet 180ms ease-out;
+  }
+
+  @media (width >= 40rem) {
+    .modal-open > .modal-box {
+      animation-name: motion-zoom;
+    }
+  }
+}
+
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-pop {
+  from {
+    opacity: 0;
+    translate: 0 -0.375rem;
+  }
+}
+
+@keyframes motion-sheet {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@keyframes motion-zoom {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+/*
  * Dark mode top bar is pure black, as on LINE Developers. Kept outside the
  * layers so it overrides the navbar's bg-base-100 / border-base-300 utilities.
  */

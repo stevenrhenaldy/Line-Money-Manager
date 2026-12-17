@@ -1,6 +1,7 @@
 <script lang="ts">
   import { slide } from 'svelte/transition';
   import { t } from '../../lib/i18n';
+  import { motionMs } from '../../lib/motion';
 
   interface CategoryOption {
     value: string;
@@ -57,10 +58,6 @@
     }
     // Collapsed by default on phones, expanded on desktop.
     return window.matchMedia(DESKTOP_QUERY).matches;
-  }
-
-  function prefersReducedMotion(): boolean {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   let expanded = $state(readInitialOpen());
@@ -124,7 +121,7 @@
         fill="currentColor"
         viewBox="0 0 16 16"
         aria-hidden="true"
-        class="shrink-0 opacity-60 transition-transform duration-200 motion-reduce:transition-none {expanded ? 'rotate-180' : ''}"
+        class="shrink-0 opacity-60 transition-transform duration-150 motion-reduce:transition-none {expanded ? 'rotate-180' : ''}"
       >
         <path
           fill-rule="evenodd"
@@ -137,7 +134,7 @@
       <div
         id={PANEL_ID}
         class="mt-2"
-        transition:slide={{ duration: prefersReducedMotion() ? 0 : 200 }}
+        transition:slide={{ duration: motionMs() }}
       >
         <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
           <div class="col-span-2 sm:col-auto sm:flex-1 min-w-0">

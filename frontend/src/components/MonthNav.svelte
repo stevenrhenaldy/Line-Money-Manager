@@ -108,7 +108,7 @@
 
   {#if open}
     <div
-      class="absolute start-0 top-full mt-1 z-50 w-60 bg-base-100 rounded-box shadow-lg border border-base-300 p-2"
+      class="motion-pop absolute start-0 top-full mt-1 z-50 w-60 bg-base-100 rounded-box shadow-lg border border-base-300 p-2"
       role="dialog"
       aria-label={t(lang, 'dashboard.pickMonth')}
     >
