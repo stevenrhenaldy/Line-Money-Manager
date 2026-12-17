@@ -11,7 +11,7 @@
     writeOffDebt,
   } from '../lib/api';
   import { parseAmountField } from '../lib/amountMath';
-  import { parseDebtPrefill, recentPeople } from '../lib/debts';
+  import { expenseTextKeys, parseDebtPrefill, recentPeople } from '../lib/debts';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
   import { canShareInLine, shareTextMessage } from '../lib/liff';
@@ -50,6 +50,17 @@
   let errorMessage = $state('');
   let successMessage = $state('');
   let confirmAction = $state<'delete' | 'writeOff' | null>(null);
+
+  /** From the saved IOU, not the form: unsaved edits to the type do not change what is written off. */
+  const expenseKeys = $derived(expenseTextKeys(debt?.direction ?? 'lent'));
+  const confirmBody = $derived(
+    confirmAction === 'writeOff' && debt
+      ? t(lang, expenseKeys.confirm, {
+          person: debt.counterparty,
+          amount: `${symbol}${formatNumber(debt.remaining, decimals)}`,
+        })
+      : t(lang, 'debts.deleteConfirm'),
+  );
 
   let loadSeq = 0;
 
@@ -229,7 +240,7 @@
     }
     const id = debtId;
     if (confirmAction === 'writeOff') {
-      await runDebtAction(() => writeOffDebt(id), 'debts.writeOffSuccess');
+      await runDebtAction(() => writeOffDebt(id), expenseKeys.done);
       confirmAction = null;
       return;
     }
@@ -414,9 +425,9 @@
 <ConfirmModal
   open={confirmAction !== null}
   {lang}
-  title={t(lang, confirmAction === 'writeOff' ? 'debts.writeOffModalTitle' : 'debts.deleteModalTitle')}
-  body={t(lang, confirmAction === 'writeOff' ? 'debts.writeOffConfirm' : 'debts.deleteConfirm')}
-  confirmLabel={t(lang, confirmAction === 'writeOff' ? 'debts.writeOff' : 'tx.delete')}
+  title={t(lang, confirmAction === 'writeOff' ? expenseKeys.title : 'debts.deleteModalTitle')}
+  body={confirmBody}
+  confirmLabel={t(lang, confirmAction === 'writeOff' ? expenseKeys.action : 'tx.delete')}
   variant={confirmAction === 'writeOff' ? 'primary' : 'danger'}
   {busy}
   onCancel={() => (confirmAction = null)}

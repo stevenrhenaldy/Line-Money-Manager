@@ -270,7 +270,7 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `GET` | `/api/v1/debts/:id` | Bearer JWT | Get IOU with payments |
 | `PUT` | `/api/v1/debts/:id` | Bearer JWT | Update IOU |
 | `POST` | `/api/v1/debts/:id/payments` | Bearer JWT | Record a payment |
-| `POST` | `/api/v1/debts/:id/write-off` | Bearer JWT | Write off the remaining amount |
+| `POST` | `/api/v1/debts/:id/write-off` | Bearer JWT | Settle the rest and record it as an expense |
 | `DELETE` | `/api/v1/debts/:id` | Bearer JWT | Delete IOU |
 | `GET` | `/api/v1/notes` | Bearer JWT | List notes (`?view=active\|archived\|trash&q=&tag=&cursor=&limit=`) |
 | `GET` | `/api/v1/notes/:id` | Bearer JWT | Get one note by UUID (any state, including Trash) |

@@ -111,6 +111,32 @@ export function groupDebtsByPerson(debts: DebtItem[], today: string): DebtPerson
   );
 }
 
+/**
+ * Text keys for counting the rest of an IOU as an expense. Lent money is written off;
+ * borrowed money has been repaid, and may already be logged, so its text warns about that.
+ */
+export function expenseTextKeys(direction: DebtDirection): {
+  action: string;
+  title: string;
+  confirm: string;
+  done: string;
+} {
+  if (direction === 'borrowed') {
+    return {
+      action: 'debts.swipeExpense',
+      title: 'debts.swipeExpense',
+      confirm: 'debts.repaidExpenseConfirm',
+      done: 'debts.repaidExpenseSuccess',
+    };
+  }
+  return {
+    action: 'debts.writeOff',
+    title: 'debts.writeOffModalTitle',
+    confirm: 'debts.expenseConfirm',
+    done: 'debts.writeOffSuccess',
+  };
+}
+
 /** Distinct people from all IOUs, most recent first, for quick-pick chips. */
 export function recentPeople(debts: DebtItem[], limit = 6): string[] {
   const seen = new Set<string>();

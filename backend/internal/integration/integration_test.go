@@ -491,7 +491,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
-	debtSvc := service.NewDebtService(debtRepo, userRepo, txRepo, refRepo)
+	debtSvc := service.NewDebtService(debtRepo, userRepo, refRepo)
 	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)
 	invoiceSvc.SetDrawFinder(invoiceDrawRepo)
 	invoiceSvc.SetCategoryLister(refRepo)
@@ -1033,6 +1033,58 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/debts/%s", createdDebt.ID), jwt1, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE /api/v1/debts status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	// Counting a borrowed IOU as an expense: both are saved together, or neither is
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/debts", jwt1, dto.CreateDebtRequest{
+		Direction: model.DebtDirectionBorrowed, Counterparty: "Budi", Amount: 300, Note: "Taxi",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST borrowed debt status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var borrowed dto.DebtItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &borrowed); err != nil {
+		t.Fatalf("unmarshal borrowed debt: %v", err)
+	}
+	repaidExpenses := func() int64 {
+		t.Helper()
+		var count int64
+		if err := db.Model(&model.Transaction{}).
+			Where("note = ? AND amount = ? AND type = ? AND category_id IS NOT NULL", "Repaid: Budi - Taxi", 300, model.TypeExpense).
+			Count(&count).Error; err != nil {
+			t.Fatalf("count repaid expenses: %v", err)
+		}
+		return count
+	}
+
+	_, _, err = debtRepo.SettleAsExpense(context.Background(), u1.ID, borrowed.ID, time.Now(), "fails",
+		func(debt *model.Debt, settled float64) *model.Transaction {
+			// No such ledger, so the database refuses the expense.
+			return &model.Transaction{UserID: debt.UserID, LedgerID: uuid.New(), Type: model.TypeExpense, Amount: settled}
+		})
+	if err == nil {
+		t.Fatal("SettleAsExpense with an invalid expense expected an error")
+	}
+	borrowedURL := fmt.Sprintf("/api/v1/debts/%s", borrowed.ID)
+	rec = doJSONRequest(t, router, http.MethodGet, borrowedURL, jwt1, nil)
+	if !strings.Contains(rec.Body.String(), `"remaining":300`) || !strings.Contains(rec.Body.String(), `"payments":[]`) {
+		t.Fatalf("a failed expense must leave the IOU open, got %s", rec.Body.String())
+	}
+
+	rec = doJSONRequest(t, router, http.MethodPost, borrowedURL+"/write-off", jwt2, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("IDOR write-off expected 404, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, borrowedURL+"/write-off", jwt1, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"settled"`) {
+		t.Fatalf("POST borrowed write-off status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodPost, borrowedURL+"/write-off", jwt1, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("second write-off expected 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if got := repaidExpenses(); got != 1 {
+		t.Fatalf("repaid expenses = %d, want 1", got)
 	}
 
 	// 13f. Ledgers: separate books per currency, data scoping, budgets per ledger, and IDOR isolation

@@ -1,12 +1,13 @@
 <script lang="ts">
   import PlusIcon from './PlusIcon.svelte';
   import { onMount } from 'svelte';
-  import { ApiError, getDebts } from '../lib/api';
-  import { groupDebtsByPerson } from '../lib/debts';
+  import { ApiError, getDebts, recordDebtPayment, writeOffDebt } from '../lib/api';
+  import { expenseTextKeys, groupDebtsByPerson } from '../lib/debts';
   import { fitText } from '../lib/fitText';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
-  import type { AuthUser, DebtListResponse } from '../lib/types';
+  import type { AuthUser, DebtItem, DebtListResponse } from '../lib/types';
+  import ConfirmModal from './ConfirmModal.svelte';
   import DebtPersonList from './debts/DebtPersonList.svelte';
 
   interface Props {
@@ -23,6 +24,12 @@
   let loadError = $state('');
   let data = $state<DebtListResponse | null>(null);
   let statusFilter = $state<'open' | 'settled'>('open');
+  let actionError = $state('');
+  let successMessage = $state('');
+  /** True while a swipe action is being saved, so it cannot be sent twice. */
+  let busy = $state(false);
+  /** The IOU waiting for the "count as expense" confirmation. */
+  let pendingExpense = $state<DebtItem | null>(null);
 
   const symbol = $derived(data?.currency_symbol || user.currency_symbol || '$');
   const decimals = $derived(data?.currency_decimals ?? user.currency_decimals ?? 0);
@@ -44,19 +51,62 @@
       : [],
   );
 
+  function handleError(err: unknown, fallbackKey: string): string {
+    if (err instanceof ApiError && err.status === 401) {
+      onUnauthorized();
+      return '';
+    }
+    return err instanceof Error && err.message ? err.message : t(lang, fallbackKey);
+  }
+
   async function loadDebts(): Promise<void> {
-    loading = true;
+    // After a swipe action the list stays on screen while it is refreshed.
+    loading = data === null;
     loadError = '';
     try {
       data = await getDebts('all');
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      loadError = err instanceof Error ? err.message : t(lang, 'debts.loadError');
+      loadError = handleError(err, 'debts.loadError');
     } finally {
       loading = false;
+    }
+  }
+
+  function remainingText(debt: DebtItem): string {
+    return `${symbol}${formatNumber(debt.remaining, decimals)}`;
+  }
+
+  /** Runs a swipe action, then reloads the list so the totals match. */
+  async function runAction(action: () => Promise<unknown>, doneMessage: string): Promise<void> {
+    if (busy) {
+      return;
+    }
+    busy = true;
+    actionError = '';
+    successMessage = '';
+    try {
+      await action();
+      successMessage = doneMessage;
+      await loadDebts();
+    } catch (err) {
+      actionError = handleError(err, 'debts.actionError');
+    } finally {
+      busy = false;
+    }
+  }
+
+  function settle(debt: DebtItem): void {
+    void runAction(
+      () => recordDebtPayment(debt.id, { settle_all: true }),
+      t(lang, 'debts.settledWith', { amount: remainingText(debt), person: debt.counterparty }),
+    );
+  }
+
+  async function confirmExpense(): Promise<void> {
+    const debt = pendingExpense;
+    if (debt) {
+      await runAction(() => writeOffDebt(debt.id), t(lang, expenseTextKeys(debt.direction).done));
+      pendingExpense = null;
     }
   }
 
@@ -75,6 +125,19 @@
     {t(lang, 'debts.addBtn')}
   </a>
 </div>
+
+{#if successMessage}
+  <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="status">{successMessage}</div>
+{/if}
+
+{#if actionError}
+  <div class="alert alert-error alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
+    <span class="text-sm">{actionError}</span>
+    <button type="button" class="btn btn-ghost btn-sm" onclick={() => (actionError = '')}>
+      {t(lang, 'tx.close')}
+    </button>
+  </div>
+{/if}
 
 {#if loadError}
   <div class="alert alert-error alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
@@ -157,6 +220,31 @@
       </div>
     </div>
   {:else}
-    <DebtPersonList {groups} {lang} {symbol} {decimals} {today} />
+    <DebtPersonList
+      {groups}
+      {lang}
+      {symbol}
+      {decimals}
+      {today}
+      onSettle={settle}
+      onCountAsExpense={(debt) => (pendingExpense = debt)}
+    />
   {/if}
 {/if}
+
+<ConfirmModal
+  open={pendingExpense !== null}
+  {lang}
+  title={pendingExpense ? t(lang, expenseTextKeys(pendingExpense.direction).title) : ''}
+  body={pendingExpense
+    ? t(lang, expenseTextKeys(pendingExpense.direction).confirm, {
+        person: pendingExpense.counterparty,
+        amount: remainingText(pendingExpense),
+      })
+    : ''}
+  confirmLabel={t(lang, 'debts.swipeExpense')}
+  variant="primary"
+  {busy}
+  onCancel={() => (pendingExpense = null)}
+  onConfirm={confirmExpense}
+/>

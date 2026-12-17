@@ -21,7 +21,6 @@ var (
 	ErrInvalidCounterparty  = errors.New("counterparty is required")
 	ErrInvalidPaymentAmount = errors.New("payment amount must be positive")
 	ErrInvalidDebtAmount    = errors.New("amount must be positive")
-	ErrDebtNotLent          = errors.New("only lent IOUs can be written off as an expense")
 	ErrNoOpenDebtForPerson  = errors.New("no open IOU found for that person")
 )
 
@@ -32,17 +31,13 @@ type debtRepository interface {
 	Create(ctx context.Context, debt *model.Debt) error
 	Update(ctx context.Context, userID, debtID uuid.UUID, u repository.DebtUpdate) (*model.Debt, error)
 	RecordPayment(ctx context.Context, userID, debtID uuid.UUID, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error)
+	SettleAsExpense(ctx context.Context, userID, debtID uuid.UUID, date time.Time, paymentNote string, newExpense func(debt *model.Debt, settled float64) *model.Transaction) (*model.Debt, *model.Transaction, error)
 	DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error)
-}
-
-type debtTxWriter interface {
-	Create(ctx context.Context, tx *model.Transaction) error
 }
 
 type DebtService struct {
 	repo      debtRepository
 	userRepo  userFinder
-	txWriter  debtTxWriter
 	catLister userCategoryLister
 	searchSvc *SearchService
 }
@@ -50,7 +45,6 @@ type DebtService struct {
 func NewDebtService(
 	repo *repository.DebtRepository,
 	userRepo *repository.UserRepository,
-	txRepo *repository.TransactionRepository,
 	catLister userCategoryLister,
 ) *DebtService {
 	svc := &DebtService{catLister: catLister}
@@ -60,17 +54,13 @@ func NewDebtService(
 	if userRepo != nil {
 		svc.userRepo = userRepo
 	}
-	if txRepo != nil {
-		svc.txWriter = txRepo
-	}
 	return svc
 }
 
-func newDebtServiceWithDeps(repo debtRepository, userRepo userFinder, txWriter debtTxWriter, catLister userCategoryLister) *DebtService {
+func newDebtServiceWithDeps(repo debtRepository, userRepo userFinder, catLister userCategoryLister) *DebtService {
 	return &DebtService{
 		repo:      repo,
 		userRepo:  userRepo,
-		txWriter:  txWriter,
 		catLister: catLister,
 	}
 }
@@ -345,77 +335,75 @@ func (s *DebtService) RecordPayment(ctx context.Context, userID, debtID uuid.UUI
 	return &item, nil
 }
 
+// WriteOffAsExpense settles the rest of an IOU and records it as an expense dated today:
+// money you lent and will not get back, or money you borrowed and have now repaid.
 func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uuid.UUID) (*dto.DebtItem, error) {
-	debt, err := s.repo.FindByIDAndUser(ctx, debtID, userID)
-	if err != nil {
-		return nil, err
-	}
-	if debt.Direction != model.DebtDirectionLent {
-		return nil, ErrDebtNotLent
-	}
-	remaining := money.Round2(debt.Amount - debt.PaidAmount)
-	if remaining <= 0 || debt.Status == model.DebtStatusSettled {
-		return nil, repository.ErrDebtAlreadySettled
-	}
-
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 	now := user.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	category := s.writeOffCategory(ctx, userID)
 
-	updated, applied, err := s.repo.RecordPayment(ctx, userID, debtID, 0, true, today, "Write-off")
+	updated, expense, err := s.repo.SettleAsExpense(ctx, userID, debtID, today, "Counted as expense",
+		func(debt *model.Debt, settled float64) *model.Transaction {
+			tx := &model.Transaction{
+				UserID:   userID,
+				LedgerID: debt.LedgerID,
+				Type:     model.TypeExpense,
+				Category: category,
+				Amount:   money.Round2(settled),
+				Date:     &today,
+				Note:     writeOffNote(debt),
+				Step:     model.StepCompleteQuick,
+			}
+			if category != nil {
+				tx.CategoryID = &category.ID
+			}
+			return tx
+		})
 	if err != nil {
 		return nil, err
 	}
-
-	if s.txWriter != nil {
-		var catID *uuid.UUID
-		var cat *model.Category
-		if s.catLister != nil {
-			expType := model.TypeExpense
-			if cats, catErr := s.catLister.ListCategoriesForUser(ctx, userID, &expType); catErr == nil {
-				for i := range cats {
-					if strings.EqualFold(cats[i].Name, "other expense") {
-						c := cats[i]
-						cat = &c
-						id := c.ID
-						catID = &id
-						break
-					}
-				}
-				if cat == nil && len(cats) > 0 {
-					c := cats[0]
-					cat = &c
-					id := c.ID
-					catID = &id
-				}
-			}
-		}
-
-		note := "Write-off: " + debt.Counterparty
-		if strings.TrimSpace(debt.Note) != "" {
-			note += " - " + debt.Note
-		}
-		tx := &model.Transaction{
-			UserID:     userID,
-			LedgerID:   debt.LedgerID,
-			Type:       model.TypeExpense,
-			CategoryID: catID,
-			Category:   cat,
-			Amount:     money.Round2(applied),
-			Date:       &today,
-			Note:       textutil.TruncateRunes(note, 500, true),
-			Step:       model.StepCompleteQuick,
-		}
-		if err := s.txWriter.Create(ctx, tx); err == nil && s.searchSvc != nil {
-			s.searchSvc.IndexTransactionAsync(tx)
-		}
+	if s.searchSvc != nil {
+		s.searchSvc.IndexTransactionAsync(expense)
 	}
 
 	item := toDebtItem(*updated)
 	return &item, nil
+}
+
+// writeOffNote describes the expense, such as "Write-off: Alex - Dinner".
+func writeOffNote(debt *model.Debt) string {
+	prefix := "Write-off: "
+	if debt.Direction == model.DebtDirectionBorrowed {
+		prefix = "Repaid: "
+	}
+	note := prefix + debt.Counterparty
+	if strings.TrimSpace(debt.Note) != "" {
+		note += " - " + debt.Note
+	}
+	return textutil.TruncateRunes(note, 500, true)
+}
+
+// writeOffCategory picks "other expense", or else the first expense category. It returns nil
+// when there is none; the expense is then saved without a category.
+func (s *DebtService) writeOffCategory(ctx context.Context, userID uuid.UUID) *model.Category {
+	if s.catLister == nil {
+		return nil
+	}
+	expenseType := model.TypeExpense
+	categories, err := s.catLister.ListCategoriesForUser(ctx, userID, &expenseType)
+	if err != nil || len(categories) == 0 {
+		return nil
+	}
+	for i := range categories {
+		if strings.EqualFold(categories[i].Name, "other expense") {
+			return &categories[i]
+		}
+	}
+	return &categories[0]
 }
 
 func (s *DebtService) Delete(ctx context.Context, userID, debtID uuid.UUID) error {

@@ -147,7 +147,6 @@ func handleDebtError(c *gin.Context, action string, err error) {
 		errors.Is(err, service.ErrInvalidPaymentAmount),
 		errors.Is(err, service.ErrInvalidDebtAmount),
 		errors.Is(err, repository.ErrDebtAmountBelowPaid),
-		errors.Is(err, service.ErrDebtNotLent),
 		errors.Is(err, repository.ErrDebtAlreadySettled),
 		errors.Is(err, repository.ErrPaymentExceedsRemaining):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

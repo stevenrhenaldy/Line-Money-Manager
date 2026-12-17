@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { expenseTextKeys } from '../../lib/debts';
   import { formatDayHeader, formatNumber } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import type { DebtItem } from '../../lib/types';
@@ -103,16 +104,14 @@
           </button>
         {/if}
       </div>
-      {#if isLent}
-        <button
-          type="button"
-          class="btn btn-link btn-sm text-base-content/60 no-underline px-0 mt-2"
-          disabled={busy}
-          onclick={onWriteOff}
-        >
-          {t(lang, 'debts.writeOff')}
-        </button>
-      {/if}
+      <button
+        type="button"
+        class="btn btn-link btn-sm text-base-content/60 no-underline px-0 mt-2"
+        disabled={busy}
+        onclick={onWriteOff}
+      >
+        {t(lang, expenseTextKeys(debt.direction).action)}
+      </button>
     {/if}
 
     {#if debt.payments.length > 0}

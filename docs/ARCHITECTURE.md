@@ -279,7 +279,7 @@ flowchart TD
 | `POST /api/v1/ledgers/:id/activate` | Switch the ledger shown in the web app |
 | `POST /api/v1/ledgers/:id/line-default` | Choose the ledger LINE chat entries go to |
 | `GET / POST /api/v1/debts`, `GET / PUT / DELETE /api/v1/debts/:id` | IOU ledger grouped by person, with owed/owing totals |
-| `POST /api/v1/debts/:id/payments`, `POST /api/v1/debts/:id/write-off` | Record a (partial) payment or write off the rest |
+| `POST /api/v1/debts/:id/payments`, `POST /api/v1/debts/:id/write-off` | Record a (partial) payment, or settle the rest and record it as an expense in one database transaction (lent: write-off, borrowed: repaid) |
 | `GET / POST /api/v1/notes`, `GET / PUT / DELETE /api/v1/notes/:id` | Notes with `view=active\|archived\|trash`, search, tag filter and cursor paging; delete moves to Trash |
 | `POST /api/v1/notes/:id/archive \| unarchive \| restore`, `DELETE /api/v1/notes/:id/permanent`, `DELETE /api/v1/notes/trash` | Archive, restore and permanent delete |
 
@@ -314,7 +314,7 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
 - **Hash Routing (`frontend/src/App.svelte`):** Record routes match UUIDs with the shared pattern in `lib/ids.ts`.
   - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Share / Send to Chat (inside LINE only), Budget & Spending Breakdown, `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
   - `#/transactions/new` & `#/transactions/:id` — `TransactionForm.svelte` + `ReceiptScannerCard.svelte` + `#tag` chips.
-  - `#/debts`, `#/debts/new`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share).
+  - `#/debts`, `#/debts/new`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe actions to settle or write off via `SwipeRow.svelte`) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share).
   - `#/notes`, `#/notes/new`, `#/notes/:id` — `NotesView.svelte` (Notes/Archive/Trash tabs, search, tag filter, LINE-style swipe actions via `SwipeRow.svelte`) and `NoteForm.svelte`.
   - `#/analytics` — `AnalyticsView.svelte`: KPI cards, daily/cumulative/weekday SVG charts, activity heatmap, and a shareable summary card (`ShareAnalyticsModal`, inside LINE only).
   - `#/invoices` — `InvoicesView.svelte`: `CarrierBarcodeCard` (zero-dependency **Code 39 SVG** on pure `#ffffff` scanning surface + tap-to-enlarge modal), Carrier CSV import, official MOF draw auto-fetch + countdown, and prize checker.

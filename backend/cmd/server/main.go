@@ -138,7 +138,7 @@ func main() {
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
 	recurringSvc.SetSearchService(searchSvc)
-	debtSvc := service.NewDebtService(debtRepo, userRepo, txRepo, refRepo)
+	debtSvc := service.NewDebtService(debtRepo, userRepo, refRepo)
 	debtSvc.SetSearchService(searchSvc)
 	noteSvc := service.NewNoteService(noteRepo)
 	invoiceSvc := service.NewInvoiceService(txRepo, userRepo)

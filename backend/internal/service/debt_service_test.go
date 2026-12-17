@@ -16,8 +16,9 @@ import (
 )
 
 type fakeDebtRepo struct {
-	debts  map[uuid.UUID]*model.Debt
-	nextID int
+	debts    map[uuid.UUID]*model.Debt
+	expenses []*model.Transaction
+	nextID   int
 }
 
 func (f *fakeDebtRepo) ListByLedger(_ context.Context, userID, ledgerID uuid.UUID, status string) ([]model.Debt, error) {
@@ -130,13 +131,24 @@ func (f *fakeDebtRepo) DeleteByIDAndUser(_ context.Context, id, userID uuid.UUID
 	return 1, nil
 }
 
-type fakeDebtTxWriter struct {
-	created []*model.Transaction
-}
-
-func (f *fakeDebtTxWriter) Create(_ context.Context, tx *model.Transaction) error {
-	f.created = append(f.created, tx)
-	return nil
+func (f *fakeDebtRepo) SettleAsExpense(
+	ctx context.Context,
+	userID, debtID uuid.UUID,
+	date time.Time,
+	paymentNote string,
+	newExpense func(debt *model.Debt, settled float64) *model.Transaction,
+) (*model.Debt, *model.Transaction, error) {
+	before, err := f.FindByIDAndUser(ctx, debtID, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	updated, settled, err := f.RecordPayment(ctx, userID, debtID, 0, true, date, paymentNote)
+	if err != nil {
+		return nil, nil, err
+	}
+	expense := newExpense(before, settled)
+	f.expenses = append(f.expenses, expense)
+	return updated, expense, nil
 }
 
 func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
@@ -146,14 +158,13 @@ func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 		Currency: &model.Currency{Code: "TWD", Symbol: "NT$", Decimals: 0},
 	}
 	repo := &fakeDebtRepo{}
-	txWriter := &fakeDebtTxWriter{}
 	catLister := &fakeInvoiceCategoryLister{
 		cats: []model.Category{
 			{ID: testutil.UUID(1), Type: model.TypeExpense, Name: "food"},
 			{ID: testutil.UUID(5), Type: model.TypeExpense, Name: "other expense"},
 		},
 	}
-	svc := newDebtServiceWithDeps(repo, &fakeUserRepo{user: user}, txWriter, catLister)
+	svc := newDebtServiceWithDeps(repo, &fakeUserRepo{user: user}, catLister)
 	ctx := context.Background()
 
 	d1, err := svc.Create(ctx, testutil.UUID(1), dto.CreateDebtRequest{
@@ -194,23 +205,38 @@ func TestDebtService_LifecycleAndWriteOff(t *testing.T) {
 
 	// Write off remaining 600 on d1 as Expense
 	writtenOff, err := svc.WriteOffAsExpense(ctx, testutil.UUID(1), d1.ID)
-	if err != nil || writtenOff.Status != model.DebtStatusSettled || len(txWriter.created) != 1 {
-		t.Fatalf("WriteOffAsExpense failed: %+v, err=%v, created=%d", writtenOff, err, len(txWriter.created))
+	if err != nil || writtenOff.Status != model.DebtStatusSettled || len(repo.expenses) != 1 {
+		t.Fatalf("WriteOffAsExpense failed: %+v, err=%v, created=%d", writtenOff, err, len(repo.expenses))
 	}
-	if txWriter.created[0].Amount != 600 || *txWriter.created[0].CategoryID != testutil.UUID(5) {
-		t.Fatalf("unexpected write-off tx: %+v", txWriter.created[0])
+	if e := repo.expenses[0]; e.Amount != 600 || *e.CategoryID != testutil.UUID(5) || e.Note != "Write-off: Alex - Dinner" {
+		t.Fatalf("unexpected write-off expense: %+v", e)
 	}
 
-	// Cannot write off a borrowed IOU
-	if _, err := svc.WriteOffAsExpense(ctx, testutil.UUID(1), d2.ID); !errors.Is(err, ErrDebtNotLent) {
-		t.Fatalf("expected ErrDebtNotLent, got %v", err)
+	// A borrowed IOU can be counted as an expense too, once repaid
+	repaid, err := svc.WriteOffAsExpense(ctx, testutil.UUID(1), d2.ID)
+	if err != nil || repaid.Status != model.DebtStatusSettled || len(repo.expenses) != 2 {
+		t.Fatalf("WriteOffAsExpense borrowed failed: %+v, err=%v, created=%d", repaid, err, len(repo.expenses))
+	}
+	if e := repo.expenses[1]; e.Type != model.TypeExpense || e.Amount != 300 || e.Note != "Repaid: alex - Taxi" {
+		t.Fatalf("unexpected repaid expense: %+v", e)
+	}
+
+	// Neither a settled IOU nor another user's IOU adds an expense
+	if _, err := svc.WriteOffAsExpense(ctx, testutil.UUID(1), d2.ID); !errors.Is(err, repository.ErrDebtAlreadySettled) {
+		t.Fatalf("expected ErrDebtAlreadySettled, got %v", err)
+	}
+	if _, err := svc.WriteOffAsExpense(ctx, testutil.UUID(2), d1.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("IDOR write-off expected not found, got %v", err)
+	}
+	if len(repo.expenses) != 2 {
+		t.Fatalf("expected 2 expenses, got %d", len(repo.expenses))
 	}
 }
 
 func TestDebtService_GetAndUpdate(t *testing.T) {
 	user := &model.User{ID: testutil.UUID(1), Timezone: "Asia/Taipei"}
 	repo := &fakeDebtRepo{}
-	svc := newDebtServiceWithDeps(repo, &fakeUserRepo{user: user}, nil, nil)
+	svc := newDebtServiceWithDeps(repo, &fakeUserRepo{user: user}, nil)
 	ctx := context.Background()
 
 	created, err := svc.Create(ctx, testutil.UUID(1), dto.CreateDebtRequest{

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   daysBetween,
+  expenseTextKeys,
   groupDebtsByPerson,
   parseDebtPrefill,
   recentPeople,
@@ -24,6 +25,13 @@ function debt(partial: Partial<DebtItem> & Pick<DebtItem, 'id' | 'counterparty'>
     ...partial,
   };
 }
+
+describe('expenseTextKeys', () => {
+  it('warns about double counting only for borrowed money', () => {
+    assert.equal(expenseTextKeys('borrowed').confirm, 'debts.repaidExpenseConfirm');
+    assert.equal(expenseTextKeys('lent').confirm, 'debts.expenseConfirm');
+  });
+});
 
 describe('sumAmounts', () => {
   it('avoids floating-point drift', () => {
