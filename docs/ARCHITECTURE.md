@@ -313,8 +313,8 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
 
 - **Hash Routing (`frontend/src/App.svelte`):** Record routes match UUIDs with the shared pattern in `lib/ids.ts`.
   - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Share / Send to Chat (inside LINE only), Budget & Spending Breakdown, `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
-  - `#/transactions/new` & `#/transactions/:id` — `TransactionForm.svelte` + `ReceiptScannerCard.svelte` + `#tag` chips.
-  - `#/debts`, `#/debts/new`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe actions to settle or write off via `SwipeRow.svelte`) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share).
+  - `#/transactions/new` & `#/transactions/:id` — `TransactionForm.svelte` + `ReceiptScannerCard.svelte` + `#tag` chips. Amounts use `amount/AmountField.svelte`, which works out sums (`+ - * /`, brackets, `%`) with `lib/amountMath.ts` and offers `AmountKeypad.svelte` on phones.
+  - `#/debts`, `#/debts/new`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe right to settle, left to settle and count it as an expense, via `SwipeRow.svelte`) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share).
   - `#/notes`, `#/notes/new`, `#/notes/:id` — `NotesView.svelte` (Notes/Archive/Trash tabs, search, tag filter, LINE-style swipe actions via `SwipeRow.svelte`) and `NoteForm.svelte`.
   - `#/analytics` — `AnalyticsView.svelte`: KPI cards, daily/cumulative/weekday SVG charts, activity heatmap, and a shareable summary card (`ShareAnalyticsModal`, inside LINE only).
   - `#/invoices` — `InvoicesView.svelte`: `CarrierBarcodeCard` (zero-dependency **Code 39 SVG** on pure `#ffffff` scanning surface + tap-to-enlarge modal), Carrier CSV import, official MOF draw auto-fetch + countdown, and prize checker.
@@ -322,10 +322,11 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
   - `#/settings` — `SettingsView.svelte`: Antigravity-style 2-pane desktop sidebar + mobile horizontal pill tabs (`General`, `Ledgers`, `Categories`, `Auto-Category Rules`, `Budgets`, `Recurring`, `Account` with GitHub-style `DELETE` account modal).
   - `#/help` — `HelpView.svelte`: quick entry guide, bot commands, notes and swipe actions (`help/SwipeHelpCard.svelte`).
   - List pages (Dashboard, Notes, Debts, Invoices) show `ListSkeleton.svelte` while loading and bounce at their edges on touch (`lib/elasticScroll.ts`). Pages with a fixed panel must not use the bounce.
+- **Motion:** Short CSS motions live under *Motion* in `app.css` inside `prefers-reduced-motion: no-preference`; script timings go through `lib/motion.ts`. Row swipes (`SwipeRow.svelte`) show a ⋯ menu only with a mouse (`pointer: fine`).
 - **Navbar:** Ledger switcher, theme toggle and account menu; the app title stays visible on phones.
 - **LINE-only actions:** `lib/liff.ts` exposes `isInLiffClient()` and `canShareInLine()`. Share, Send to Chat, IOU Remind and the Close window button render only inside the LINE app, so the same build works as a plain web app.
 - **Caching (`backend/internal/routes/spa.go`):** Files under `/assets` have a content hash in their name and are cached for a year; `index.html` and everything else is checked with the server on each load, so a new release shows the next time the app is opened. If the server is updated while the app is open, `lib/staleBuild.ts` reloads once when a page's old file is gone.
-- **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll.
+- **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll; list pages get their own bounce from `lib/elasticScroll.ts` instead.
 
 ---
 
