@@ -9,6 +9,7 @@
     type AuthUser,
     type Category,
   } from '../lib/types';
+  import SwipeHelpCard from './help/SwipeHelpCard.svelte';
 
   interface Props {
     user: AuthUser;
@@ -237,3 +238,5 @@
     <p class="text-sm text-base-content/60">{t(lang, 'help.notesTrashHint', { days: TRASH_RETENTION_DAYS })}</p>
   </div>
 </div>
+
+<SwipeHelpCard {lang} />

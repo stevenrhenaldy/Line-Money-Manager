@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Dashboard from './components/Dashboard.svelte';
+  import ListSkeleton from './components/ListSkeleton.svelte';
   import Navbar from './components/Navbar.svelte';
   import TransactionForm from './components/TransactionForm.svelte';
   import { parseNoteTab } from './lib/notes';
@@ -16,6 +17,7 @@
   } from './lib/api';
   import { t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
+  import { elasticScroll } from './lib/elasticScroll';
   import { fadeIn } from './lib/motion';
   import { closeLiffWindow, getLiffIdToken, isInLiffClient } from './lib/liff';
   import type { AuthUser, LedgerItem, NoteView } from './lib/types';
@@ -126,6 +128,8 @@
 
   let pageEl = $state<HTMLElement | null>(null);
   const routeName = $derived(route.name);
+  /** Pages that are mostly a list; they get the springy pull at their top and bottom. */
+  const isListPage = $derived(['dashboard', 'notes', 'debts', 'invoices'].includes(route.name));
 
   const uiLang = $derived(user?.language_code || fallbackLang);
 
@@ -265,7 +269,7 @@
     onLogout={handleLogout}
   />
 
-  <main class="app-container py-4" bind:this={pageEl}>
+  <main class="app-container py-4" bind:this={pageEl} use:elasticScroll={isListPage}>
     <!-- Re-create the view when the ledger changes so it loads that ledger's data. -->
     {#key user.active_ledger_id}
       {#if route.name === 'dashboard'}
@@ -286,21 +290,13 @@
         {/await}
       {:else if route.name === 'debts'}
         {#await import('./components/DebtsView.svelte')}
-          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
-            <span class="loading loading-spinner loading-sm text-primary" role="status">
-              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
-            </span>
-          </div>
+          <ListSkeleton lang={uiLang} variant="cards" title totals />
         {:then { default: DebtsView }}
           <DebtsView {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'notes'}
         {#await import('./components/NotesView.svelte')}
-          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
-            <span class="loading loading-spinner loading-sm text-primary" role="status">
-              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
-            </span>
-          </div>
+          <ListSkeleton lang={uiLang} variant="cards" title />
         {:then { default: NotesView }}
           <NotesView {user} initialTab={route.tab} onUnauthorized={handleUnauthorized} />
         {/await}
@@ -354,11 +350,7 @@
         {/await}
       {:else if route.name === 'invoices'}
         {#await import('./components/InvoicesView.svelte')}
-          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
-            <span class="loading loading-spinner loading-sm text-primary" role="status">
-              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
-            </span>
-          </div>
+          <ListSkeleton lang={uiLang} variant="groups" title />
         {:then { default: InvoicesView }}
           <InvoicesView
             {user}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ListSkeleton from './ListSkeleton.svelte';
   import PlusIcon from './PlusIcon.svelte';
   import { onMount } from 'svelte';
   import { ApiError, getDebts, recordDebtPayment, writeOffDebt } from '../lib/api';
@@ -149,87 +150,83 @@
 {/if}
 
 {#if loading}
-  <div class="card bg-base-100 shadow-sm">
-    <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2" role="status">
-      <span class="loading loading-spinner loading-sm text-primary"></span>
-      <span>{t(lang, 'dashboard.loading')}</span>
-      <span class="sr-only">{t(lang, 'dashboard.loading')}</span>
-    </div>
-  </div>
+  <ListSkeleton {lang} variant="cards" totals />
 {:else if data}
-  <div
-    class="grid grid-cols-3 gap-2 mb-4"
-    use:fitText={{ text: `${owedToYouText} ${youOweText} ${netBalanceText}` }}
-  >
-    <div class="card bg-base-100 shadow-sm h-full text-center">
-      <div class="px-4 py-3.5">
-        <div class="text-xs text-base-content/60">{t(lang, 'debts.owedToYou')}</div>
-        <div class="font-bold text-success amount" data-fit-text>
-          {owedToYouText}
-        </div>
-      </div>
-    </div>
-    <div class="card bg-base-100 shadow-sm h-full text-center">
-      <div class="px-4 py-3.5">
-        <div class="text-xs text-base-content/60">{t(lang, 'debts.youOwe')}</div>
-        <div class="font-bold text-error amount" data-fit-text>
-          {youOweText}
-        </div>
-      </div>
-    </div>
-    <div class="card bg-base-100 shadow-sm h-full text-center">
-      <div class="px-4 py-3.5">
-        <div class="text-xs text-base-content/60">{t(lang, 'debts.netBalance')}</div>
-        <div
-          class="font-bold amount"
-          data-fit-text
-          class:text-primary={data.net_balance >= 0}
-          class:text-error={data.net_balance < 0}
-        >
-          {netBalanceText}
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="join w-full mb-4" role="group" aria-label={t(lang, 'debts.filterAria')}>
-    <button
-      type="button"
-      class="btn btn-sm join-item flex-1 gap-2"
-      class:btn-primary={statusFilter === 'open'}
-      aria-pressed={statusFilter === 'open'}
-      onclick={() => (statusFilter = 'open')}
+  <div class="motion-fade">
+    <div
+      class="grid grid-cols-3 gap-2 mb-4"
+      use:fitText={{ text: `${owedToYouText} ${youOweText} ${netBalanceText}` }}
     >
-      {t(lang, 'debts.filterOpen')} <span class="badge badge-sm">{data.open_count}</span>
-    </button>
-    <button
-      type="button"
-      class="btn btn-sm join-item flex-1 gap-2"
-      class:btn-primary={statusFilter === 'settled'}
-      aria-pressed={statusFilter === 'settled'}
-      onclick={() => (statusFilter = 'settled')}
-    >
-      {t(lang, 'debts.filterSettled')} <span class="badge badge-sm">{settledCount}</span>
-    </button>
-  </div>
-
-  {#if groups.length === 0}
-    <div class="card bg-base-100 shadow-sm">
-      <div class="p-4 py-12 text-center text-base-content/60 text-sm">
-        {statusFilter === 'open' ? t(lang, 'debts.empty') : t(lang, 'debts.emptySettled')}
+      <div class="card bg-base-100 shadow-sm h-full text-center">
+        <div class="px-4 py-3.5">
+          <div class="text-xs text-base-content/60">{t(lang, 'debts.owedToYou')}</div>
+          <div class="font-bold text-success amount" data-fit-text>
+            {owedToYouText}
+          </div>
+        </div>
+      </div>
+      <div class="card bg-base-100 shadow-sm h-full text-center">
+        <div class="px-4 py-3.5">
+          <div class="text-xs text-base-content/60">{t(lang, 'debts.youOwe')}</div>
+          <div class="font-bold text-error amount" data-fit-text>
+            {youOweText}
+          </div>
+        </div>
+      </div>
+      <div class="card bg-base-100 shadow-sm h-full text-center">
+        <div class="px-4 py-3.5">
+          <div class="text-xs text-base-content/60">{t(lang, 'debts.netBalance')}</div>
+          <div
+            class="font-bold amount"
+            data-fit-text
+            class:text-primary={data.net_balance >= 0}
+            class:text-error={data.net_balance < 0}
+          >
+            {netBalanceText}
+          </div>
+        </div>
       </div>
     </div>
-  {:else}
-    <DebtPersonList
-      {groups}
-      {lang}
-      {symbol}
-      {decimals}
-      {today}
-      onSettle={settle}
-      onCountAsExpense={(debt) => (pendingExpense = debt)}
-    />
-  {/if}
+
+    <div class="join w-full mb-4" role="group" aria-label={t(lang, 'debts.filterAria')}>
+      <button
+        type="button"
+        class="btn btn-sm join-item flex-1 gap-2"
+        class:btn-primary={statusFilter === 'open'}
+        aria-pressed={statusFilter === 'open'}
+        onclick={() => (statusFilter = 'open')}
+      >
+        {t(lang, 'debts.filterOpen')} <span class="badge badge-sm">{data.open_count}</span>
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm join-item flex-1 gap-2"
+        class:btn-primary={statusFilter === 'settled'}
+        aria-pressed={statusFilter === 'settled'}
+        onclick={() => (statusFilter = 'settled')}
+      >
+        {t(lang, 'debts.filterSettled')} <span class="badge badge-sm">{settledCount}</span>
+      </button>
+    </div>
+
+    {#if groups.length === 0}
+      <div class="card bg-base-100 shadow-sm">
+        <div class="p-4 py-12 text-center text-base-content/60 text-sm">
+          {statusFilter === 'open' ? t(lang, 'debts.empty') : t(lang, 'debts.emptySettled')}
+        </div>
+      </div>
+    {:else}
+      <DebtPersonList
+        {groups}
+        {lang}
+        {symbol}
+        {decimals}
+        {today}
+        onSettle={settle}
+        onCountAsExpense={(debt) => (pendingExpense = debt)}
+      />
+    {/if}
+  </div>
 {/if}
 
 <ConfirmModal

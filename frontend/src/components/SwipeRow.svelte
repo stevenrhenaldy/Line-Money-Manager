@@ -47,7 +47,7 @@
     leftActions?: SwipeAction[];
     /** Buttons behind the card on the right; revealed by swiping left. */
     rightActions?: SwipeAction[];
-    /** Accessible name of the ⋯ button that opens the same actions as a menu. */
+    /** Accessible name of the ⋯ button, shown only with a mouse, that opens the same actions as a menu. */
     moreLabel: string;
     children: Snippet;
   }
@@ -253,7 +253,11 @@
   });
 </script>
 
-<!-- overflow-x clips the card at the row's edges; vertical overflow stays visible for the ⋯ menu. -->
+<!--
+  overflow-x clips the card at the row's edges; vertical overflow stays visible for the ⋯ menu.
+  Touch screens have no ⋯ menu, so every action must also be on the page the row links to, for people who
+  cannot swipe.
+-->
 <div class="swipe-row relative overflow-x-clip" bind:this={handle.el} onkeydown={onRowKeydown} role="presentation">
   {#if leftActions.length > 0}
     <div
@@ -361,12 +365,14 @@
     outline-offset: 2px;
   }
 
+  /* Phones and tablets swipe; with a mouse the ⋯ menu appears on hover. Rows make room for it with pointer-fine:pe-12. */
   .swipe-more {
-    opacity: 1;
+    display: none;
   }
 
   @media (pointer: fine) {
     .swipe-more {
+      display: block;
       opacity: 0;
       transition: opacity 150ms ease-out;
     }

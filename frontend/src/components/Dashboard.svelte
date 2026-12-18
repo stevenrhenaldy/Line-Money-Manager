@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ListSkeleton from './ListSkeleton.svelte';
   import PlusIcon from './PlusIcon.svelte';
   import { categoryColor } from '../lib/chartColors';
   import { untrack } from 'svelte';
@@ -646,7 +647,7 @@
   </div>
 </div>
 
-{#if user.currency_code === 'TWD' || (!loading && data)}
+{#if user.currency_code === 'TWD' || data}
   <div class="flex flex-wrap items-center justify-end gap-2 mb-4">
     {#if user.currency_code === 'TWD'}
       <button
@@ -672,13 +673,13 @@
         <span>{t(lang, 'carrier.dashboardBtn')}</span>
       </button>
     {/if}
-    {#if !loading && data}
+    {#if data}
       {#if canShareInLine()}
         <button
           id="share-summary-btn"
           type="button"
           class="btn btn-xs btn-ghost"
-          disabled={liffActionBusy}
+          disabled={liffActionBusy || loading}
           onclick={handleShareSummary}
         >
           {t(lang, 'liff.shareSummary')}
@@ -689,7 +690,7 @@
           id="send-chat-btn"
           type="button"
           class="btn btn-xs btn-soft btn-success"
-          disabled={liffActionBusy}
+          disabled={liffActionBusy || loading}
           onclick={handleSendToChat}
         >
           {t(lang, 'liff.sendToChat')}
@@ -732,125 +733,120 @@
 {/if}
 
 {#if loading}
-  <div class="card bg-base-100 shadow-sm">
-    <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
-      <div class="loading loading-spinner loading-sm text-primary" role="status">
-        <span class="sr-only">{t(lang, 'dashboard.loading')}</span>
-      </div>
-      <span>{t(lang, 'dashboard.loadingTransactions')}</span>
-    </div>
+  <!-- The spending breakdown's place. -->
+  <div class="card motion-late bg-base-100 shadow-sm mb-4 gap-3 p-4" aria-hidden="true">
+    <div class="skeleton h-4 w-36"></div>
+    <div class="skeleton h-3 w-full"></div>
+    <div class="skeleton h-3 w-2/5"></div>
+    <div class="skeleton h-3 w-1/3"></div>
   </div>
+  <ListSkeleton {lang} variant="groups" />
 {:else if data}
-  <BudgetStatusCard
-    budgets={budgetsData}
-    {lang}
-    hideAmounts={hideAmounts}
-    showManageLink={true}
-  />
-
-  <SpendingBreakdown
-    expenseCategories={categoryBreakdown}
-    currencySymbol={currencySymbol}
-    decimals={decimals}
-    {lang}
-    {hideAmounts}
-  />
-
-  <DashboardFilterBar
-    {lang}
-    {searchQuery}
-    {filterType}
-    {filterCategory}
-    {filterTag}
-    {distinctCategories}
-    {distinctTags}
-    {hasActiveFilters}
-    {selectMode}
-    onSearchChange={(v) => (searchQuery = v)}
-    onFilterTypeChange={(v) => (filterType = v)}
-    onFilterCategoryChange={(v) => (filterCategory = v)}
-    onFilterTagChange={(v) => (filterTag = v)}
-    onClearFilters={clearFilters}
-    onToggleSelectMode={toggleSelectMode}
-  />
-
-  {#if selectMode}
-    <BulkActionBar
+  <div class="motion-fade">
+    <BudgetStatusCard
+      budgets={budgetsData}
       {lang}
-      selectedCount={selectedIds.length}
-      categories={allCategories}
-      busy={bulkBusy}
-      onSelectAll={selectAllVisible}
-      onClearSelection={() => (selectedIds = [])}
-      onRecategorize={handleBulkRecategorize}
-      onDeleteSelected={handleBulkDelete}
+      hideAmounts={hideAmounts}
+      showManageLink={true}
     />
-  {/if}
 
-  {#if isSearchActive && searchLoading}
-    <div class="card bg-base-100 shadow-sm">
-      <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
-        <div class="loading loading-spinner loading-sm text-primary" role="status">
-          <span class="sr-only">{t(lang, 'dashboard.searching')}</span>
-        </div>
-        <span>{t(lang, 'dashboard.searching')}</span>
-      </div>
-    </div>
-  {:else if isSearchActive && searchError}
-    <div class="alert alert-error alert-soft flex items-center justify-between gap-2" role="alert">
-      <span>{searchError}</span>
-      <button
-        type="button"
-        class="btn btn-outline btn-error btn-sm"
-        onclick={retrySearch}
-      >
-        {t(lang, 'dashboard.retry')}
-      </button>
-    </div>
-  {:else if !isSearchActive && data.days.length === 0}
-    <div class="card bg-base-100 shadow-sm">
-      <div class="px-4 py-12 text-center">
-        <p class="text-base-content/60 mb-4">{t(lang, 'dashboard.empty', { month: monthLabel })}</p>
-        <a href="#/transactions/new" class="btn btn-primary btn-sm">
-          <PlusIcon />
-          {t(lang, 'dashboard.addTransaction')}
-        </a>
-      </div>
-    </div>
-  {:else}
-    {#if isSearchActive && searchResult}
-      <div
-        class="bg-base-200 border border-base-300 rounded-box px-4 py-2 mb-4 text-sm text-base-content/60 flex items-center justify-between gap-2"
-      >
-        <span>{t(lang, 'dashboard.searchResultsBanner', { count: searchResult.total })}</span>
-        <span class="badge badge-ghost font-normal">
-          {searchResult.engine}
-        </span>
-      </div>
+    <SpendingBreakdown
+      expenseCategories={categoryBreakdown}
+      currencySymbol={currencySymbol}
+      decimals={decimals}
+      {lang}
+      {hideAmounts}
+    />
+
+    <DashboardFilterBar
+      {lang}
+      {searchQuery}
+      {filterType}
+      {filterCategory}
+      {filterTag}
+      {distinctCategories}
+      {distinctTags}
+      {hasActiveFilters}
+      {selectMode}
+      onSearchChange={(v) => (searchQuery = v)}
+      onFilterTypeChange={(v) => (filterType = v)}
+      onFilterCategoryChange={(v) => (filterCategory = v)}
+      onFilterTagChange={(v) => (filterTag = v)}
+      onClearFilters={clearFilters}
+      onToggleSelectMode={toggleSelectMode}
+    />
+
+    {#if selectMode}
+      <BulkActionBar
+        {lang}
+        selectedCount={selectedIds.length}
+        categories={allCategories}
+        busy={bulkBusy}
+        onSelectAll={selectAllVisible}
+        onClearSelection={() => (selectedIds = [])}
+        onRecategorize={handleBulkRecategorize}
+        onDeleteSelected={handleBulkDelete}
+      />
     {/if}
 
-    {#if filteredDays.length === 0}
+    {#if isSearchActive && searchLoading}
+      <ListSkeleton {lang} variant="groups" />
+    {:else if isSearchActive && searchError}
+      <div class="alert alert-error alert-soft flex items-center justify-between gap-2" role="alert">
+        <span>{searchError}</span>
+        <button
+          type="button"
+          class="btn btn-outline btn-error btn-sm"
+          onclick={retrySearch}
+        >
+          {t(lang, 'dashboard.retry')}
+        </button>
+      </div>
+    {:else if !isSearchActive && data.days.length === 0}
       <div class="card bg-base-100 shadow-sm">
         <div class="px-4 py-12 text-center">
-          <p class="text-base-content/60 mb-4">{t(lang, 'dashboard.noMatchingTransactions')}</p>
-          <button type="button" class="btn btn-sm" onclick={clearFilters}>
-            {t(lang, 'dashboard.clearFilters')}
-          </button>
+          <p class="text-base-content/60 mb-4">{t(lang, 'dashboard.empty', { month: monthLabel })}</p>
+          <a href="#/transactions/new" class="btn btn-primary btn-sm">
+            <PlusIcon />
+            {t(lang, 'dashboard.addTransaction')}
+          </a>
         </div>
       </div>
     {:else}
-      <TransactionDayList
-        days={filteredDays}
-        {lang}
-        {currencySymbol}
-        {decimals}
-        {hideAmounts}
-        {selectMode}
-        {selectedIds}
-        onToggleSelect={toggleSelectId}
-        onSelectTag={(tag) => (filterTag = filterTag === tag ? '' : tag)}
-        onOpenTransaction={openTransaction}
-      />
+      {#if isSearchActive && searchResult}
+        <div
+          class="bg-base-200 border border-base-300 rounded-box px-4 py-2 mb-4 text-sm text-base-content/60 flex items-center justify-between gap-2"
+        >
+          <span>{t(lang, 'dashboard.searchResultsBanner', { count: searchResult.total })}</span>
+          <span class="badge badge-ghost font-normal">
+            {searchResult.engine}
+          </span>
+        </div>
+      {/if}
+
+      {#if filteredDays.length === 0}
+        <div class="card bg-base-100 shadow-sm">
+          <div class="px-4 py-12 text-center">
+            <p class="text-base-content/60 mb-4">{t(lang, 'dashboard.noMatchingTransactions')}</p>
+            <button type="button" class="btn btn-sm" onclick={clearFilters}>
+              {t(lang, 'dashboard.clearFilters')}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <TransactionDayList
+          days={filteredDays}
+          {lang}
+          {currencySymbol}
+          {decimals}
+          {hideAmounts}
+          {selectMode}
+          {selectedIds}
+          onToggleSelect={toggleSelectId}
+          onSelectTag={(tag) => (filterTag = filterTag === tag ? '' : tag)}
+          onOpenTransaction={openTransaction}
+        />
+      {/if}
     {/if}
-  {/if}
+  </div>
 {/if}

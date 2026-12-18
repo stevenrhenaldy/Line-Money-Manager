@@ -20,7 +20,7 @@
 <!-- The whole card is one link to the note's page, so it works with the keyboard too. Inside SwipeRow, which draws the card and the ⋯ button. -->
 <a
   href="#/notes/{note.id}"
-  class="block rounded-box p-4 pe-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+  class="block rounded-box p-4 pointer-fine:pe-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
   aria-labelledby="note-title-{note.id}"
 >
   <div>

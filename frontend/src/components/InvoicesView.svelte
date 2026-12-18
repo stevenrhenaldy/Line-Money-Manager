@@ -9,6 +9,7 @@
   } from '../lib/api';
   import { formatDayHeader, formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import ListSkeleton from './ListSkeleton.svelte';
   import CarrierBarcodeCard from './CarrierBarcodeCard.svelte';
   import type {
     AuthUser,
@@ -589,14 +590,7 @@
   {/if}
 
   {#if loading}
-    <div class="card bg-base-100 shadow-sm">
-      <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2">
-        <span class="loading loading-spinner loading-sm text-primary" role="status">
-          <span class="sr-only">{t(lang, 'dashboard.loading')}</span>
-        </span>
-        <span>{t(lang, 'dashboard.loading')}</span>
-      </div>
-    </div>
+    <ListSkeleton {lang} variant="groups" />
   {:else if invoices.length === 0}
     <div class="card bg-base-100 shadow-sm">
       <div class="p-4 py-12 text-center text-base-content/60">
@@ -604,7 +598,7 @@
       </div>
     </div>
   {:else}
-    <div class="card bg-base-100 shadow-sm overflow-hidden">
+    <div class="motion-fade card bg-base-100 shadow-sm overflow-hidden">
       <div class="flex items-center justify-between gap-2 px-4 py-2 bg-base-200 border-b border-base-300">
         <span class="font-semibold text-sm">{periodLabel}</span>
         <span class="badge badge-ghost">

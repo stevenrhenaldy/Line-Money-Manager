@@ -93,7 +93,8 @@
     --root-bg: var(--color-base-200);
   }
 
-  /* LINE's in-app browser shows white behind the page when it bounces past the top or
+  /* lib/elasticScroll.ts adds a bounce of our own on list pages.
+     LINE's in-app browser shows white behind the page when it bounces past the top or
      bottom, whatever the page colour, so stop the page itself from bouncing.
      Scrollable areas inside the page (modals, lists) keep their own scrolling. */
   html,
@@ -188,8 +189,15 @@
     animation: motion-sheet 180ms ease-out;
   }
 
-  .alert {
+  /* Alerts, and lists that take the place of their skeleton. */
+  .alert,
+  .motion-fade {
     animation: motion-fade 160ms ease-out;
+  }
+
+  /* Skeletons keep their space at once but show only if loading takes a moment, so fast loads do not flash. */
+  .motion-late {
+    animation: motion-fade 160ms ease-out 120ms backwards;
   }
 
   /* daisyUI fades the backdrop but not a box that is mounted already open:

@@ -85,10 +85,10 @@
               rightActions={expenseActions(debt)}
               moreLabel={t(lang, 'notes.moreActions')}
             >
-              <!-- Open rows are tall enough for the swipe buttons and leave room for the ⋯ button. -->
+              <!-- Open rows are tall enough for the swipe buttons and leave room for the ⋯ button shown with a mouse. -->
               <a
                 href={`#/debts/${debt.id}`}
-                class="flex items-center justify-between gap-2 rounded-box px-4 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {isSettled ? '' : 'min-h-20 pe-12'}"
+                class="flex items-center justify-between gap-2 rounded-box px-4 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {isSettled ? '' : 'min-h-20 pointer-fine:pe-12'}"
               >
                 <div class="min-w-0 grow overflow-hidden">
                   <div class="flex flex-wrap items-center gap-1">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ListSkeleton from './ListSkeleton.svelte';
   import PlusIcon from './PlusIcon.svelte';
   import { onMount, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
@@ -145,12 +146,16 @@
     }
   }
 
-  // Reload when the tab, tag or search text changes; search waits briefly for typing to pause.
+  /** Search text of the last scheduled load, to tell typing from other changes. */
+  let lastSearchText = '';
+
+  // Reload when the tab, tag or search text changes; only typing waits briefly for a pause.
   $effect(() => {
     void tab;
     void tag;
-    void searchText;
-    const timer = setTimeout(() => void loadNotes(), 250);
+    const delay = searchText === lastSearchText ? 0 : 250;
+    lastSearchText = searchText;
+    const timer = setTimeout(() => void loadNotes(), delay);
     return () => clearTimeout(timer);
   });
 
@@ -500,18 +505,13 @@
 {/if}
 
 {#if loading && notes.length === 0}
-  <div class="card bg-base-100 shadow-sm">
-    <div class="p-4 py-12 text-center text-base-content/60 flex items-center justify-center gap-2" role="status">
-      <span class="loading loading-spinner loading-sm text-primary"></span>
-      <span>{t(lang, 'dashboard.loading')}</span>
-    </div>
-  </div>
+  <ListSkeleton {lang} variant="cards" />
 {:else if notes.length === 0}
   <div class="card bg-base-100 shadow-sm">
     <div class="p-4 py-12 text-center text-base-content/60 text-sm">{emptyText}</div>
   </div>
 {:else}
-  <ul class="flex flex-col gap-3" aria-label={t(lang, 'notes.title')} data-swipe-list>
+  <ul class="motion-fade flex flex-col gap-3" aria-label={t(lang, 'notes.title')} data-swipe-list>
     {#each notes as note (note.id)}
       {@const actions = rowActions(note)}
       <!-- Rows glide to their new place when a note is pinned, removed or put back. -->
