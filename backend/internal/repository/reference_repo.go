@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/database"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )

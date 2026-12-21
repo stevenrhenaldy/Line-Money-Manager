@@ -6,8 +6,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 	"github.com/wneessen/go-mail"
 )
 

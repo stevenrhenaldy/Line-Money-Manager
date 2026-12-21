@@ -4,8 +4,8 @@ import (
 	"context"
 	"github.com/google/uuid"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/idgen"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/idgen"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 	"gorm.io/gorm"
 )
 

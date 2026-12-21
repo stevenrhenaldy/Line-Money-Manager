@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 )
 
 // MerchantRuleLookup represents a lightweight user-learned merchant-to-category rule.

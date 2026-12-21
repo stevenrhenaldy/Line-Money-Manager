@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/idgen"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/idgen"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )

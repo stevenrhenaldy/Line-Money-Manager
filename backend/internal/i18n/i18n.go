@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 )
 
 const defaultLang = "en"

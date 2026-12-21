@@ -6,9 +6,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
-	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/testutil"
 )
 
 func TestIsLedgerCommand(t *testing.T) {

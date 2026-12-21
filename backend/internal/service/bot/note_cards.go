@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
-	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/i18n"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 )
 
 const (

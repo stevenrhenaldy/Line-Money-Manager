@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
 	"github.com/gin-gonic/gin"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/bot"
 )
 
 type WebhookController struct {

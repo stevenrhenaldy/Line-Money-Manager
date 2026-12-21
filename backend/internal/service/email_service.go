@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/i18n"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 )
 
 const (

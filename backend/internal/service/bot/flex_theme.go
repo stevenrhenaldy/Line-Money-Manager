@@ -1,8 +1,8 @@
 package bot
 
 import (
-	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/money"
 )
 
 // Flex card palette. These mirror the lmm-light daisyUI theme in

@@ -3,7 +3,7 @@ package model
 import (
 	"testing"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/testutil"
 )
 
 func TestUserCurrencyComesFromActiveLedger(t *testing.T) {

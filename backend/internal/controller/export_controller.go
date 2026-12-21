@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
-	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/gin-gonic/gin"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/middleware"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
 	"gorm.io/gorm"
 )
 

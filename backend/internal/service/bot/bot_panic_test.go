@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/line/line-bot-sdk-go/v8/linebot/webhook"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/metrics"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/metrics"
 )
 
 // botEventCount reads one lmm_bot_events_total sample from the metrics exposition.

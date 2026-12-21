@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/database"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
 )
 
 // ErrEmailCodesUnavailable is returned when Redis, which holds the codes, is not in use.

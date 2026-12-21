@@ -4,7 +4,7 @@ import (
 	"github.com/google/uuid"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 )
 
 type LiffAuthRequest struct {

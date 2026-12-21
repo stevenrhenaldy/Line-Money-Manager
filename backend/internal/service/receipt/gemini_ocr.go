@@ -83,9 +83,9 @@ type geminiGenerationConfig struct {
 }
 
 type geminiResponseSpec struct {
-	Type       string                        `json:"type"`
-	Properties map[string]geminiSchemaField  `json:"properties"`
-	Required   []string                      `json:"required,omitempty"`
+	Type       string                       `json:"type"`
+	Properties map[string]geminiSchemaField `json:"properties"`
+	Required   []string                     `json:"required,omitempty"`
 }
 
 type geminiSchemaField struct {
