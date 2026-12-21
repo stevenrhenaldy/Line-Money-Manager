@@ -107,12 +107,35 @@ func Handler(db *gorm.DB, token string) gin.HandlerFunc {
 	return defaultRegistry.Handler(db, token)
 }
 
+// knownHTTPMethods are the only methods kept as label values. Any other method is folded
+// into "OTHER" so that unauthenticated clients cannot grow the metric maps without bound.
+var knownHTTPMethods = map[string]bool{
+	http.MethodGet:     true,
+	http.MethodHead:    true,
+	http.MethodPost:    true,
+	http.MethodPut:     true,
+	http.MethodPatch:   true,
+	http.MethodDelete:  true,
+	http.MethodOptions: true,
+	http.MethodConnect: true,
+	http.MethodTrace:   true,
+}
+
+// normalizeHTTPMethod maps a raw request method to a bounded set of label values.
+func normalizeHTTPMethod(method string) string {
+	if knownHTTPMethods[method] {
+		return method
+	}
+	return "OTHER"
+}
+
 // ObserveHTTPRequest records an HTTP request count and duration observation on the registry.
 func (r *Registry) ObserveHTTPRequest(method, route string, status int, duration time.Duration) {
 	secs := duration.Seconds()
 	if secs < 0 {
 		secs = 0
 	}
+	method = normalizeHTTPMethod(method)
 	key := httpRequestKey{
 		method: method,
 		route:  route,

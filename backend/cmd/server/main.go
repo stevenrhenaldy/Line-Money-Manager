@@ -18,6 +18,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/logger"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/routes"
+	"github.com/atRestaurant/line-money-manager/backend/internal/safe"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
@@ -33,6 +34,9 @@ func main() {
 	if err := cfg.Validate(); err != nil {
 		slog.Error("invalid configuration", "error", err)
 		os.Exit(1)
+	}
+	for _, w := range cfg.Warnings() {
+		slog.Warn("configuration warning", "message", w)
 	}
 
 	if cfg.AppEnv == "production" {
@@ -215,6 +219,8 @@ func main() {
 	go func() {
 		defer wg.Done()
 		runDue := func() {
+			// Contain a panic to this run so the ticker loop keeps running.
+			defer safe.Recover("recurring transactions")
 			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 			if n, err := recurringSvc.ProcessDue(runCtx, time.Now()); err != nil {
@@ -247,6 +253,8 @@ func main() {
 	go func() {
 		defer wg.Done()
 		runPurge := func() {
+			// Contain a panic to this run so the ticker loop keeps running.
+			defer safe.Recover("expired notes purge")
 			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 			if n, err := noteSvc.PurgeExpired(runCtx, time.Now()); err != nil {

@@ -27,6 +27,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/safe"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
 	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
@@ -237,6 +238,8 @@ func (s *Service) EnqueueEvents(events []webhook.EventInterface) bool {
 			<-sem
 			s.wg.Done()
 		}()
+		// Registered after the defer above, so it runs first and cannot skip the release.
+		defer safe.Recover("bot webhook batch")
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		s.HandleEvents(ctx, events)
@@ -266,33 +269,49 @@ func (s *Service) Shutdown(ctx context.Context) error {
 
 func (s *Service) HandleEvents(ctx context.Context, events []webhook.EventInterface) {
 	for _, ev := range events {
-		var (
-			eventType string
-			err       error
-		)
-		switch e := ev.(type) {
-		case webhook.FollowEvent:
-			eventType = "follow"
-			err = s.handleFollow(ctx, e)
-		case webhook.UnfollowEvent:
-			eventType = "unfollow"
-			err = s.handleUnfollow(ctx, e)
-		case webhook.PostbackEvent:
-			eventType = "postback"
-			err = s.handlePostback(ctx, e)
-		case webhook.MessageEvent:
-			eventType = "message"
-			err = s.handleMessage(ctx, e)
-		default:
-			continue
-		}
-		status := "ok"
-		if err != nil {
-			status = "error"
-			slog.Error("bot event failed", "event_type", eventType, "error", err)
-		}
-		metrics.IncBotEvent(eventType, status)
+		s.handleEvent(ctx, ev)
 	}
+}
+
+// handleEvent processes one webhook event. A panic is contained here so that one bad event
+// does not stop the rest of its batch. A panicking event is counted with status "error".
+func (s *Service) handleEvent(ctx context.Context, ev webhook.EventInterface) {
+	var eventType string
+	switch ev.(type) {
+	case webhook.FollowEvent:
+		eventType = "follow"
+	case webhook.UnfollowEvent:
+		eventType = "unfollow"
+	case webhook.PostbackEvent:
+		eventType = "postback"
+	case webhook.MessageEvent:
+		eventType = "message"
+	default:
+		return
+	}
+
+	// status stays "error" unless the handler returns normally with no error.
+	status := "error"
+	// Deferred calls run last-in first-out: the recover runs before the metric is recorded.
+	defer func() { metrics.IncBotEvent(eventType, status) }()
+	defer safe.Recover("bot event")
+
+	var err error
+	switch e := ev.(type) {
+	case webhook.FollowEvent:
+		err = s.handleFollow(ctx, e)
+	case webhook.UnfollowEvent:
+		err = s.handleUnfollow(ctx, e)
+	case webhook.PostbackEvent:
+		err = s.handlePostback(ctx, e)
+	case webhook.MessageEvent:
+		err = s.handleMessage(ctx, e)
+	}
+	if err != nil {
+		slog.Error("bot event failed", "event_type", eventType, "error", err)
+		return
+	}
+	status = "ok"
 }
 
 func extractUserID(src webhook.SourceInterface) string {

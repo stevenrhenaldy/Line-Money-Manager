@@ -15,10 +15,18 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrInvalidMerchantPattern = errors.New("invalid merchant pattern; expected at least 2 characters or tax:<8 digits>")
+// MaxMerchantRulesPerUser bounds how many distinct merchant keys one user can learn or save.
+const MaxMerchantRulesPerUser = 500
+
+var (
+	ErrInvalidMerchantPattern   = errors.New("invalid merchant pattern; expected at least 2 characters or tax:<8 digits>")
+	ErrMerchantRuleLimitReached = errors.New("merchant rule limit reached")
+)
 
 type merchantRuleRepository interface {
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]model.MerchantCategoryRule, error)
+	CountByUser(ctx context.Context, userID uuid.UUID) (int64, error)
+	ExistsByUserAndKey(ctx context.Context, userID uuid.UUID, merchantKey string) (bool, error)
 	Upsert(ctx context.Context, userID uuid.UUID, merchantKey, displayPattern string, categoryID uuid.UUID) (*model.MerchantCategoryRule, error)
 	DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error)
 }
@@ -89,6 +97,9 @@ func (s *MerchantRuleService) Upsert(ctx context.Context, userID uuid.UUID, req 
 		}
 	}
 
+	if err := s.ensureRuleCapacity(ctx, userID, key); err != nil {
+		return nil, err
+	}
 	saved, err := s.repo.Upsert(ctx, userID, key, display, req.CategoryID)
 	if err != nil {
 		return nil, err
@@ -108,13 +119,40 @@ func (s *MerchantRuleService) Delete(ctx context.Context, userID, ruleID uuid.UU
 	return nil
 }
 
+// ensureRuleCapacity refuses a NEW merchant key once the user is at MaxMerchantRulesPerUser.
+// Updating an existing key is always allowed.
+func (s *MerchantRuleService) ensureRuleCapacity(ctx context.Context, userID uuid.UUID, key string) error {
+	exists, err := s.repo.ExistsByUserAndKey(ctx, userID, key)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	count, err := s.repo.CountByUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if count >= MaxMerchantRulesPerUser {
+		return ErrMerchantRuleLimitReached
+	}
+	return nil
+}
+
 // LearnBestEffort stores or updates a user merchant rule without failing the caller on error.
+// Learning a new rule at the per-user limit is skipped silently.
 func (s *MerchantRuleService) LearnBestEffort(ctx context.Context, userID uuid.UUID, rawPattern string, categoryID uuid.UUID) {
 	if s == nil || s.repo == nil || userID == uuid.Nil || categoryID == uuid.Nil {
 		return
 	}
 	key, display := textutil.NormalizeMerchantKey(rawPattern)
 	if key == "" {
+		return
+	}
+	if err := s.ensureRuleCapacity(ctx, userID, key); err != nil {
+		if !errors.Is(err, ErrMerchantRuleLimitReached) {
+			slog.Warn("failed to learn merchant rule", "user_id", userID, "merchant_key", key, "error", err)
+		}
 		return
 	}
 	if _, err := s.repo.Upsert(ctx, userID, key, display, categoryID); err != nil {

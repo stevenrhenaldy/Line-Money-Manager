@@ -89,7 +89,8 @@ func handleRecurringError(c *gin.Context, op string, err error) {
 	switch {
 	case errors.Is(err, service.ErrInvalidRecurringSchedule),
 		errors.Is(err, service.ErrInvalidRecurringCategory),
-		errors.Is(err, service.ErrInvalidRecurringAmount):
+		errors.Is(err, service.ErrInvalidRecurringAmount),
+		errors.Is(err, service.ErrRecurringLimitReached):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrForbidden):
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})

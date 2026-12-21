@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -59,6 +62,16 @@ func (f *fakeCategoryRepo) CreateUserCategory(_ context.Context, userID uuid.UUI
 	f.categories[c.ID] = c
 	copyCat := *c
 	return &copyCat, nil
+}
+
+func (f *fakeCategoryRepo) CountUserCategories(_ context.Context, userID uuid.UUID) (int64, error) {
+	var n int64
+	for _, c := range f.categories {
+		if c.UserID != nil && *c.UserID == userID {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (f *fakeCategoryRepo) DeleteUserCategory(_ context.Context, userID, catID uuid.UUID) (int64, error) {
@@ -139,5 +152,69 @@ func TestCategoryServiceCRUD(t *testing.T) {
 	}
 	if err := svc.DeleteCustom(ctx, testutil.UUID(1), created.ID); err != nil {
 		t.Fatalf("DeleteCustom failed: %v", err)
+	}
+}
+
+func TestCategoryServiceCreateCustomLimit(t *testing.T) {
+	repo := newFakeCategoryRepo()
+	svc := newCategoryServiceWithRepo(repo)
+	ctx := context.Background()
+	owner := testutil.UUID(1)
+	req := func(name string) dto.CreateCategoryRequest {
+		return dto.CreateCategoryRequest{Type: model.TypeExpense, Name: name}
+	}
+
+	for i := 0; i < MaxCategoriesPerUser-1; i++ {
+		if _, err := svc.CreateCustom(ctx, owner, req(fmt.Sprintf("cat-%d", i))); err != nil {
+			t.Fatalf("create below limit (%d existing): %v", i, err)
+		}
+	}
+	created, err := svc.CreateCustom(ctx, owner, req("last-allowed"))
+	if err != nil {
+		t.Fatalf("create at limit-1 existing should succeed: %v", err)
+	}
+	if _, err := svc.CreateCustom(ctx, owner, req("over-limit")); !errors.Is(err, ErrCategoryLimitReached) {
+		t.Fatalf("expected ErrCategoryLimitReached at limit, got %v", err)
+	}
+	if _, err := svc.CreateCustom(ctx, testutil.UUID(2), req("other-user")); err != nil {
+		t.Fatalf("other user should not be limited by owner's categories: %v", err)
+	}
+
+	// Users at the limit can still delete, which frees a slot.
+	if err := svc.DeleteCustom(ctx, owner, created.ID); err != nil {
+		t.Fatalf("delete at limit failed: %v", err)
+	}
+	if _, err := svc.CreateCustom(ctx, owner, req("after-delete")); err != nil {
+		t.Fatalf("create after delete should succeed: %v", err)
+	}
+}
+
+func TestCreateCategoryRequestAliasesBinding(t *testing.T) {
+	base := dto.CreateCategoryRequest{Type: model.TypeExpense, Name: "coffee"}
+
+	missing := base
+	if err := binding.Validator.ValidateStruct(&missing); err != nil {
+		t.Fatalf("missing aliases should be valid: %v", err)
+	}
+
+	twenty := base
+	twenty.Aliases = make([]string, 20)
+	for i := range twenty.Aliases {
+		twenty.Aliases[i] = "a"
+	}
+	if err := binding.Validator.ValidateStruct(&twenty); err != nil {
+		t.Fatalf("20 aliases should be valid: %v", err)
+	}
+
+	tooMany := twenty
+	tooMany.Aliases = append(append([]string{}, twenty.Aliases...), "b")
+	if err := binding.Validator.ValidateStruct(&tooMany); err == nil {
+		t.Fatal("21 aliases should be rejected")
+	}
+
+	tooLong := base
+	tooLong.Aliases = []string{strings.Repeat("x", 65)}
+	if err := binding.Validator.ValidateStruct(&tooLong); err == nil {
+		t.Fatal("alias longer than 64 characters should be rejected")
 	}
 }

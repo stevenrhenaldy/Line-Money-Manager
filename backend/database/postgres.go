@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/config"
@@ -16,13 +17,21 @@ func NewPostgres(cfg *config.Config) (*gorm.DB, error) {
 		cfg.DBHost, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBPort, cfg.DBSSLMode,
 	)
 
-	logMode := logger.Warn
-	if cfg.AppEnv == "development" {
-		logMode = logger.Info
+	gormLogger := logger.Default.LogMode(logger.Info)
+	if cfg.AppEnv != "development" {
+		// The default logger prints full SQL with parameter values (notes, amounts, LINE ids) for
+		// slow or failed queries, and reports missing rows as errors. Keep only slow and failed
+		// queries, with placeholders instead of values.
+		gormLogger = logger.NewSlogLogger(slog.Default(), logger.Config{
+			SlowThreshold:             200 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
+		})
 	}
 
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: logger.Default.LogMode(logMode),
+		Logger: gormLogger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("connect postgres: %w", err)

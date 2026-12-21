@@ -169,3 +169,42 @@ func TestLoadTrustedProxiesAndAutoMigrate(t *testing.T) {
 		t.Fatalf("expected AutoMigrate true when AUTO_MIGRATE=true")
 	}
 }
+
+func TestConfigWarnings(t *testing.T) {
+	tests := []struct {
+		name       string
+		appEnv     string
+		dbPassword string
+		wantWarn   bool
+	}{
+		{"production with strong password", "production", "s3cure-db-pass", false},
+		{"production with default password", "production", "postgres", true},
+		{"production with empty password", "production", "", true},
+		{"development with default password", "development", "postgres", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := validProductionConfig()
+			c.AppEnv = tc.appEnv
+			c.DBPassword = tc.dbPassword
+			warnings := c.Warnings()
+			if tc.wantWarn && len(warnings) == 0 {
+				t.Fatal("expected a warning")
+			}
+			if !tc.wantWarn && len(warnings) != 0 {
+				t.Fatalf("unexpected warnings: %v", warnings)
+			}
+		})
+	}
+}
+
+func TestConfigWarningsDoNotFailValidate(t *testing.T) {
+	c := validProductionConfig()
+	c.DBPassword = "postgres"
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate() must not reject a default DB password in production: %v", err)
+	}
+	if len(c.Warnings()) == 0 {
+		t.Fatal("expected a warning for the default DB password")
+	}
+}

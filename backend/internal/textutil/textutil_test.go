@@ -67,3 +67,31 @@ func TestEscapeLike(t *testing.T) {
 		t.Errorf("EscapeLike = %q, want %q", got, want)
 	}
 }
+
+func TestMaskEmail(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"ascii", "alice@example.com", "a***@example.com"},
+		{"single char local", "a@example.com", "a***@example.com"},
+		{"subdomain", "bob.smith@mail.example.co.uk", "b***@mail.example.co.uk"},
+		{"multibyte local", "早安@example.com", "早***@example.com"},
+		{"empty", "", "***"},
+		{"no at sign", "alice.example.com", "***"},
+		{"empty local", "@example.com", "***"},
+		{"empty domain", "alice@", "***"},
+		{"domain without dot", "alice@localhost", "***"},
+		{"two at signs", "alice@evil@example.com", "***"},
+		{"whitespace", "alice @example.com", "***"},
+		{"newline injection", "alice@example.com\r\nBcc: x@y.z", "***"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := MaskEmail(tc.in); got != tc.want {
+				t.Errorf("MaskEmail(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}

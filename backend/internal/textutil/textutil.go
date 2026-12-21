@@ -3,6 +3,7 @@ package textutil
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 var likeEscaper = strings.NewReplacer(
@@ -52,6 +53,22 @@ func SanitizeHeaderValue(s string, maxRunes int) string {
 		return TruncateRunes(cleaned, maxRunes, false)
 	}
 	return cleaned
+}
+
+// MaskEmail hides most of an email address for logs, keeping the first character of the
+// local part and the whole domain, e.g. "alice@example.com" becomes "a***@example.com".
+// It returns "***" when s does not look like one address with a local part and a domain.
+func MaskEmail(s string) string {
+	if strings.ContainsAny(s, " \t\r\n") || strings.Count(s, "@") != 1 {
+		return "***"
+	}
+	at := strings.IndexByte(s, '@')
+	local, domain := s[:at], s[at+1:]
+	if local == "" || domain == "" || !strings.Contains(domain, ".") {
+		return "***"
+	}
+	first, _ := utf8.DecodeRuneInString(local)
+	return string(first) + "***@" + domain
 }
 
 // EscapeLike escapes SQL LIKE/ILIKE wildcards (\, %, _) using backslash.

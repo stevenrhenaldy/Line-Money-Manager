@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/atRestaurant/line-money-manager/backend/internal/safe"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
@@ -166,11 +167,7 @@ func ShouldPollAnnouncement(nowTaipei time.Time) (year int, startMonth int, shou
 }
 
 func (s *InvoiceDrawSyncer) RunScheduledSync(ctx context.Context) {
-	if count, err := s.Sync(ctx); err != nil {
-		slog.Warn("initial invoice draw sync failed", "error", err)
-	} else {
-		slog.Info("initial invoice draw sync completed", "count", count)
-	}
+	s.syncAndLog(ctx, "initial")
 
 	ticker := time.NewTicker(30 * time.Minute)
 	defer ticker.Stop()
@@ -181,26 +178,42 @@ func (s *InvoiceDrawSyncer) RunScheduledSync(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			year, startMonth, should := ShouldPollAnnouncement(time.Now().In(loc))
-			if !should {
-				continue
-			}
-			if year > 0 && startMonth > 0 {
-				existing, err := s.store.FindByPeriod(ctx, year, startMonth)
-				if err == nil && existing != nil {
-					continue
-				}
-				if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-					slog.Warn("check existing invoice draw failed", "year", year, "start_month", startMonth, "error", err)
-				}
-			}
-			if count, err := s.Sync(ctx); err != nil {
-				slog.Warn("scheduled invoice draw sync failed", "error", err)
-			} else {
-				slog.Info("scheduled invoice draw sync completed", "count", count)
-			}
+			s.pollAnnouncement(ctx, time.Now().In(loc))
 		}
 	}
+}
+
+// pollAnnouncement syncs around the draw announcement, unless that period is already stored.
+func (s *InvoiceDrawSyncer) pollAnnouncement(ctx context.Context, now time.Time) {
+	// Contain a panic to this run so the schedule keeps going.
+	defer safe.Recover("invoice draw poll")
+
+	year, startMonth, should := ShouldPollAnnouncement(now)
+	if !should {
+		return
+	}
+	if year > 0 && startMonth > 0 {
+		existing, err := s.store.FindByPeriod(ctx, year, startMonth)
+		if err == nil && existing != nil {
+			return
+		}
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			slog.Warn("check existing invoice draw failed", "year", year, "start_month", startMonth, "error", err)
+		}
+	}
+	s.syncAndLog(ctx, "scheduled")
+}
+
+// syncAndLog runs one sync. A failure or panic is logged and never ends the schedule.
+func (s *InvoiceDrawSyncer) syncAndLog(ctx context.Context, trigger string) {
+	defer safe.Recover("invoice draw sync")
+
+	count, err := s.Sync(ctx)
+	if err != nil {
+		slog.Warn("invoice draw sync failed", "trigger", trigger, "error", err)
+		return
+	}
+	slog.Info("invoice draw sync completed", "trigger", trigger, "count", count)
 }
 
 func parseROCPeriod(title string) (int, int, bool) {

@@ -166,6 +166,20 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+// Warnings returns non-fatal problems with the production configuration. Unlike Validate, these
+// never stop the server from starting, because production auto-updates and a refusal would take
+// the running app offline. Warnings never include secret values.
+func (c *Config) Warnings() []string {
+	if c.AppEnv != "production" {
+		return nil
+	}
+	var warnings []string
+	if c.DBPassword == "" || c.DBPassword == "postgres" {
+		warnings = append(warnings, "DB_PASSWORD is empty or the default \"postgres\"; set a strong, unique database password")
+	}
+	return warnings
+}
+
 func splitCommaList(raw string) []string {
 	items := make([]string, 0)
 	for _, item := range strings.Split(raw, ",") {

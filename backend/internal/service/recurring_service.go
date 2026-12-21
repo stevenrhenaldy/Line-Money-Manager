@@ -14,14 +14,19 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 )
 
+// MaxRecurringPerUser bounds how many recurring transactions one user can have across all ledgers.
+const MaxRecurringPerUser = 100
+
 var (
 	ErrInvalidRecurringSchedule = errors.New("invalid recurring schedule")
 	ErrInvalidRecurringCategory = errors.New("category type does not match recurring transaction type")
 	ErrInvalidRecurringAmount   = errors.New("recurring amount must be greater than 0")
+	ErrRecurringLimitReached    = errors.New("recurring transaction limit reached")
 )
 
 type recurringRepository interface {
 	ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID) ([]model.RecurringTransaction, error)
+	CountByUser(ctx context.Context, userID uuid.UUID) (int64, error)
 	Create(ctx context.Context, item *model.RecurringTransaction) error
 	SetActiveOwned(ctx context.Context, userID, id uuid.UUID, active bool) error
 	DeleteOwned(ctx context.Context, userID, id uuid.UUID) error
@@ -140,6 +145,14 @@ func (s *RecurringService) Create(ctx context.Context, userID uuid.UUID, req dto
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, err
+	}
+
+	count, err := s.recurringRepo.CountByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if count >= MaxRecurringPerUser {
+		return nil, ErrRecurringLimitReached
 	}
 
 	dayOfMonth := req.DayOfMonth

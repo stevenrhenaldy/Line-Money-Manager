@@ -82,7 +82,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			deps.AuthCtrl.LiffLogin,
 		)
 
-		protected := v1.Group("", middleware.JWTAuth(cfg.JWTSecret, deps.UserChecker))
+		protected := v1.Group(
+			"",
+			middleware.JWTAuth(cfg.JWTSecret, deps.UserChecker),
+			// Far above normal use; stops one account from flooding the server.
+			middleware.RateLimit(deps.Cache, "api_user", 300, time.Minute, middleware.KeyByUserOrIP),
+		)
 		{
 			jsonProtected := protected.Group("", middleware.MaxBodyBytes(maxJSONBodyBytes))
 			{
@@ -137,6 +142,8 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				jsonProtected.POST(
 					"/export",
 					middleware.RateLimit(deps.Cache, "export", 3, 15*time.Minute, middleware.KeyByUserOrIP),
+					// Exports can be sent to any address, so also cap how many one account sends a day.
+					middleware.RateLimit(deps.Cache, "export_daily", 10, 24*time.Hour, middleware.KeyByUserOrIP),
 					deps.ExportCtrl.Export,
 				)
 				jsonProtected.GET(

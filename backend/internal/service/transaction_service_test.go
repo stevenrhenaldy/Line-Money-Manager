@@ -5,9 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
@@ -561,5 +566,70 @@ func TestTransactionService_UpdateOwnedMovesToAnotherLedger(t *testing.T) {
 	}
 	if _, moved := txRepo.updatedFields["ledger_id"]; moved {
 		t.Fatal("keeping the same ledger should not write ledger_id")
+	}
+}
+
+// fakeBulkDeleteRepo answers BulkDeleteByUserAndIDs like the real repository: only rows owned by userID are deleted.
+type fakeBulkDeleteRepo struct {
+	fakeTxRepo
+	owners map[uuid.UUID]uuid.UUID
+}
+
+func (f *fakeBulkDeleteRepo) BulkUpdateCategory(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ uuid.UUID, _ model.TransactionType) (int64, []model.Transaction, error) {
+	return 0, nil, nil
+}
+
+func (f *fakeBulkDeleteRepo) BulkDeleteByUserAndIDs(_ context.Context, userID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
+	var deleted []uuid.UUID
+	for _, id := range ids {
+		if owner, ok := f.owners[id]; ok && owner == userID {
+			deleted = append(deleted, id)
+		}
+	}
+	return deleted, nil
+}
+
+func TestTransactionServiceBulkDeleteOnlyRemovesDeletedIDsFromIndex(t *testing.T) {
+	var mu sync.Mutex
+	var requests []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+
+	userA := testutil.UUID(1)
+	userB := testutil.UUID(2)
+	ownID := testutil.UUID(10)
+	otherID := testutil.UUID(11)
+	repo := &fakeBulkDeleteRepo{owners: map[uuid.UUID]uuid.UUID{ownID: userA, otherID: userB}}
+
+	searchSvc := NewSearchService(&config.Config{MeiliHost: srv.URL}, nil)
+	svc := &TransactionService{txRepo: repo}
+	svc.SetSearchService(searchSvc)
+
+	affected, err := svc.BulkDelete(context.Background(), userA, dto.BulkDeleteRequest{IDs: []uuid.UUID{ownID, otherID}})
+	if err != nil {
+		t.Fatalf("BulkDelete failed: %v", err)
+	}
+	searchSvc.Wait()
+
+	if affected != 1 {
+		t.Fatalf("affected = %d, want 1", affected)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(requests) != 1 {
+		t.Fatalf("index requests = %v, want exactly one delete", requests)
+	}
+	if !strings.HasSuffix(requests[0], "/documents/"+ownID.String()) {
+		t.Fatalf("index request = %q, want delete of own id %s", requests[0], ownID)
+	}
+	for _, req := range requests {
+		if strings.Contains(req, otherID.String()) {
+			t.Fatalf("other user's transaction was removed from index: %q", req)
+		}
 	}
 }

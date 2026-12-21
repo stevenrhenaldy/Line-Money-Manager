@@ -27,6 +27,26 @@ func (r *MerchantRuleRepository) ListByUser(ctx context.Context, userID uuid.UUI
 	return rules, err
 }
 
+// CountByUser returns how many merchant rules the user has.
+func (r *MerchantRuleRepository) CountByUser(ctx context.Context, userID uuid.UUID) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&model.MerchantCategoryRule{}).
+		Where("user_id = ?", userID).
+		Count(&count).Error
+	return count, err
+}
+
+// ExistsByUserAndKey reports whether the user already has a rule for merchantKey.
+func (r *MerchantRuleRepository) ExistsByUserAndKey(ctx context.Context, userID uuid.UUID, merchantKey string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&model.MerchantCategoryRule{}).
+		Where("user_id = ? AND merchant_key = ?", userID, merchantKey).
+		Count(&count).Error
+	return count > 0, err
+}
+
 func (r *MerchantRuleRepository) Upsert(
 	ctx context.Context,
 	userID uuid.UUID,

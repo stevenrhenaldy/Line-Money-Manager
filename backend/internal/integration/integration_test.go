@@ -863,11 +863,34 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("bulk-recategorize status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
+	// User 2 owns a transaction that user 1 tries to bulk-delete alongside their own.
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions", jwt2, dto.CreateTransactionRequest{
+		Type:       model.TypeExpense,
+		Date:       today,
+		CategoryID: catID,
+		Amount:     33,
+		Note:       "user2 bulk delete target",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST u2 tx status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var u2Tx struct {
+		ID uuid.UUID `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &u2Tx); err != nil {
+		t.Fatalf("unmarshal u2 tx: %v", err)
+	}
+	u2TxPath := fmt.Sprintf("/api/v1/transactions/%s", u2Tx.ID)
+
 	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/transactions/bulk-delete", jwt1, dto.BulkDeleteRequest{
-		IDs: []uuid.UUID{taggedTx.ID},
+		IDs: []uuid.UUID{taggedTx.ID, u2Tx.ID},
 	})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"affected":1`) {
 		t.Fatalf("bulk-delete status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONRequest(t, router, http.MethodGet, u2TxPath, jwt2, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("u2 tx should survive user 1 bulk-delete, GET %s = %d (%s)", u2TxPath, rec.Code, rec.Body.String())
 	}
 
 	// 13c. Taiwan carrier barcode update, validation, and clear

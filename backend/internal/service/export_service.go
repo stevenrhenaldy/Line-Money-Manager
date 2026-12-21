@@ -18,6 +18,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/safe"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/wneessen/go-mail"
 	"github.com/xuri/excelize/v2"
@@ -213,14 +214,11 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, re
 		return err
 	}
 
-	user, err := s.userRepo.FindByID(ctx, userID)
-	if err != nil {
-		return err
-	}
-
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		// Registered after wg.Done, so it runs before it and still lets the goroutine finish.
+		defer safe.Recover("async export email")
 		if s.sem != nil {
 			s.sem <- struct{}{}
 			defer func() { <-s.sem }()
@@ -229,11 +227,13 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, re
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
-		if err := s.sendEmailWithAttachment(bgCtx, user, req.Email, buf, filename, mimeType); err != nil {
-			slog.Error("async export email failed", "user_id", userID, "email", req.Email, "error", err)
+		masked := textutil.MaskEmail(req.Email)
+		if err := s.sendEmailWithAttachment(bgCtx, req.Email, buf, filename, mimeType); err != nil {
+			// The SMTP error may echo the recipient address, so mask it there too.
+			slog.Error("async export email failed", "user_id", userID, "email", masked, "error", maskAddressIn(err.Error(), req.Email, masked))
 			return
 		}
-		slog.Info("async export email sent", "user_id", userID, "email", req.Email)
+		slog.Info("async export email sent", "user_id", userID, "email", masked)
 	}()
 
 	return nil
@@ -526,7 +526,18 @@ func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDat
 	return GenerateStatementPDF(title, subtitle, headers, rows, summaryLines)
 }
 
-func (s *ExportService) sendEmailWithAttachment(ctx context.Context, user *model.User, toEmail string, attachment *bytes.Buffer, filename, mimeType string) error {
+// maskAddressIn replaces the raw address inside text with its masked form. An empty address is
+// left alone, because strings.ReplaceAll with an empty old string would insert text everywhere.
+func maskAddressIn(text, address, masked string) string {
+	if address == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, address, masked)
+}
+
+// sendEmailWithAttachment sends the export as a fixed message. The subject and body never contain
+// user-controlled text, because anyone can register and send to any address from the app's mailer.
+func (s *ExportService) sendEmailWithAttachment(ctx context.Context, toEmail string, attachment *bytes.Buffer, filename, mimeType string) error {
 	m := mail.NewMsg()
 	from := s.cfg.SMTPFrom
 	if from == "" {
@@ -538,12 +549,10 @@ func (s *ExportService) sendEmailWithAttachment(ctx context.Context, user *model
 	if err := m.To(toEmail); err != nil {
 		return err
 	}
-	safeName := textutil.SanitizeHeaderValue(user.DisplayName, 64)
-	m.Subject(fmt.Sprintf("Money Manager Export - %s", safeName))
+	m.Subject("Money Manager Export")
 
 	body := fmt.Sprintf(
-		"Hi %s,\n\nThank you for using Money Manager. Your transaction log is attached as %s.\n",
-		safeName,
+		"Hello,\n\nYour Money Manager export is attached as %s.\n\nIf you did not request this email, you can ignore it.\n",
 		filename,
 	)
 	m.SetBodyString(mail.TypeTextPlain, body)
@@ -557,7 +566,8 @@ func (s *ExportService) sendEmailWithAttachment(ctx context.Context, user *model
 		mail.WithSMTPAuth(mail.SMTPAuthPlain),
 		mail.WithUsername(s.cfg.SMTPUser),
 		mail.WithPassword(s.cfg.SMTPPassword),
-		mail.WithTLSPortPolicy(mail.TLSOpportunistic),
+		// Mandatory TLS so the mailbox password and the export are never sent in plain text.
+		mail.WithTLSPortPolicy(mail.TLSMandatory),
 	)
 	if err != nil {
 		return err

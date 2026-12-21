@@ -297,7 +297,7 @@ type SettingsOptionsResponse struct {
 type CreateCategoryRequest struct {
 	Type    model.TransactionType `json:"type" binding:"required,oneof=1 2"`
 	Name    string                `json:"name" binding:"required,min=1,max=64"`
-	Aliases []string              `json:"aliases"`
+	Aliases []string              `json:"aliases" binding:"max=20,dive,max=64"`
 }
 
 type BudgetStatusItem struct {

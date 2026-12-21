@@ -63,6 +63,10 @@ func (ctrl *CategoryController) Create(c *gin.Context) {
 
 	cat, err := ctrl.catSvc.CreateCustom(c.Request.Context(), userID, req)
 	if err != nil {
+		if errors.Is(err, service.ErrCategoryLimitReached) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
 			c.JSON(http.StatusConflict, gin.H{"error": "category already exists"})
 			return

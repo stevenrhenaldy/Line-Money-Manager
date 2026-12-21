@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -51,6 +52,21 @@ func (f *fakeMerchantRuleRepo) Upsert(_ context.Context, userID uuid.UUID, key, 
 	}
 	f.rules[key] = r
 	return &r, nil
+}
+
+func (f *fakeMerchantRuleRepo) CountByUser(_ context.Context, userID uuid.UUID) (int64, error) {
+	var n int64
+	for _, r := range f.rules {
+		if r.UserID == userID {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeMerchantRuleRepo) ExistsByUserAndKey(_ context.Context, userID uuid.UUID, key string) (bool, error) {
+	r, ok := f.rules[key]
+	return ok && r.UserID == userID, nil
 }
 
 func (f *fakeMerchantRuleRepo) DeleteByIDAndUser(_ context.Context, id, userID uuid.UUID) (int64, error) {
@@ -110,5 +126,67 @@ func TestMerchantRuleService(t *testing.T) {
 	}
 	if err := svc.Delete(ctx, testutil.UUID(1), item.ID); err != nil {
 		t.Fatalf("owner delete failed: %v", err)
+	}
+}
+
+func TestMerchantRuleServiceLimit(t *testing.T) {
+	userID := testutil.UUID(1)
+	categoryID := testutil.UUID(1)
+	repo := &fakeMerchantRuleRepo{rules: make(map[string]model.MerchantCategoryRule)}
+	for i := 0; i < MaxMerchantRulesPerUser; i++ {
+		key := fmt.Sprintf("shop-%03d", i)
+		repo.rules[key] = model.MerchantCategoryRule{
+			ID:          testutil.UUID(1000 + i),
+			UserID:      userID,
+			MerchantKey: key,
+			CategoryID:  categoryID,
+			HitCount:    1,
+		}
+	}
+	cats := &fakeRuleCatFinder{cats: map[uuid.UUID]*model.Category{
+		categoryID: {ID: categoryID, Type: model.TypeExpense, Name: "food"},
+	}}
+	svc := newMerchantRuleServiceWithRepo(repo, cats)
+	ctx := context.Background()
+	upsert := func(pattern string) error {
+		_, err := svc.Upsert(ctx, userID, dto.UpsertMerchantRuleRequest{Pattern: pattern, CategoryID: categoryID})
+		return err
+	}
+
+	// At the limit a new key is refused.
+	if err := upsert("new-shop"); !errors.Is(err, ErrMerchantRuleLimitReached) {
+		t.Fatalf("expected ErrMerchantRuleLimitReached for new key at limit, got %v", err)
+	}
+	if len(repo.rules) != MaxMerchantRulesPerUser {
+		t.Fatalf("rules = %d after refused upsert, want %d", len(repo.rules), MaxMerchantRulesPerUser)
+	}
+
+	// An existing key keeps updating at the limit.
+	item, err := svc.Upsert(ctx, userID, dto.UpsertMerchantRuleRequest{Pattern: "shop-000", CategoryID: categoryID})
+	if err != nil {
+		t.Fatalf("update of existing rule at limit failed: %v", err)
+	}
+	if item.HitCount != 2 {
+		t.Fatalf("HitCount = %d, want 2", item.HitCount)
+	}
+
+	// Learning a new key at the limit is skipped silently, without adding a rule.
+	svc.LearnBestEffort(ctx, userID, "learned-shop", categoryID)
+	if len(repo.rules) != MaxMerchantRulesPerUser {
+		t.Fatalf("learning at limit added a rule: rules = %d", len(repo.rules))
+	}
+	// Learning an existing key at the limit still updates it.
+	svc.LearnBestEffort(ctx, userID, "shop-001", categoryID)
+	if repo.rules["shop-001"].HitCount != 2 {
+		t.Fatalf("learning existing key at limit: HitCount = %d, want 2", repo.rules["shop-001"].HitCount)
+	}
+
+	// Below the limit a new key is accepted.
+	delete(repo.rules, "shop-499")
+	if err := upsert("new-shop"); err != nil {
+		t.Fatalf("new key below limit should succeed: %v", err)
+	}
+	if len(repo.rules) != MaxMerchantRulesPerUser {
+		t.Fatalf("rules = %d, want %d", len(repo.rules), MaxMerchantRulesPerUser)
 	}
 }

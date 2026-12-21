@@ -10,6 +10,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type MonthlyAggregateRow struct {
@@ -115,18 +116,22 @@ func (r *TransactionRepository) BulkUpdateCategory(ctx context.Context, userID u
 	return affected, updated, err
 }
 
-func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) (int64, error) {
-	var affected int64
+// BulkDeleteByUserAndIDs deletes the user's completed transactions among ids and returns the ids actually deleted.
+func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
+	var deleted []model.Transaction
 	err := r.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		res := dbTx.Where("user_id = ? AND id IN ? AND step >= ?", userID, ids, model.StepCompleteGuided).
-			Delete(&model.Transaction{})
-		if res.Error != nil {
-			return res.Error
-		}
-		affected = res.RowsAffected
-		return nil
+		return dbTx.Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}}}).
+			Where("user_id = ? AND id IN ? AND step >= ?", userID, ids, model.StepCompleteGuided).
+			Delete(&deleted).Error
 	})
-	return affected, err
+	if err != nil {
+		return nil, err
+	}
+	deletedIDs := make([]uuid.UUID, 0, len(deleted))
+	for _, tx := range deleted {
+		deletedIDs = append(deletedIDs, tx.ID)
+	}
+	return deletedIDs, nil
 }
 
 func (r *TransactionRepository) FindRunning(ctx context.Context, userID uuid.UUID) (*model.Transaction, error) {

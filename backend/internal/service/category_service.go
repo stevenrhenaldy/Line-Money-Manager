@@ -11,11 +11,18 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrInvalidCategoryType = errors.New("category type does not match transaction type")
+// MaxCategoriesPerUser bounds how many custom categories one user can create.
+const MaxCategoriesPerUser = 100
+
+var (
+	ErrInvalidCategoryType  = errors.New("category type does not match transaction type")
+	ErrCategoryLimitReached = errors.New("category limit reached")
+)
 
 type categoryRepository interface {
 	ListCategoriesForUser(ctx context.Context, userID uuid.UUID, txType *model.TransactionType) ([]model.Category, error)
 	FindCategoryByID(ctx context.Context, id uuid.UUID) (*model.Category, error)
+	CountUserCategories(ctx context.Context, userID uuid.UUID) (int64, error)
 	CreateUserCategory(ctx context.Context, userID uuid.UUID, txType model.TransactionType, name string, aliases []string) (*model.Category, error)
 	DeleteUserCategory(ctx context.Context, userID, catID uuid.UUID) (int64, error)
 }
@@ -41,6 +48,13 @@ func (s *CategoryService) ListForUser(ctx context.Context, userID uuid.UUID, txT
 }
 
 func (s *CategoryService) CreateCustom(ctx context.Context, userID uuid.UUID, req dto.CreateCategoryRequest) (*model.Category, error) {
+	count, err := s.repo.CountUserCategories(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if count >= MaxCategoriesPerUser {
+		return nil, ErrCategoryLimitReached
+	}
 	return s.repo.CreateUserCategory(ctx, userID, req.Type, req.Name, req.Aliases)
 }
 

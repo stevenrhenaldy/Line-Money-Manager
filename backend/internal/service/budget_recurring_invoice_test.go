@@ -97,6 +97,8 @@ func (f *fakeCategoryFinder) FindCategoryByID(_ context.Context, id uuid.UUID) (
 
 type fakeRecurringRepo struct {
 	items          []model.RecurringTransaction
+	count          int64
+	countErr       error
 	due            []model.RecurringTransaction
 	listErr        error
 	createErr      error
@@ -112,6 +114,13 @@ func (f *fakeRecurringRepo) ListByLedger(_ context.Context, _, _ uuid.UUID) ([]m
 		return nil, f.listErr
 	}
 	return f.items, nil
+}
+
+func (f *fakeRecurringRepo) CountByUser(_ context.Context, _ uuid.UUID) (int64, error) {
+	if f.countErr != nil {
+		return 0, f.countErr
+	}
+	return f.count, nil
 }
 
 func (f *fakeRecurringRepo) Create(_ context.Context, item *model.RecurringTransaction) error {
@@ -759,5 +768,40 @@ func TestInvoiceService_CurrencyTWDGatingAndGetDraw(t *testing.T) {
 	}
 	if resp.Draw.PublishedAt == nil || !resp.Draw.PublishedAt.Equal(pub) {
 		t.Fatalf("unexpected PublishedAt: %v", resp.Draw.PublishedAt)
+	}
+}
+
+func TestRecurringService_CreateLimit(t *testing.T) {
+	userID := testutil.UUID(20)
+	catID := testutil.UUID(4)
+	cats := &fakeCategoryFinder{cats: map[uuid.UUID]*model.Category{
+		catID: {ID: catID, Type: model.TypeExpense, Name: "food"},
+	}}
+	users := &fakeUserRepo{user: &model.User{ID: userID}}
+	req := dto.CreateRecurringRequest{
+		Type:       model.TypeExpense,
+		CategoryID: catID,
+		Amount:     10,
+		Note:       "rent",
+		Frequency:  "monthly",
+		DayOfMonth: 5,
+	}
+
+	below := &fakeRecurringRepo{count: MaxRecurringPerUser - 1}
+	svc := newRecurringServiceWithDeps(below, &fakeRecurringTxRepo{}, users, cats)
+	if _, err := svc.Create(context.Background(), userID, req); err != nil {
+		t.Fatalf("create below limit failed: %v", err)
+	}
+	if below.created == nil {
+		t.Fatal("expected recurring rule to be created below limit")
+	}
+
+	atLimit := &fakeRecurringRepo{count: MaxRecurringPerUser}
+	svc = newRecurringServiceWithDeps(atLimit, &fakeRecurringTxRepo{}, users, cats)
+	if _, err := svc.Create(context.Background(), userID, req); !errors.Is(err, ErrRecurringLimitReached) {
+		t.Fatalf("expected ErrRecurringLimitReached at limit, got %v", err)
+	}
+	if atLimit.created != nil {
+		t.Fatal("rule must not be created at limit")
 	}
 }

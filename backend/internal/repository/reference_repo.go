@@ -192,6 +192,16 @@ func (r *ReferenceRepository) CreateUserCategory(ctx context.Context, userID uui
 	return cat, nil
 }
 
+// CountUserCategories returns how many custom categories the user owns.
+func (r *ReferenceRepository) CountUserCategories(ctx context.Context, userID uuid.UUID) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&model.Category{}).
+		Where("user_id = ?", userID).
+		Count(&count).Error
+	return count, err
+}
+
 func (r *ReferenceRepository) DeleteUserCategory(ctx context.Context, userID, catID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", catID, userID).

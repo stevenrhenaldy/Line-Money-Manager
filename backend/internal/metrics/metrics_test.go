@@ -3,6 +3,7 @@ package metrics
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -290,5 +291,45 @@ func TestPerRouteDurationHistogram(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected body to contain %q\nbody:\n%s", want, body)
 		}
+	}
+}
+
+func TestObserveHTTPRequestBoundsUnknownMethods(t *testing.T) {
+	reg := NewRegistry()
+	for i := 0; i < 1000; i++ {
+		reg.ObserveHTTPRequest("X-RANDOM-"+strconv.Itoa(i), "/api/v1/x", http.StatusNotFound, time.Millisecond)
+	}
+
+	reg.mu.RLock()
+	defer reg.mu.RUnlock()
+	if len(reg.httpRequests) != 1 {
+		t.Fatalf("httpRequests entries = %d, want 1", len(reg.httpRequests))
+	}
+	if len(reg.httpRouteDurations) != 1 {
+		t.Fatalf("httpRouteDurations entries = %d, want 1", len(reg.httpRouteDurations))
+	}
+	for k, v := range reg.httpRequests {
+		if k.method != "OTHER" || v != 1000 {
+			t.Fatalf("httpRequests[%+v] = %d, want method OTHER with count 1000", k, v)
+		}
+	}
+	for k, rh := range reg.httpRouteDurations {
+		if k.method != "OTHER" || rh.count != 1000 {
+			t.Fatalf("httpRouteDurations[%+v].count = %d, want method OTHER with count 1000", k, rh.count)
+		}
+	}
+}
+
+func TestNormalizeHTTPMethodKeepsStandardMethods(t *testing.T) {
+	for _, m := range []string{
+		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace,
+	} {
+		if got := normalizeHTTPMethod(m); got != m {
+			t.Errorf("normalizeHTTPMethod(%q) = %q, want unchanged", m, got)
+		}
+	}
+	if got := normalizeHTTPMethod("get"); got != "OTHER" {
+		t.Errorf("normalizeHTTPMethod(%q) = %q, want OTHER (methods are case sensitive)", "get", got)
 	}
 }

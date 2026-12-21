@@ -17,6 +17,7 @@ import (
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
+	"github.com/atRestaurant/line-money-manager/backend/internal/safe"
 	"github.com/google/uuid"
 )
 
@@ -97,6 +98,7 @@ func (s *SearchService) runAsync(fn func(ctx context.Context)) {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		defer safe.Recover("meilisearch async")
 		if s.sem != nil {
 			s.sem <- struct{}{}
 			defer func() { <-s.sem }()

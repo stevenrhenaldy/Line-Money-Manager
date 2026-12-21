@@ -796,7 +796,7 @@ func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uuid.
 
 type bulkTxRepository interface {
 	BulkUpdateCategory(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, categoryID uuid.UUID, txType model.TransactionType) (int64, []model.Transaction, error)
-	BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) (int64, error)
+	BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)
 }
 
 func (s *TransactionService) BulkRecategorize(ctx context.Context, userID uuid.UUID, req dto.BulkRecategorizeRequest) (int64, error) {
@@ -848,16 +848,16 @@ func (s *TransactionService) BulkDelete(ctx context.Context, userID uuid.UUID, r
 	if !ok {
 		return 0, errors.New("bulk delete unsupported")
 	}
-	affected, err := bulkRepo.BulkDeleteByUserAndIDs(ctx, userID, req.IDs)
+	deletedIDs, err := bulkRepo.BulkDeleteByUserAndIDs(ctx, userID, req.IDs)
 	if err != nil {
 		return 0, err
 	}
-	if s.searchSvc != nil && affected > 0 {
-		for _, id := range req.IDs {
+	if s.searchSvc != nil {
+		for _, id := range deletedIDs {
 			s.searchSvc.DeleteTransactionAsync(id)
 		}
 	}
-	return affected, nil
+	return int64(len(deletedIDs)), nil
 }
 
 // Search searches a user's completed transactions via Meilisearch when configured or PostgreSQL otherwise.

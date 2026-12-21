@@ -41,7 +41,8 @@ func (ctrl *MerchantRuleController) Upsert(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidMerchantPattern),
-			errors.Is(err, service.ErrInvalidCategoryType):
+			errors.Is(err, service.ErrInvalidCategoryType),
+			errors.Is(err, service.ErrMerchantRuleLimitReached):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		case errors.Is(err, service.ErrForbidden):
 			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})

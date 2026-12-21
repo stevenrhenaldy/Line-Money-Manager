@@ -30,6 +30,16 @@ func (r *RecurringRepository) ListByLedger(ctx context.Context, userID, ledgerID
 	return items, err
 }
 
+// CountByUser returns how many recurring transactions the user has across all ledgers, active or not.
+func (r *RecurringRepository) CountByUser(ctx context.Context, userID uuid.UUID) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&model.RecurringTransaction{}).
+		Where("user_id = ?", userID).
+		Count(&count).Error
+	return count, err
+}
+
 func (r *RecurringRepository) Create(ctx context.Context, item *model.RecurringTransaction) error {
 	if err := r.db.WithContext(ctx).Create(item).Error; err != nil {
 		return err
