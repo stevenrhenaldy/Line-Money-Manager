@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [V2, master, main]
 
+# Jobs only read the code; the release job adds what it needs to publish the image.
+permissions:
+  contents: read
+
 jobs:
   backend-unit:
     runs-on: ubuntu-latest

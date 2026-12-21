@@ -31,13 +31,16 @@ services:
       retries: 10
 
   meilisearch:
-    image: getmeili/meilisearch:v1.12
+    image: getmeili/meilisearch:v1.60.2
     container_name: lmm-meilisearch
     restart: unless-stopped
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
       MEILI_ENV: ${MEILI_ENV:-production}
       MEILI_NO_ANALYTICS: "true"
+      # Upgrades data written by an older version at startup, which Meilisearch otherwise refuses
+      # to open. The index is only a copy of PostgreSQL and can be rebuilt (search:reindex).
+      MEILI_UPGRADE_DB: "true"
     volumes:
       - meili_data:/meili_data
     healthcheck:
@@ -70,7 +73,9 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     ports:
-      - "${APP_PORT:-8080}:8080"
+      # This machine only by default: ports published by Docker bypass most host firewalls.
+      # Set APP_BIND_ADDRESS when the reverse proxy reaches the app through another address.
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health | grep -q '\"status\":\"ok\"'"]
       interval: 10s
@@ -104,13 +109,16 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        # Without pipefail a failed pg_dump still counts as a backup, and old good ones get pruned.
+        set -o pipefail
+        umask 077
         while true; do
           OUT="/backups/money_manager_$$(date -u +%Y%m%d_%H%M%S).sql.gz"
-          if pg_dump --no-owner --no-acl | gzip > "$$OUT" && [ -s "$$OUT" ]; then
+          if pg_dump --no-owner --no-acl | gzip > "$$OUT.part" && mv "$$OUT.part" "$$OUT"; then
             find /backups -maxdepth 1 -type f -name 'money_manager_*.sql.gz' -mtime +"$${BACKUP_RETENTION_DAYS:-14}" -delete
             echo "Backup created: $$OUT"
           else
-            rm -f "$$OUT"
+            rm -f "$$OUT.part"
             echo "Backup failed" >&2
           fi
           sleep 86400

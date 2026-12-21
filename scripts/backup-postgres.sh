@@ -19,6 +19,8 @@ if [ -f .env ]; then
   done < .env
 fi
 
+# Backups hold everything users saved, so only the owner may read them.
+umask 077
 BACKUP_DIR="./backups"
 mkdir -p "$BACKUP_DIR"
 
