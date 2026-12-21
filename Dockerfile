@@ -24,10 +24,15 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/cli ./cmd/cli
 
 # Stage 3: Minimal production runtime
-FROM alpine:3.20
+FROM alpine:3.25
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates tzdata zbar font-droid font-droid-nonlatin \
+# zbarimg opens receipt photos through ImageMagick, whose JPEG and WebP readers are separate
+# packages. Without them those photos cannot be read and no QR code is found.
+# apk upgrade brings security fixes newer than the base image.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates tzdata font-droid font-droid-nonlatin \
+        zbar imagemagick imagemagick-jpeg imagemagick-webp \
     && addgroup -S appgroup \
     && adduser -S appuser -G appgroup
 

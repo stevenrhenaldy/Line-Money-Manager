@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -530,6 +531,37 @@ func TestZBarDecoder_ProcessHandling(t *testing.T) {
 		}
 		if got != nil {
 			t.Fatalf("expected nil payloads, got %v", got)
+		}
+	})
+
+	t.Run("runs with memory limits and without the app's secrets", func(t *testing.T) {
+		binDir := t.TempDir()
+		script := filepath.Join(binDir, "zbarimg")
+		body := "#!/bin/sh\necho \"mem=$MAGICK_MEMORY_LIMIT\"\necho \"secret=$JWT_SECRET\"\nfor last; do :; done\necho \"${last%%:*}\"\n"
+		if err := os.WriteFile(script, []byte(body), 0755); err != nil {
+			t.Fatalf("write fake zbarimg: %v", err)
+		}
+		t.Setenv("PATH", binDir)
+		t.Setenv("JWT_SECRET", "top-secret")
+
+		got, err := NewZBarDecoder().Decode(context.Background(), minimalPNG())
+		if err != nil {
+			t.Fatalf("Decode failed: %v", err)
+		}
+		if want := []string{"mem=512MiB", "secret=", "png"}; !slices.Equal(got, want) {
+			t.Fatalf("got = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("waiting for a free slot stops with the request", func(t *testing.T) {
+		zbar := NewZBarDecoder()
+		for range maxConcurrentDecodes {
+			zbar.slots <- struct{}{}
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := zbar.Decode(ctx, minimalPNG()); !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
 		}
 	})
 

@@ -11,7 +11,31 @@ import (
 	"time"
 )
 
-const zbarTimeout = 5 * time.Second
+const (
+	zbarTimeout = 5 * time.Second
+	// maxConcurrentDecodes bounds how much memory decoding can use at once.
+	maxConcurrentDecodes = 2
+)
+
+// imageMagickLimits caps what ImageMagick, which zbarimg uses to open images, may use. A tiny
+// file can declare huge dimensions and need gigabytes once decoded; over a limit it fails to open.
+// 512 MiB fits photos of about 33 megapixels. Larger ones go on to the Gemini fallback.
+var imageMagickLimits = []string{
+	"MAGICK_WIDTH_LIMIT=16KP",
+	"MAGICK_HEIGHT_LIMIT=16KP",
+	"MAGICK_MEMORY_LIMIT=512MiB",
+	"MAGICK_MAP_LIMIT=0",
+	"MAGICK_DISK_LIMIT=0",
+	"MAGICK_THREAD_LIMIT=1",
+}
+
+// imageMagickFormats names the decoder for each accepted type, so ImageMagick never picks one of
+// its many other formats by itself.
+var imageMagickFormats = map[string]string{
+	"image/jpeg": "jpeg",
+	"image/png":  "png",
+	"image/webp": "webp",
+}
 
 // QRDecoder extracts QR code payloads from raw image bytes.
 type QRDecoder interface {
@@ -19,18 +43,28 @@ type QRDecoder interface {
 }
 
 // ZBarDecoder decodes QR codes from images by shelling out to zbarimg.
-type ZBarDecoder struct{}
+type ZBarDecoder struct {
+	slots chan struct{}
+}
 
 // NewZBarDecoder creates a new ZBarDecoder.
 func NewZBarDecoder() *ZBarDecoder {
-	return &ZBarDecoder{}
+	return &ZBarDecoder{slots: make(chan struct{}, maxConcurrentDecodes)}
 }
 
 // Decode validates the image bytes, writes them to a temporary file, and invokes zbarimg.
 // If zbarimg is not installed or finds no QR codes (exit code 4), it returns (nil, nil).
 func (d *ZBarDecoder) Decode(ctx context.Context, imageBytes []byte) ([]string, error) {
-	if _, err := validateReceiptImage(imageBytes); err != nil {
+	mimeType, err := validateReceiptImage(imageBytes)
+	if err != nil {
 		return nil, err
+	}
+
+	select {
+	case d.slots <- struct{}{}:
+		defer func() { <-d.slots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 
 	tmpFile, err := os.CreateTemp("", "lmm-receipt-*")
@@ -51,7 +85,9 @@ func (d *ZBarDecoder) Decode(ctx context.Context, imageBytes []byte) ([]string, 
 	cmdCtx, cancel := context.WithTimeout(ctx, zbarTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(cmdCtx, "zbarimg", "--quiet", "--raw", "-Sdisable", "-Sqrcode.enable", tmpPath)
+	cmd := exec.CommandContext(cmdCtx, "zbarimg", "--quiet", "--raw", "-Sdisable", "-Sqrcode.enable", imageMagickFormats[mimeType]+":"+tmpPath)
+	// Only what it needs: a program that reads untrusted images must not see the app's secrets.
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, imageMagickLimits...)
 	out, err := cmd.Output()
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
