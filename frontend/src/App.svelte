@@ -35,7 +35,7 @@
     | { name: 'edit'; id: string }
     | { name: 'export' }
     | { name: 'invoices' }
-    | { name: 'settings'; section: string }
+    | { name: 'settings'; section: string; editEmail: boolean }
     | { name: 'help' };
 
   function parseHashRoute(hash: string): ParsedRoute {
@@ -68,7 +68,12 @@
       return { name: 'invoices' };
     }
     if (clean === '/settings') {
-      return { name: 'settings', section: new URLSearchParams(query).get('section') ?? '' };
+      const params = new URLSearchParams(query);
+      return {
+        name: 'settings',
+        section: params.get('section') ?? '',
+        editEmail: params.get('email') === 'edit',
+      };
     }
     if (clean === '/help') {
       return { name: 'help' };
@@ -332,7 +337,7 @@
             </span>
           </div>
         {:then { default: ExportView }}
-          <ExportView {user} onUserUpdated={(u) => (user = u)} onUnauthorized={handleUnauthorized} />
+          <ExportView {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'invoices'}
         {#await import('./components/InvoicesView.svelte')}
@@ -355,6 +360,7 @@
           <SettingsView
             {user}
             section={route.section}
+            editEmail={route.editEmail}
             {ledgers}
             onLedgersChanged={refreshLedgers}
             onSwitchLedger={switchLedger}

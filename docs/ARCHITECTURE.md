@@ -328,7 +328,7 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
   - List pages (Dashboard, Notes, Debts, Invoices) show `ListSkeleton.svelte` while loading and bounce at their edges on touch (`lib/elasticScroll.ts`). Pages with a fixed panel must not use the bounce.
 - **Motion:** Short CSS motions live under *Motion* in `app.css` inside `prefers-reduced-motion: no-preference`; script timings go through `lib/motion.ts`. Row swipes (`SwipeRow.svelte`) show a ⋯ menu only with a mouse (`pointer: fine`).
 - **Navbar:** Ledger switcher, theme toggle and account menu; the app title stays visible on phones.
-- **LINE-only actions:** `lib/liff.ts` exposes `isInLiffClient()` and `canShareInLine()`. Share, Send to Chat, IOU Remind and the Close window button render only inside the LINE app, so the same build works as a plain web app.
+- **LINE-only actions:** `lib/liff.ts` exposes `isInLiffClient()` and `canShareInLine()`. Share, Send to Chat, IOU Remind and the Close window button render only inside the LINE app, so the same build works as a plain web app. The export page does the opposite: it hides the download there, because LINE's browser cannot save files.
 - **Caching (`backend/internal/routes/spa.go`):** Files under `/assets` have a content hash in their name and are cached for a year; `index.html` and everything else is checked with the server on each load, so a new release shows the next time the app is opened. If the server is updated while the app is open, `lib/staleBuild.ts` reloads once when a page's old file is gone.
 - **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll; list pages get their own bounce from `lib/elasticScroll.ts` instead.
 

@@ -43,6 +43,8 @@
     user: AuthUser;
     /** Section from the link (#/settings?section=ledgers), if any. */
     section?: string;
+    /** Opened from a link that asks for the email address (#/settings?section=account&email=edit). */
+    editEmail?: boolean;
     ledgers: LedgerItem[];
     onLedgersChanged: () => Promise<void>;
     onSwitchLedger: (ledgerId: string) => Promise<void>;
@@ -54,6 +56,7 @@
   let {
     user,
     section = '',
+    editEmail = false,
     ledgers,
     onLedgersChanged,
     onSwitchLedger,
@@ -67,6 +70,14 @@
   let activeSection = $state<SettingsSection>(
     asSection(untrack(() => section)) ?? asSection(rememberedSection) ?? 'general',
   );
+
+  let startWithEmail = $state(untrack(() => editEmail));
+
+  function selectSection(id: SettingsSection): void {
+    activeSection = id;
+    // Only the link opens the email field, not coming back to Account later.
+    startWithEmail = false;
+  }
 
   $effect(() => {
     const fromLink = asSection(section);
@@ -183,7 +194,7 @@
           class="tab"
           class:tab-active={activeSection === sec.id}
           aria-current={activeSection === sec.id ? 'page' : undefined}
-          onclick={() => (activeSection = sec.id)}
+          onclick={() => selectSection(sec.id)}
         >
           {sec.label}
         </button>
@@ -202,7 +213,7 @@
                 type="button"
                 class:menu-active={activeSection === sec.id}
                 aria-current={activeSection === sec.id ? 'page' : undefined}
-                onclick={() => (activeSection = sec.id)}
+                onclick={() => selectSection(sec.id)}
               >
                 {sec.label}
               </button>
@@ -293,6 +304,7 @@
         <AccountInfoCard
           {lang}
           {user}
+          editEmail={startWithEmail}
           {onUserUpdated}
           {onAccountDeleted}
           {onUnauthorized}

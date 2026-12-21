@@ -8,12 +8,13 @@
   interface Props {
     lang: string;
     user: AuthUser;
+    editEmail: boolean;
     onUserUpdated: (user: AuthUser) => void;
     onAccountDeleted: () => void;
     onUnauthorized: () => void;
   }
 
-  let { lang, user, onUserUpdated, onAccountDeleted, onUnauthorized }: Props = $props();
+  let { lang, user, editEmail, onUserUpdated, onAccountDeleted, onUnauthorized }: Props = $props();
 
   const liffEnv = getLiffEnvironment();
   let deleteModalOpen = $state(false);
@@ -76,7 +77,7 @@
     <div class="p-4 sm:p-6">
       <h2 class="text-base font-semibold mb-1">{t(lang, 'email.cardTitle')}</h2>
       <p class="text-sm text-base-content/60 mb-4">{t(lang, 'email.cardDesc')}</p>
-      <EmailAddress {user} {onUserUpdated} {onUnauthorized} />
+      <EmailAddress {user} startEditing={editEmail} {onUserUpdated} {onUnauthorized} />
     </div>
   </div>
 

@@ -1,18 +1,21 @@
 <script lang="ts">
   import { ApiError, downloadExport, exportTransactions } from '../lib/api';
+  import { EDIT_EMAIL_HREF } from '../lib/emailVerification';
   import { t } from '../lib/i18n';
+  import { isLineAppBrowser } from '../lib/liff';
   import type { AuthUser, ExportFormat, ExportPayload } from '../lib/types';
-  import EmailAddress from './email/EmailAddress.svelte';
 
   interface Props {
     user: AuthUser;
-    onUserUpdated: (user: AuthUser) => void;
     onUnauthorized: () => void;
   }
 
-  let { user, onUserUpdated, onUnauthorized }: Props = $props();
+  let { user, onUnauthorized }: Props = $props();
 
   const langCode = $derived(user.language_code);
+  /** LINE's built-in browser cannot save files, so only email works there. */
+  const canDownload = !isLineAppBrowser();
+
   let startDate = $state('');
   let endDate = $state('');
   let tagFilter = $state('');
@@ -101,7 +104,7 @@
 <div class="card bg-base-100 shadow-sm">
   <div class="p-4 sm:p-6">
     <p class="text-sm text-base-content/60 mb-4">
-      {t(langCode, 'export.description')}
+      {t(langCode, canDownload ? 'export.description' : 'export.descriptionEmailOnly')}
     </p>
 
     {#if successMessage}
@@ -213,36 +216,41 @@
       </div>
 
       <div class="grid gap-2">
-        <button
-          id="export-download-btn"
-          type="button"
-          class="btn btn-success"
-          disabled={downloading || submitting}
-          onclick={handleDownload}
-        >
-          {#if downloading}
-            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
-            {t(langCode, 'export.downloading')}
-          {:else}
-            {t(langCode, 'export.downloadBtn')}
-          {/if}
-        </button>
+        {#if canDownload}
+          <button
+            id="export-download-btn"
+            type="button"
+            class="btn btn-success"
+            disabled={downloading || submitting}
+            onclick={handleDownload}
+          >
+            {#if downloading}
+              <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
+              {t(langCode, 'export.downloading')}
+            {:else}
+              {t(langCode, 'export.downloadBtn')}
+            {/if}
+          </button>
+        {/if}
 
-        <button type="submit" class="btn btn-primary" disabled={submitting || downloading || !user.email}>
-          {#if submitting}
-            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
-            {t(langCode, 'export.sendingEmail')}
-          {:else}
-            {t(langCode, 'export.sendEmailBtn')}
-          {/if}
-        </button>
+        {#if user.email}
+          <button type="submit" class="btn btn-primary" disabled={submitting || downloading}>
+            {#if submitting}
+              <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
+              {t(langCode, 'export.sendingEmail')}
+            {:else}
+              {t(langCode, 'export.sendEmailBtn')}
+            {/if}
+          </button>
+          <p class="text-sm text-base-content/60 text-center break-all">
+            {t(langCode, 'export.sendTo')}
+            <span class="font-medium text-base-content">{user.email}</span> ·
+            <a href={EDIT_EMAIL_HREF} class="link">{t(langCode, 'email.change')}</a>
+          </p>
+        {:else}
+          <a href={EDIT_EMAIL_HREF} class="btn btn-primary">{t(langCode, 'export.addEmail')}</a>
+        {/if}
       </div>
     </form>
-
-    <!-- Its own form, so it cannot be inside the one above. -->
-    <section class="mt-6 border-t border-base-300 pt-4" aria-label={t(langCode, 'export.sendTo')}>
-      <h2 class="text-sm font-semibold mb-3">{t(langCode, 'export.sendTo')}</h2>
-      <EmailAddress {user} {onUserUpdated} {onUnauthorized} />
-    </section>
   </div>
 </div>

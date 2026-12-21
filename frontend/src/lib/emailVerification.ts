@@ -9,6 +9,9 @@ export const PENDING_EMAIL_MS = 30 * 60 * 1000;
 
 const VERIFY_ROUTE = '#/verify-email';
 
+/** Opens Settings → Account with the email field ready to type in. */
+export const EDIT_EMAIL_HREF = '#/settings?section=account&email=edit';
+
 export function isEmailAddress(value: string): boolean {
   return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
