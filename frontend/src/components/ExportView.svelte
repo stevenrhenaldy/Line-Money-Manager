@@ -1,8 +1,8 @@
 <script lang="ts">
   import { ApiError, downloadExport, exportTransactions } from '../lib/api';
-  import { EDIT_EMAIL_HREF } from '../lib/emailVerification';
   import { t } from '../lib/i18n';
   import { isLineAppBrowser } from '../lib/liff';
+  import { EDIT_EMAIL_HREF } from '../lib/settingsSections';
   import type { AuthUser, ExportFormat, ExportPayload } from '../lib/types';
 
   interface Props {

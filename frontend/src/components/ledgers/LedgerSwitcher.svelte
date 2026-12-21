@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../../lib/i18n';
+  import { settingsHref } from '../../lib/settingsSections';
   import { ledgerLabel, openLedgers } from '../../lib/ledgers';
   import type { LedgerItem } from '../../lib/types';
 
@@ -124,7 +125,7 @@
       <hr class="my-1 border-base-300" />
       <a
         class="flex w-full items-center rounded-field px-3 py-2 text-sm hover:bg-base-200"
-        href="#/settings?section=ledgers"
+        href={settingsHref('ledgers')}
         role="menuitem"
         onclick={close}
       >

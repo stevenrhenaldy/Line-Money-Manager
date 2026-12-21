@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatNumber } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import { settingsHref } from '../lib/settingsSections';
   import type { BudgetStatusItem, BudgetStatusResponse } from '../lib/types';
 
   interface Props {
@@ -85,7 +86,7 @@
       <div class="flex items-center justify-between gap-2 mb-4">
         <h2 class="text-base font-semibold">{t(lang, 'budget.title')}</h2>
         {#if showManageLink}
-          <a href="#/settings" class="btn btn-xs btn-ghost">
+          <a href={settingsHref('budgets')} class="btn btn-xs btn-ghost">
             {t(lang, 'budget.manage')}
           </a>
         {/if}
