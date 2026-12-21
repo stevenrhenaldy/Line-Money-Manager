@@ -98,6 +98,8 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    - `CORS_ALLOWED_ORIGINS` must be non-empty and must not contain `localhost` or `127.0.0.1`.
    - `TRUSTED_PROXIES` must contain valid IPs or CIDR ranges.
 
+   It also logs a warning, but still starts, when `DB_PASSWORD` is empty or the default `postgres`.
+
    Optional receipt OCR fallback can be enabled by setting `GEMINI_API_KEY` and `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
 
 2. **Start the stack (pulls `ghcr.io/stevenrhenaldy/line-money-manager:${APP_IMAGE_TAG}`, default `latest`):**
@@ -132,7 +134,8 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    Upgrading from the integer-key schema (migrations 001-016) to UUID keys is a one-time, data-copying step, not a normal upgrade. The server refuses to start on the old database. Follow [docs/UUID_MIGRATION.md](docs/UUID_MIGRATION.md).
 
 5. **Configure Nginx Proxy Manager (NPM):**
-   - Add a **Proxy Host** pointing to `lmm-app` (or your Docker host IP) on port `8080`.
+   - Add a **Proxy Host** pointing to `lmm-app` on port `8080`, with the proxy on the same Docker network as the app.
+   - The app's port is published on `127.0.0.1` only, so nobody can go around the proxy. If your proxy reaches the app through the host's IP instead, set `APP_BIND_ADDRESS` in `.env` to that IP.
    - Enable **SSL** (Let's Encrypt) + **Force SSL**.
    - In **Advanced → Custom Nginx Configuration**, add `client_max_body_size 10m;` to allow LIFF receipt photo uploads (up to 8 MiB).
    - Set your LINE Webhook URL to `https://your-domain.com/webhook`.
@@ -294,7 +297,8 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 - **Production secret & network validation (`APP_ENV=production`):** Startup fails fast unless `JWT_SECRET`, `LINE_CHANNEL_*`, `REDIS_PASSWORD`, `MEILI_MASTER_KEY`, `METRICS_TOKEN`, `CORS_ALLOWED_ORIGINS`, and `TRUSTED_PROXIES` pass strict validation.
 - **Network isolation:** `docker-compose.yml` keeps PostgreSQL, Redis, and Meilisearch on the internal Docker network with no published host ports.
 - **Structured logging:** Uses Go `log/slog` with JSON logs in production and quiet probe filtering for healthy `/health` and `/metrics` checks.
-- **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), and exports (`3/15min`).
+- **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), exports by email (`3/15min` and `10/day`), and all signed-in requests together (`300/min` per user).
+- **Per-user limits:** 20 ledgers, 100 custom categories (20 aliases each), 100 recurring transactions, and 500 merchant rules.
 
 ---
 
@@ -310,6 +314,11 @@ All `:id` values are UUIDs; a malformed one returns `404`.
   ```bash
   docker compose --profile backup up -d
   ```
+  A failed dump is logged as `Backup failed` and never replaces or prunes older backups. Backup files are readable by their owner only and are not encrypted, so keep a copy somewhere safe off the server.
+
+### Upgrading Meilisearch
+
+The compose file sets `MEILI_UPGRADE_DB=true`, so a newer Meilisearch upgrades the old index when it starts. Without it, the new version refuses to open the old data. The index is only a copy of PostgreSQL: if an upgrade ever fails, start Meilisearch on an empty volume and run `docker compose exec app /app/cli search:reindex`.
 
 ---
 

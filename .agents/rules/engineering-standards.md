@@ -32,6 +32,7 @@ Follow these architectural, security, and framework invariants strictly whenever
   - One-time tokens/drafts in Redis must be consumed atomically via Lua or `GETDEL`, never `GET` then `DEL`.
 - **Bounded memory & tracked goroutines**:
   - Never load unbounded tables into memory; use `FindInBatches` or explicit row caps (`Limit`), and prefer batch SQL + `SearchService.IndexBatchAsync` over per-row N+1 queries/goroutines.
+  - Start every goroutine outside a request with `defer safe.Recover("...")` (`internal/safe`), per run inside loops; a panic there otherwise stops the whole server.
   - Never spawn fire-and-forget goroutines. Bound concurrency with a semaphore, track in-flight work with a `sync.WaitGroup`, detach background work from short-lived HTTP request contexts with an explicit `context.WithTimeout`, and drain before closing Redis/Postgres in `cmd/server/main.go`.
 - **Cache coherence**: Any mutation to `users` or `categories` must invalidate all corresponding Redis keys (both `user:id:<id>` and `user:line:<line_uid>`, and `ref:categories:u:<id>:*`).
 

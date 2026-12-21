@@ -332,9 +332,13 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
 
 ## 6. Deployment, Security & CI/CD
 
-- **Container Image (`Dockerfile`):** Multi-stage build (Node 22 builds `frontend/dist` → Go 1.26 builds static `server` & `cli` binaries → Alpine runtime with `tzdata`, `zbar`, `font-droid`, `font-droid-nonlatin`, non-root user).
+- **Container Image (`Dockerfile`):** Multi-stage build (Node 22 builds `frontend/dist` → Go 1.26 builds static `server` & `cli` binaries → Alpine runtime with `tzdata`, `zbar`, ImageMagick with JPEG/WebP readers, `font-droid`, `font-droid-nonlatin`, non-root user).
 - **CI/CD (`.github/workflows/ci.yml`):**
   - **PRs & pushes:** Frontend `svelte-check --fail-on-warnings`, `tsc --noEmit`, unit tests, `vite build`; Backend `go vet`, `-race` unit tests, PostgreSQL 16 + Redis 7 integration tests, and binary builds.
   - **Releases (`master` pushes & `v2.*` tags):** Multi-arch (`linux/amd64` + `linux/arm64`) Docker images published to `ghcr.io` as `:latest`, `:v2-latest`, `:<YYYY-MM-DD>`, plus the tag name (e.g. `:v2.3.0`) for tag builds. `docker-compose.yml` uses `APP_IMAGE_TAG` (default `latest`).
 - **Startup guard:** The server and `cli migrate` refuse a database that still has the old integer-key schema (`database.ErrLegacySchema`); copy it with `cli db:import-legacy` first ([UUID_MIGRATION.md](UUID_MIGRATION.md)).
 - **Security Posture:** Strict user-ID scoping from JWT (`0` IDOR), HMAC webhook verification, Redis rate limiting, security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`), and no `{@html}` usage in Svelte components.
+- **Abuse limits:** Every signed-in request counts toward a per-user limit (`300/min`), on top of tighter limits on expensive endpoints. Custom categories, recurring transactions, merchant rules and ledgers have per-user caps in their services. Export emails contain no user-written text.
+- **Untrusted images:** `zbarimg` opens receipt photos through ImageMagick, so `zbar_decoder.go` caps its memory and image size, runs at most two at once, names the format explicitly, and does not pass the app's environment on.
+- **Background work:** Every goroutine outside a request uses `defer safe.Recover("...")` (`internal/safe`), because Gin's recovery does not cover them and one panic would stop the server. Loops recover per run, so they continue at the next tick.
+- **Logs:** Outside development, GORM logs SQL with placeholders instead of values, and email addresses are masked (`textutil.MaskEmail`).
