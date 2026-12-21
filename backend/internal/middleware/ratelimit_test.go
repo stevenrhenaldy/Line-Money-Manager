@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/database"
-	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/testutil"
 )
 
 func TestRateLimitNilCacheFailOpen(t *testing.T) {

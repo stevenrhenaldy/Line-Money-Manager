@@ -3,8 +3,8 @@ package bot
 import (
 	"strings"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/match"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/match"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 )
 
 // MatchBestCategory selects the closest matching category (including custom user categories)

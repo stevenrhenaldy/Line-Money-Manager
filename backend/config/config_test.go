@@ -208,3 +208,24 @@ func TestConfigWarningsDoNotFailValidate(t *testing.T) {
 		t.Fatal("expected a warning for the default DB password")
 	}
 }
+
+func TestAppBaseURL(t *testing.T) {
+	origins := []string{"https://money.example.com", "https://liff.line.me"}
+	cases := []struct {
+		name, configured, want string
+		origins                []string
+	}{
+		{"configured wins", "https://app.example.com/", "https://app.example.com", origins},
+		{"first origin by default", "", "https://money.example.com", origins},
+		{"nothing known", "", "", nil},
+		{"not a web address", "javascript:alert(1)", "", origins},
+		{"no host", "https://", "", origins},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := appBaseURL(tc.configured, tc.origins); got != tc.want {
+				t.Errorf("appBaseURL(%q) = %q, want %q", tc.configured, got, tc.want)
+			}
+		})
+	}
+}

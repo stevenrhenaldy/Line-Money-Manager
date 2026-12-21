@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	MaxTagRunes        = 32
-	MaxTagsPerTx       = 10
+	MaxTagRunes  = 32
+	MaxTagsPerTx = 10
 )
 
 // NormalizeTag cleans a single tag into a lowercase, `#`-free identifier (<= 32 runes).

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError, getCategories } from '../lib/api';
   import { t, translateCategory } from '../lib/i18n';
+  import { settingsHref } from '../lib/settingsSections';
   import { TRASH_RETENTION_DAYS } from '../lib/notes';
   import {
     TRANSACTION_TYPE_EXPENSE,
@@ -137,7 +138,7 @@
   <div class="p-4 sm:p-6">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
       <h2 class="text-base font-semibold">{t(lang, 'help.aliasesTitle')}</h2>
-      <a href="#/settings" class="btn btn-outline btn-primary btn-sm">
+      <a href={settingsHref('categories')} class="btn btn-outline btn-primary btn-sm">
         {t(lang, 'help.manageAliasesBtn')}
       </a>
     </div>

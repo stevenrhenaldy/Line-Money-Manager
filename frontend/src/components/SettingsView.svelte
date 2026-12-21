@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import {
     ApiError,
     getBudgets,
@@ -14,6 +14,7 @@
     getSettingsOptions,
   } from '../lib/api';
   import { t } from '../lib/i18n';
+  import { asSettingsSection, settingsHref, type SettingsSection } from '../lib/settingsSections';
   import type {
     AuthUser,
     BudgetStatusResponse,
@@ -31,18 +32,12 @@
   import PreferencesCard from './settings/PreferencesCard.svelte';
   import RecurringCard from './settings/RecurringCard.svelte';
 
-  type SettingsSection = 'general' | 'ledgers' | 'categories' | 'rules' | 'budgets' | 'recurring' | 'account';
-
-  const SECTION_IDS: readonly SettingsSection[] = ['general', 'ledgers', 'categories', 'rules', 'budgets', 'recurring', 'account'];
-
-  function asSection(value: string): SettingsSection | null {
-    return (SECTION_IDS as readonly string[]).includes(value) ? (value as SettingsSection) : null;
-  }
-
   interface Props {
     user: AuthUser;
     /** Section from the link (#/settings?section=ledgers), if any. */
     section?: string;
+    /** Opened from a link that asks for the email address (#/settings?section=account&email=edit). */
+    editEmail?: boolean;
     ledgers: LedgerItem[];
     onLedgersChanged: () => Promise<void>;
     onSwitchLedger: (ledgerId: string) => Promise<void>;
@@ -54,6 +49,7 @@
   let {
     user,
     section = '',
+    editEmail = false,
     ledgers,
     onLedgersChanged,
     onSwitchLedger,
@@ -64,20 +60,33 @@
 
   const lang = $derived(user.language_code);
 
-  let activeSection = $state<SettingsSection>(
-    asSection(untrack(() => section)) ?? asSection(rememberedSection) ?? 'general',
+  // The address decides the tab, so links and tabs always agree and a reload stays put.
+  const activeSection = $derived<SettingsSection>(
+    asSettingsSection(section) ?? asSettingsSection(rememberedSection) ?? 'general',
   );
-
-  $effect(() => {
-    const fromLink = asSection(section);
-    if (fromLink) {
-      activeSection = fromLink;
-    }
-  });
 
   $effect(() => {
     rememberedSection = activeSection;
   });
+
+  function selectSection(id: SettingsSection): void {
+    // replace: Back leaves Settings instead of going through every tab that was opened.
+    window.location.replace(settingsHref(id));
+  }
+
+  let tabStrip = $state<HTMLElement | null>(null);
+
+  // On phones the tabs scroll sideways; a link can open one that is out of view.
+  $effect(() => {
+    void activeSection;
+    const tab = tabStrip?.querySelector('.tab-active');
+    if (tabStrip && tab) {
+      const strip = tabStrip.getBoundingClientRect();
+      const box = tab.getBoundingClientRect();
+      tabStrip.scrollLeft += box.left + box.width / 2 - (strip.left + strip.width / 2);
+    }
+  });
+
   let loading = $state(true);
   let loadError = $state('');
   let options = $state<SettingsOptions | null>(null);
@@ -175,7 +184,7 @@
 {:else if options}
   <!-- Mobile horizontal tab navigation (prevents long vertical stacking) -->
   <nav class="mb-4 md:hidden" aria-label={t(lang, 'settings.title')}>
-    <div role="tablist" class="tabs tabs-box tabs-sm flex-nowrap overflow-x-auto whitespace-nowrap">
+    <div bind:this={tabStrip} role="tablist" class="tabs tabs-box tabs-sm flex-nowrap overflow-x-auto whitespace-nowrap">
       {#each sections as sec (sec.id)}
         <button
           type="button"
@@ -183,7 +192,7 @@
           class="tab"
           class:tab-active={activeSection === sec.id}
           aria-current={activeSection === sec.id ? 'page' : undefined}
-          onclick={() => (activeSection = sec.id)}
+          onclick={() => selectSection(sec.id)}
         >
           {sec.label}
         </button>
@@ -202,7 +211,7 @@
                 type="button"
                 class:menu-active={activeSection === sec.id}
                 aria-current={activeSection === sec.id ? 'page' : undefined}
-                onclick={() => (activeSection = sec.id)}
+                onclick={() => selectSection(sec.id)}
               >
                 {sec.label}
               </button>
@@ -293,6 +302,8 @@
         <AccountInfoCard
           {lang}
           {user}
+          {editEmail}
+          {onUserUpdated}
           {onAccountDeleted}
           {onUnauthorized}
         />

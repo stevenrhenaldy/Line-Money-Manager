@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/money"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/money"
 	"golang.org/x/text/encoding/traditionalchinese"
 )
 

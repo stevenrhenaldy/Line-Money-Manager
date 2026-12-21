@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 )
 
 // linkAPI is the part of the LINE Messaging API client used to link menus.

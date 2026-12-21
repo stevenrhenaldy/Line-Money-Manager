@@ -8,11 +8,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 	"gorm.io/gorm"
 )
 

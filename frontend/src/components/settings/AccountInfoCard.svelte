@@ -2,16 +2,19 @@
   import { t } from '../../lib/i18n';
   import { closeLiffWindow, getLiffEnvironment } from '../../lib/liff';
   import type { AuthUser } from '../../lib/types';
+  import EmailAddress from '../email/EmailAddress.svelte';
   import DeleteAccountModal from './DeleteAccountModal.svelte';
 
   interface Props {
     lang: string;
     user: AuthUser;
+    editEmail: boolean;
+    onUserUpdated: (user: AuthUser) => void;
     onAccountDeleted: () => void;
     onUnauthorized: () => void;
   }
 
-  let { lang, user, onAccountDeleted, onUnauthorized }: Props = $props();
+  let { lang, user, editEmail, onUserUpdated, onAccountDeleted, onUnauthorized }: Props = $props();
 
   const liffEnv = getLiffEnvironment();
   let deleteModalOpen = $state(false);
@@ -67,6 +70,14 @@
           </button>
         </div>
       {/if}
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="p-4 sm:p-6">
+      <h2 class="text-base font-semibold mb-1">{t(lang, 'email.cardTitle')}</h2>
+      <p class="text-sm text-base-content/60 mb-4">{t(lang, 'email.cardDesc')}</p>
+      <EmailAddress {user} startEditing={editEmail} {onUserUpdated} {onUnauthorized} />
     </div>
   </div>
 

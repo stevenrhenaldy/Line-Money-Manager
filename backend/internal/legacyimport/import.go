@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/idgen"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/idgen"
 )
 
 // ErrTargetNotEmpty is returned when the target already holds users or transactions.

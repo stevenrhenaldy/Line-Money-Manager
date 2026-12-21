@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

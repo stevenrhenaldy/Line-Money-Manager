@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
-	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/receipt"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/testutil"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )

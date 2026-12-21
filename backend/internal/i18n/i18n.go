@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 )
 
 const defaultLang = "en"
@@ -56,6 +56,11 @@ var translations = map[string]map[string]string{
 		"tx_undone":              "Transaction has been undone and deleted.",
 		"tx_undo_not_found":      "Transaction not found or already deleted.",
 		"report_title":           "Monthly Report (%s)",
+		"email_verify_subject":   "Confirm your email for Money Manager",
+		"email_verify_body":      "Hello,\n\nOpen this link to confirm your email address for Money Manager:\n\n%s\n\nOr enter this code in the app: %s\n\nBoth work for %d minutes. If you did not ask for this, ignore this email and do not open the link.\n",
+		"email_verify_body_code": "Hello,\n\nEnter this code in Money Manager to confirm your email address: %s\n\nIt works for %d minutes. If you did not ask for this, you can ignore this email.\n",
+		"email_export_subject":   "Money Manager Export",
+		"email_export_body":      "Hello,\n\nYour Money Manager export is attached as %s.\n\nIf you did not ask for this email, you can ignore it.\n",
 		"report_income":          "Income",
 		"report_expense":         "Expense",
 		"report_balance":         "Balance",
@@ -153,6 +158,11 @@ var translations = map[string]map[string]string{
 		"tx_undone":              "已復原並刪除此筆交易。",
 		"tx_undo_not_found":      "找不到該筆交易或已被刪除。",
 		"report_title":           "每月收支報表 (%s)",
+		"email_verify_subject":   "確認您的 Money Manager 電子郵件",
+		"email_verify_body":      "您好：\n\n請開啟以下連結，確認您在 Money Manager 使用的電子郵件：\n\n%s\n\n或在應用程式中輸入驗證碼：%s\n\n連結與驗證碼在 %d 分鐘內有效。如果這不是您本人的操作，請忽略這封郵件，也不要開啟連結。\n",
+		"email_verify_body_code": "您好：\n\n請在 Money Manager 中輸入驗證碼，確認您的電子郵件：%s\n\n驗證碼在 %d 分鐘內有效。如果這不是您本人的操作，請忽略這封郵件。\n",
+		"email_export_subject":   "Money Manager 匯出檔案",
+		"email_export_body":      "您好：\n\n您的 Money Manager 匯出檔案已附上：%s。\n\n如果這不是您本人的操作，請忽略這封郵件。\n",
 		"report_income":          "收入",
 		"report_expense":         "支出",
 		"report_balance":         "結餘",
@@ -250,6 +260,11 @@ var translations = map[string]map[string]string{
 		"tx_undone":              "Transaksi telah dibatalkan dan dihapus.",
 		"tx_undo_not_found":      "Transaksi tidak ditemukan atau sudah dihapus.",
 		"report_title":           "Laporan Bulanan (%s)",
+		"email_verify_subject":   "Konfirmasi email Anda untuk Money Manager",
+		"email_verify_body":      "Halo,\n\nBuka tautan ini untuk mengonfirmasi alamat email Anda di Money Manager:\n\n%s\n\nAtau masukkan kode ini di aplikasi: %s\n\nKeduanya berlaku selama %d menit. Jika Anda tidak memintanya, abaikan email ini dan jangan buka tautannya.\n",
+		"email_verify_body_code": "Halo,\n\nMasukkan kode ini di Money Manager untuk mengonfirmasi alamat email Anda: %s\n\nKode ini berlaku selama %d menit. Jika Anda tidak memintanya, abaikan email ini.\n",
+		"email_export_subject":   "Ekspor Money Manager",
+		"email_export_body":      "Halo,\n\nEkspor Money Manager Anda terlampir sebagai %s.\n\nJika Anda tidak memintanya, abaikan email ini.\n",
 		"report_income":          "Pemasukan",
 		"report_expense":         "Pengeluaran",
 		"report_balance":         "Saldo",

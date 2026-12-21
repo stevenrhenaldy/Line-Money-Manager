@@ -1,4 +1,4 @@
-module github.com/atRestaurant/line-money-manager/backend
+module github.com/stevenrhenaldy/Line-Money-Manager/backend
 
 go 1.26.12
 

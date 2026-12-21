@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -17,10 +18,12 @@ type Config struct {
 	AppPort            string
 	StaticDir          string
 	CORSAllowedOrigins []string
-	TrustedProxies     []string
-	JWTSecret          string
-	JWTTTL             time.Duration
-	MetricsToken       string
+	// AppBaseURL is the public address of the web app, for links in emails; "" when unknown.
+	AppBaseURL     string
+	TrustedProxies []string
+	JWTSecret      string
+	JWTTTL         time.Duration
+	MetricsToken   string
 
 	DBHost      string
 	DBPort      string
@@ -70,6 +73,7 @@ func Load() *Config {
 		AppPort:            getEnv("APP_PORT", "8080"),
 		StaticDir:          getEnv("STATIC_DIR", "./public"),
 		CORSAllowedOrigins: origins,
+		AppBaseURL:         appBaseURL(getEnv("APP_BASE_URL", ""), origins),
 		TrustedProxies:     trustedProxies,
 		JWTSecret:          getEnv("JWT_SECRET", "dev-secret-change-me"),
 		JWTTTL:             time.Duration(jwtHours) * time.Hour,
@@ -178,6 +182,20 @@ func (c *Config) Warnings() []string {
 		warnings = append(warnings, "DB_PASSWORD is empty or the default \"postgres\"; set a strong, unique database password")
 	}
 	return warnings
+}
+
+// appBaseURL returns configured without a trailing slash or, when it is empty, the first allowed
+// origin, which is the web app's own address in a normal setup. It must never come from a request:
+// a forged Host header would put another site's address in our emails.
+func appBaseURL(configured string, origins []string) string {
+	if configured == "" && len(origins) > 0 {
+		configured = origins[0]
+	}
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(configured), "/"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
+	}
+	return u.String()
 }
 
 func splitCommaList(raw string) []string {

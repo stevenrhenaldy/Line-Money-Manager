@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
-	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
-	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service"
-	"github.com/atRestaurant/line-money-manager/backend/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/controller"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/middleware"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/testutil"
 )
 
 func makeTestToken(t *testing.T, secret string, userID uuid.UUID) string {
@@ -322,7 +322,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}
 
 		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
-		req = httptest.NewRequest(http.MethodPost, "/api/v1/export", strings.NewReader(`{}`))
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/export", strings.NewReader(`not json`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+tok)
 		w = httptest.NewRecorder()

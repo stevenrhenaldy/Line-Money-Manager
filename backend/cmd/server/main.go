@@ -11,20 +11,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
-	"github.com/atRestaurant/line-money-manager/backend/database"
-	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
-	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
-	"github.com/atRestaurant/line-money-manager/backend/internal/logger"
-	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
-	"github.com/atRestaurant/line-money-manager/backend/internal/routes"
-	"github.com/atRestaurant/line-money-manager/backend/internal/safe"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service/receipt"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service/richmenu"
 	"github.com/gin-gonic/gin"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database/seeders"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/controller"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/logger"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/routes"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/safe"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/bot"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/receipt"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/richmenu"
 )
 
 func main() {
@@ -137,7 +137,9 @@ func main() {
 		richMenuLinker = richmenu.NewLinker(lineAPI, userRepo, cfg.LineRichMenuID, cfg.LineRichMenuDarkID)
 	}
 	txSvc.SetSearchService(searchSvc)
-	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	mailer := service.NewMailer(cfg)
+	emailSvc := service.NewEmailService(userRepo, repository.NewEmailCodeRepository(cache), mailer, cfg.JWTSecret, cfg.AppBaseURL)
+	exportSvc := service.NewExportService(mailer, txRepo, userRepo)
 	exportSvc.SetNoteRepository(noteRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
@@ -173,6 +175,7 @@ func main() {
 	txCtrl := controller.NewTransactionController(txSvc)
 	catCtrl := controller.NewCategoryController(catSvc)
 	exportCtrl := controller.NewExportController(exportSvc)
+	emailCtrl := controller.NewEmailController(emailSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
 	budgetCtrl := controller.NewBudgetController(budgetSvc)
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
@@ -192,6 +195,7 @@ func main() {
 		TxCtrl:           txCtrl,
 		CatCtrl:          catCtrl,
 		ExportCtrl:       exportCtrl,
+		EmailCtrl:        emailCtrl,
 		WebhookCtrl:      webhookCtrl,
 		BudgetCtrl:       budgetCtrl,
 		RecurringCtrl:    recurringCtrl,

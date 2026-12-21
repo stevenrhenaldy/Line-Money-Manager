@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
 	"gorm.io/gorm"
 )
 

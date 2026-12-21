@@ -5,13 +5,13 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
-	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service"
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
 	"github.com/google/uuid"
 	"github.com/line/line-bot-sdk-go/v8/linebot/messaging_api"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/i18n"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 	"gorm.io/gorm"
 )
 

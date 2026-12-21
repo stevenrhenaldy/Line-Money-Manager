@@ -59,12 +59,12 @@ func (m *mockQRDecoder) Decode(_ context.Context, _ []byte) ([]string, error) {
 }
 
 type mockVisionOCR struct {
-	result     *ScanResult
-	err        error
-	called     bool
-	gotMime    string
-	gotCats    []string
-	gotToday   time.Time
+	result   *ScanResult
+	err      error
+	called   bool
+	gotMime  string
+	gotCats  []string
+	gotToday time.Time
 }
 
 func (m *mockVisionOCR) ExtractReceipt(

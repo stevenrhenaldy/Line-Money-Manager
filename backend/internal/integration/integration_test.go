@@ -16,20 +16,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
-	"github.com/atRestaurant/line-money-manager/backend/database"
-	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
-	"github.com/atRestaurant/line-money-manager/backend/internal/controller"
-	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
-	"github.com/atRestaurant/line-money-manager/backend/internal/middleware"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
-	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
-	"github.com/atRestaurant/line-money-manager/backend/internal/routes"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service"
-	"github.com/atRestaurant/line-money-manager/backend/internal/service/bot"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database/seeders"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/controller"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/middleware"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/routes"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/bot"
 	"gorm.io/gorm"
 )
 
@@ -168,6 +168,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 
 	expected := []string{
 		"001_schema.sql",
+		"002_user_email.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -273,8 +274,8 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 		t.Fatalf("expected DisplayName Alice, got %q", found.DisplayName)
 	}
 
-	const cacheKey = "user:v4:line:U_int_1"
-	idCacheKey := fmt.Sprintf("user:v4:id:%s", u.ID)
+	const cacheKey = "user:v5:line:U_int_1"
+	idCacheKey := fmt.Sprintf("user:v5:id:%s", u.ID)
 	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
 	if err != nil {
 		t.Fatalf("redis EXISTS: %v", err)
@@ -488,7 +489,9 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	merchantRuleSvc := service.NewMerchantRuleService(merchantRuleRepo, refRepo)
 	txSvc.SetMerchantRuleService(merchantRuleSvc)
 	catSvc := service.NewCategoryService(refRepo)
-	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	sender := &recordingSender{}
+	exportSvc := service.NewExportService(sender, txRepo, userRepo)
+	emailSvc := service.NewEmailService(userRepo, repository.NewEmailCodeRepository(cache), sender, cfg.JWTSecret, "https://money.example.com")
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
 	debtSvc := service.NewDebtService(debtRepo, userRepo, refRepo)
@@ -506,6 +509,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	txCtrl := controller.NewTransactionController(txSvc)
 	catCtrl := controller.NewCategoryController(catSvc)
 	exportCtrl := controller.NewExportController(exportSvc)
+	emailCtrl := controller.NewEmailController(emailSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
 	budgetCtrl := controller.NewBudgetController(budgetSvc)
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
@@ -523,6 +527,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 		TxCtrl:           txCtrl,
 		CatCtrl:          catCtrl,
 		ExportCtrl:       exportCtrl,
+		EmailCtrl:        emailCtrl,
 		WebhookCtrl:      webhookCtrl,
 		BudgetCtrl:       budgetCtrl,
 		RecurringCtrl:    recurringCtrl,
@@ -710,6 +715,9 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	if len(bodyBytes) < 2 || bodyBytes[0] != 0x50 || bodyBytes[1] != 0x4b {
 		t.Fatalf("expected xlsx body starting with PK (0x50, 0x4b), got len=%d prefix=%v", len(bodyBytes), bodyBytes[:min(4, len(bodyBytes))])
 	}
+
+	// 8b. Exports by email only go to the user's own verified address
+	assertVerifiedEmailExport(t, router, exportSvc, sender, jwt1, jwt2)
 
 	// 9. Rate limiting on POST /api/v1/auth/liff (limit 20/min)
 	for i := 1; i <= 20; i++ {

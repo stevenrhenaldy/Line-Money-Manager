@@ -31,7 +31,7 @@ describe('t', () => {
     );
     assert.equal(
       t('zh-TW', 'export.emailSuccess', { email: 'user@example.com' }),
-      'Excel 匯出檔案已寄送至 user@example.com。',
+      '匯出檔案即將寄送至 user@example.com。',
     );
   });
 

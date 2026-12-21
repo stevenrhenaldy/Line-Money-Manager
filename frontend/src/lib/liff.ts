@@ -71,6 +71,19 @@ export function isInLiffClient(): boolean {
   }
 }
 
+/**
+ * True inside the LINE app, even before LIFF is set up (after a reload the saved session is used
+ * and LIFF is not started). Use it to hide what LINE's browser cannot do, such as downloads;
+ * use isInLiffClient() before calling a LIFF feature.
+ */
+export function isLineAppBrowser(): boolean {
+  try {
+    return liff.isInClient();
+  } catch {
+    return false;
+  }
+}
+
 export function canShareTargetPicker(): boolean {
   try {
     return initialized && liff.isApiAvailable('shareTargetPicker');

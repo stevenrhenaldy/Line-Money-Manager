@@ -13,11 +13,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
-	"github.com/atRestaurant/line-money-manager/backend/database"
-	"github.com/atRestaurant/line-money-manager/backend/database/seeders"
-	"github.com/atRestaurant/line-money-manager/backend/internal/legacyimport"
 	"github.com/google/uuid"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database/seeders"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/legacyimport"
 	"gorm.io/gorm"
 )
 

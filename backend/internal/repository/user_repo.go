@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/database"
-	"github.com/atRestaurant/line-money-manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -25,13 +25,13 @@ func NewUserRepository(db *gorm.DB, cache *database.Cache) *UserRepository {
 }
 
 // Cache keys carry a version so entries cached with an older User shape (before
-// ledgers, before the LINE ledger) are never read.
+// ledgers, before the LINE ledger, before email) are never read.
 func userLineCacheKey(lineUserID string) string {
-	return fmt.Sprintf("user:v4:line:%s", lineUserID)
+	return fmt.Sprintf("user:v5:line:%s", lineUserID)
 }
 
 func userIDCacheKey(id uuid.UUID) string {
-	return fmt.Sprintf("user:v4:id:%s", id)
+	return fmt.Sprintf("user:v5:id:%s", id)
 }
 
 // loadUser reads a user with their language and currencies, giving them an active

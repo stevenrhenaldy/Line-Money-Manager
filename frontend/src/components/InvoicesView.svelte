@@ -9,6 +9,7 @@
   } from '../lib/api';
   import { formatDayHeader, formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
+  import { settingsHref } from '../lib/settingsSections';
   import ListSkeleton from './ListSkeleton.svelte';
   import CarrierBarcodeCard from './CarrierBarcodeCard.svelte';
   import type {
@@ -360,7 +361,7 @@
     <div class="p-6 text-center">
       <h1 class="text-lg font-semibold mb-2">{t(lang, 'invoices.twdOnlyTitle')}</h1>
       <p class="text-sm text-base-content/60 mb-4">{t(lang, 'invoices.twdOnlyDesc')}</p>
-      <a href="#/settings" class="btn btn-primary btn-sm">{t(lang, 'invoices.goToSettings')}</a>
+      <a href={settingsHref('general')} class="btn btn-primary btn-sm">{t(lang, 'invoices.goToSettings')}</a>
     </div>
   </div>
 {:else}

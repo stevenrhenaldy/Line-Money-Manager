@@ -100,6 +100,8 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
 
    It also logs a warning, but still starts, when `DB_PASSWORD` is empty or the default `postgres`.
 
+   Users can receive exports by email once `SMTP_*` is set. Verification emails link to `APP_BASE_URL`, the public address of the app (e.g. `https://your-domain.com`). When it is empty, the first entry of `CORS_ALLOWED_ORIGINS` is used.
+
    Optional receipt OCR fallback can be enabled by setting `GEMINI_API_KEY` and `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
 
 2. **Start the stack (pulls `ghcr.io/stevenrhenaldy/line-money-manager:${APP_IMAGE_TAG}`, default `latest`):**
@@ -235,6 +237,10 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `PUT` | `/api/v1/auth/me` | Bearer JWT | Update language, currency, or timezone |
 | `PUT` | `/api/v1/auth/me/carrier-code` | Bearer JWT | Save or clear the Taiwan mobile barcode carrier |
 | `PUT` | `/api/v1/auth/me/chat-menu` | Bearer JWT | Choose the LINE rich menu theme (follow app, light, dark) |
+| `POST` | `/api/v1/auth/me/email` | Bearer JWT | Email a verification link and code to an address |
+| `POST` | `/api/v1/auth/me/email/verify` | Bearer JWT | Verify the address with the 6-digit code |
+| `POST` | `/api/v1/auth/email/confirm` | Key from the link | Verify the address with the link; works in any browser |
+| `DELETE` | `/api/v1/auth/me/email` | Bearer JWT | Remove the saved email address |
 | `DELETE` | `/api/v1/auth/me` | Bearer JWT | Permanently delete the account and all its data |
 | `GET` | `/api/v1/settings/options` | Bearer JWT | Available languages, currencies & timezones |
 | `GET` | `/api/v1/transactions` | Bearer JWT | Monthly summary + daily grouped transactions (`?year=&month=`) |
@@ -287,7 +293,7 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `POST` | `/api/v1/notes/:id/restore` | Bearer JWT | Restore note from Trash |
 | `DELETE` | `/api/v1/notes/:id/permanent` | Bearer JWT | Delete a note in Trash forever |
 | `DELETE` | `/api/v1/notes/trash` | Bearer JWT | Empty Trash |
-| `POST` | `/api/v1/export` | Bearer JWT | Generate export (`format`: `xlsx`, `csv`, or `pdf`) in memory and email via SMTP; Excel includes a Notes sheet |
+| `POST` | `/api/v1/export` | Bearer JWT | Generate export (`format`: `xlsx`, `csv`, or `pdf`) in memory and email it to the user's verified address via SMTP; Excel includes a Notes sheet |
 | `GET` | `/api/v1/export/download` | Bearer JWT | Download Excel (`.xlsx`), CSV, or PDF export directly |
 
 ---
@@ -297,7 +303,7 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 - **Production secret & network validation (`APP_ENV=production`):** Startup fails fast unless `JWT_SECRET`, `LINE_CHANNEL_*`, `REDIS_PASSWORD`, `MEILI_MASTER_KEY`, `METRICS_TOKEN`, `CORS_ALLOWED_ORIGINS`, and `TRUSTED_PROXIES` pass strict validation.
 - **Network isolation:** `docker-compose.yml` keeps PostgreSQL, Redis, and Meilisearch on the internal Docker network with no published host ports.
 - **Structured logging:** Uses Go `log/slog` with JSON logs in production and quiet probe filtering for healthy `/health` and `/metrics` checks.
-- **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), exports by email (`3/15min` and `10/day`), and all signed-in requests together (`300/min` per user).
+- **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), exports by email (`3/15min` and `10/day`), verification emails (`5/15min` and `10/day`), and all signed-in requests together (`300/min` per user).
 - **Per-user limits:** 20 ledgers, 100 custom categories (20 aliases each), 100 recurring transactions, and 500 merchant rules.
 
 ---

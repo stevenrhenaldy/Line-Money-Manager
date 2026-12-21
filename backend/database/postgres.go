@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"

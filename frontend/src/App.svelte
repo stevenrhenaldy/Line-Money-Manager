@@ -15,7 +15,7 @@
     getMe,
     loginWithLiff,
   } from './lib/api';
-  import { t } from './lib/i18n';
+  import { detectBrowserLang, t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
   import { elasticScroll } from './lib/elasticScroll';
   import { fadeIn } from './lib/motion';
@@ -35,7 +35,7 @@
     | { name: 'edit'; id: string }
     | { name: 'export' }
     | { name: 'invoices' }
-    | { name: 'settings'; section: string }
+    | { name: 'settings'; section: string; editEmail: boolean }
     | { name: 'help' };
 
   function parseHashRoute(hash: string): ParsedRoute {
@@ -68,7 +68,12 @@
       return { name: 'invoices' };
     }
     if (clean === '/settings') {
-      return { name: 'settings', section: new URLSearchParams(query).get('section') ?? '' };
+      const params = new URLSearchParams(query);
+      return {
+        name: 'settings',
+        section: params.get('section') ?? '',
+        editEmail: params.get('email') === 'edit',
+      };
     }
     if (clean === '/help') {
       return { name: 'help' };
@@ -103,20 +108,6 @@
       default:
         return current.name;
     }
-  }
-
-  function detectBrowserLang(): string {
-    if (typeof navigator === 'undefined') {
-      return 'en';
-    }
-    const navLang = navigator.language || '';
-    if (navLang.toLowerCase().startsWith('zh')) {
-      return 'zh-TW';
-    }
-    if (navLang.toLowerCase().startsWith('id')) {
-      return 'id';
-    }
-    return 'en';
   }
 
   const fallbackLang = detectBrowserLang();
@@ -346,7 +337,7 @@
             </span>
           </div>
         {:then { default: ExportView }}
-          <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
+          <ExportView {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'invoices'}
         {#await import('./components/InvoicesView.svelte')}
@@ -369,6 +360,7 @@
           <SettingsView
             {user}
             section={route.section}
+            editEmail={route.editEmail}
             {ledgers}
             onLedgersChanged={refreshLedgers}
             onSwitchLedger={switchLedger}

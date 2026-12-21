@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 )
 
 // noteWords start a note when they are the whole first word, followed by a space,

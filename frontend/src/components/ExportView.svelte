@@ -1,16 +1,21 @@
 <script lang="ts">
   import { ApiError, downloadExport, exportTransactions } from '../lib/api';
   import { t } from '../lib/i18n';
-  import type { ExportFormat, ExportPayload } from '../lib/types';
+  import { isLineAppBrowser } from '../lib/liff';
+  import { EDIT_EMAIL_HREF } from '../lib/settingsSections';
+  import type { AuthUser, ExportFormat, ExportPayload } from '../lib/types';
 
   interface Props {
-    langCode?: string;
+    user: AuthUser;
     onUnauthorized: () => void;
   }
 
-  let { langCode = 'en', onUnauthorized }: Props = $props();
+  let { user, onUnauthorized }: Props = $props();
 
-  let email = $state('');
+  const langCode = $derived(user.language_code);
+  /** LINE's built-in browser cannot save files, so only email works there. */
+  const canDownload = !isLineAppBrowser();
+
   let startDate = $state('');
   let endDate = $state('');
   let tagFilter = $state('');
@@ -58,20 +63,11 @@
     successMessage = '';
     errorMessage = '';
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      errorMessage = t(langCode, 'export.valEmail');
-      return;
-    }
-
     if (!validateDateRange()) {
       return;
     }
 
-    const payload: ExportPayload = {
-      email: trimmedEmail,
-      format,
-    };
+    const payload: ExportPayload = { format };
     if (startDate) {
       payload.start_date = startDate;
     }
@@ -85,9 +81,8 @@
 
     submitting = true;
     try {
-      const result = await exportTransactions(payload);
-      successMessage =
-        result?.message || t(langCode, 'export.emailSuccess', { email: trimmedEmail });
+      await exportTransactions(payload);
+      successMessage = t(langCode, 'export.emailSuccess', { email: user.email ?? '' });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
@@ -109,7 +104,7 @@
 <div class="card bg-base-100 shadow-sm">
   <div class="p-4 sm:p-6">
     <p class="text-sm text-base-content/60 mb-4">
-      {t(langCode, 'export.description')}
+      {t(langCode, canDownload ? 'export.description' : 'export.descriptionEmailOnly')}
     </p>
 
     {#if successMessage}
@@ -137,20 +132,6 @@
     {/if}
 
     <form onsubmit={handleSubmit} novalidate>
-      <div class="mb-4">
-        <label for="export-email" class="block text-sm font-medium mb-1.5">
-          {t(langCode, 'export.emailLabel')}
-        </label>
-        <input
-          id="export-email"
-          type="email"
-          class="input w-full"
-          placeholder={t(langCode, 'export.emailPlaceholder')}
-          bind:value={email}
-          required
-        />
-      </div>
-
       <div class="grid grid-cols-12 gap-4 mb-4">
         <div class="col-span-12 sm:col-span-6">
           <label for="export-start-date" class="block text-sm font-medium mb-1.5">
@@ -235,29 +216,40 @@
       </div>
 
       <div class="grid gap-2">
-        <button
-          id="export-download-btn"
-          type="button"
-          class="btn btn-success"
-          disabled={downloading || submitting}
-          onclick={handleDownload}
-        >
-          {#if downloading}
-            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
-            {t(langCode, 'export.downloading')}
-          {:else}
-            {t(langCode, 'export.downloadBtn')}
-          {/if}
-        </button>
+        {#if canDownload}
+          <button
+            id="export-download-btn"
+            type="button"
+            class="btn btn-success"
+            disabled={downloading || submitting}
+            onclick={handleDownload}
+          >
+            {#if downloading}
+              <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
+              {t(langCode, 'export.downloading')}
+            {:else}
+              {t(langCode, 'export.downloadBtn')}
+            {/if}
+          </button>
+        {/if}
 
-        <button type="submit" class="btn btn-primary" disabled={submitting || downloading}>
-          {#if submitting}
-            <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
-            {t(langCode, 'export.sendingEmail')}
-          {:else}
-            {t(langCode, 'export.sendEmailBtn')}
-          {/if}
-        </button>
+        {#if user.email}
+          <button type="submit" class="btn btn-primary" disabled={submitting || downloading}>
+            {#if submitting}
+              <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
+              {t(langCode, 'export.sendingEmail')}
+            {:else}
+              {t(langCode, 'export.sendEmailBtn')}
+            {/if}
+          </button>
+          <p class="text-sm text-base-content/60 text-center break-all">
+            {t(langCode, 'export.sendTo')}
+            <span class="font-medium text-base-content">{user.email}</span> ·
+            <a href={EDIT_EMAIL_HREF} class="link">{t(langCode, 'email.change')}</a>
+          </p>
+        {:else}
+          <a href={EDIT_EMAIL_HREF} class="btn btn-primary">{t(langCode, 'export.addEmail')}</a>
+        {/if}
       </div>
     </form>
   </div>
