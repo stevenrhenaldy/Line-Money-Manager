@@ -21,6 +21,8 @@ export interface AuthUser {
   language_code: string;
   timezone: string;
   carrier_code?: string;
+  /** Verified address exports are sent to; empty when there is none. */
+  email?: string;
   /** The ledger the app and bot read and write; its currency is currency_code. */
   active_ledger_id: string;
   /** Ledger name or currency code; empty means "show the localized default name". */
@@ -179,7 +181,6 @@ export interface UpdateTransactionPayload {
 }
 
 export interface ExportPayload {
-  email: string;
   start_date?: string;
   end_date?: string;
   format?: ExportFormat;

@@ -24,7 +24,8 @@ Open app             the web app, already signed in
 - **Telegram works on its own.** Someone without LINE can start in Telegram,
   go through onboarding there and use the web app.
 - **No passwords and no email.** People sign in through a chat app or a
-  passkey, so the app stores no passwords and sends no email.
+  passkey, so the app stores no passwords and never uses email to sign in. (The optional email
+  address in Settings only receives exports.)
 - **One bot brain.** Typed prompts are understood by the same code for every
   chat app, so a fix or a new prompt reaches both.
 

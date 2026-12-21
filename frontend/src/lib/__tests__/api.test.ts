@@ -112,7 +112,7 @@ describe('auth token lifecycle', () => {
 });
 
 describe('exportTransactions', () => {
-  it('forwards format and email in POST body with auth header', async () => {
+  it('forwards the filters in POST body with auth header', async () => {
     setAuthToken('valid-token');
     let capturedUrl = '';
     let capturedInit: RequestInit | undefined;
@@ -124,7 +124,6 @@ describe('exportTransactions', () => {
     };
 
     const res = await exportTransactions({
-      email: 'test@example.com',
       start_date: '2026-01-01',
       end_date: '2026-01-31',
       format: 'csv',
@@ -137,7 +136,6 @@ describe('exportTransactions', () => {
     assert.equal(headers.get('Authorization'), 'Bearer valid-token');
     assert.equal(headers.get('Content-Type'), 'application/json');
     assert.deepEqual(JSON.parse(String(capturedInit?.body)), {
-      email: 'test@example.com',
       start_date: '2026-01-01',
       end_date: '2026-01-31',
       format: 'csv',
@@ -146,14 +144,14 @@ describe('exportTransactions', () => {
 
   it('parses error from detail/message or falls back to statusText', async () => {
     globalThis.fetch = async () =>
-      new Response(JSON.stringify({ detail: 'Invalid email' }), {
+      new Response(JSON.stringify({ detail: 'Bad date' }), {
         status: 400,
         statusText: 'Bad Request',
       });
 
     await assert.rejects(
-      () => exportTransactions({ email: 'bad', format: 'pdf' }),
-      (err: unknown) => err instanceof ApiError && err.status === 400 && err.message === 'Invalid email',
+      () => exportTransactions({ format: 'pdf' }),
+      (err: unknown) => err instanceof ApiError && err.status === 400 && err.message === 'Bad date',
     );
 
     globalThis.fetch = async () =>
@@ -163,7 +161,7 @@ describe('exportTransactions', () => {
       });
 
     await assert.rejects(
-      () => exportTransactions({ email: 'a@b.com', format: 'xlsx' }),
+      () => exportTransactions({ format: 'xlsx' }),
       (err: unknown) => err instanceof ApiError && err.status === 502 && err.message === 'Bad Gateway',
     );
   });

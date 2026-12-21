@@ -1,16 +1,18 @@
 <script lang="ts">
   import { ApiError, downloadExport, exportTransactions } from '../lib/api';
   import { t } from '../lib/i18n';
-  import type { ExportFormat, ExportPayload } from '../lib/types';
+  import type { AuthUser, ExportFormat, ExportPayload } from '../lib/types';
+  import EmailAddress from './email/EmailAddress.svelte';
 
   interface Props {
-    langCode?: string;
+    user: AuthUser;
+    onUserUpdated: (user: AuthUser) => void;
     onUnauthorized: () => void;
   }
 
-  let { langCode = 'en', onUnauthorized }: Props = $props();
+  let { user, onUserUpdated, onUnauthorized }: Props = $props();
 
-  let email = $state('');
+  const langCode = $derived(user.language_code);
   let startDate = $state('');
   let endDate = $state('');
   let tagFilter = $state('');
@@ -58,20 +60,11 @@
     successMessage = '';
     errorMessage = '';
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      errorMessage = t(langCode, 'export.valEmail');
-      return;
-    }
-
     if (!validateDateRange()) {
       return;
     }
 
-    const payload: ExportPayload = {
-      email: trimmedEmail,
-      format,
-    };
+    const payload: ExportPayload = { format };
     if (startDate) {
       payload.start_date = startDate;
     }
@@ -85,9 +78,8 @@
 
     submitting = true;
     try {
-      const result = await exportTransactions(payload);
-      successMessage =
-        result?.message || t(langCode, 'export.emailSuccess', { email: trimmedEmail });
+      await exportTransactions(payload);
+      successMessage = t(langCode, 'export.emailSuccess', { email: user.email ?? '' });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
@@ -137,20 +129,6 @@
     {/if}
 
     <form onsubmit={handleSubmit} novalidate>
-      <div class="mb-4">
-        <label for="export-email" class="block text-sm font-medium mb-1.5">
-          {t(langCode, 'export.emailLabel')}
-        </label>
-        <input
-          id="export-email"
-          type="email"
-          class="input w-full"
-          placeholder={t(langCode, 'export.emailPlaceholder')}
-          bind:value={email}
-          required
-        />
-      </div>
-
       <div class="grid grid-cols-12 gap-4 mb-4">
         <div class="col-span-12 sm:col-span-6">
           <label for="export-start-date" class="block text-sm font-medium mb-1.5">
@@ -250,7 +228,7 @@
           {/if}
         </button>
 
-        <button type="submit" class="btn btn-primary" disabled={submitting || downloading}>
+        <button type="submit" class="btn btn-primary" disabled={submitting || downloading || !user.email}>
           {#if submitting}
             <span class="loading loading-spinner loading-sm me-2" role="status" aria-hidden="true"></span>
             {t(langCode, 'export.sendingEmail')}
@@ -260,5 +238,11 @@
         </button>
       </div>
     </form>
+
+    <!-- Its own form, so it cannot be inside the one above. -->
+    <section class="mt-6 border-t border-base-300 pt-4" aria-label={t(langCode, 'export.sendTo')}>
+      <h2 class="text-sm font-semibold mb-3">{t(langCode, 'export.sendTo')}</h2>
+      <EmailAddress {user} {onUserUpdated} {onUnauthorized} />
+    </section>
   </div>
 </div>

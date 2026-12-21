@@ -137,7 +137,9 @@ func main() {
 		richMenuLinker = richmenu.NewLinker(lineAPI, userRepo, cfg.LineRichMenuID, cfg.LineRichMenuDarkID)
 	}
 	txSvc.SetSearchService(searchSvc)
-	exportSvc := service.NewExportService(cfg, txRepo, userRepo)
+	mailer := service.NewMailer(cfg)
+	emailSvc := service.NewEmailService(userRepo, repository.NewEmailCodeRepository(cache), mailer, cfg.JWTSecret, cfg.AppBaseURL)
+	exportSvc := service.NewExportService(mailer, txRepo, userRepo)
 	exportSvc.SetNoteRepository(noteRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
@@ -173,6 +175,7 @@ func main() {
 	txCtrl := controller.NewTransactionController(txSvc)
 	catCtrl := controller.NewCategoryController(catSvc)
 	exportCtrl := controller.NewExportController(exportSvc)
+	emailCtrl := controller.NewEmailController(emailSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
 	budgetCtrl := controller.NewBudgetController(budgetSvc)
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
@@ -192,6 +195,7 @@ func main() {
 		TxCtrl:           txCtrl,
 		CatCtrl:          catCtrl,
 		ExportCtrl:       exportCtrl,
+		EmailCtrl:        emailCtrl,
 		WebhookCtrl:      webhookCtrl,
 		BudgetCtrl:       budgetCtrl,
 		RecurringCtrl:    recurringCtrl,

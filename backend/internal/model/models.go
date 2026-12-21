@@ -146,11 +146,13 @@ type User struct {
 	// LineLedgerID is the ledger LINE chat saves to, chosen separately so browsing
 	// another ledger in the app does not move where quick prompts go. NULL follows
 	// the active ledger.
-	LineLedgerID   *uuid.UUID `json:"line_ledger_id"`
-	LineLedger     *Ledger    `gorm:"foreignKey:LineLedgerID" json:"line_ledger,omitempty"`
-	Timezone       string     `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
-	CarrierCode    string     `gorm:"size:16;not null;default:''" json:"carrier_code"`
-	OnboardingStep int16      `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
+	LineLedgerID *uuid.UUID `json:"line_ledger_id"`
+	LineLedger   *Ledger    `gorm:"foreignKey:LineLedgerID" json:"line_ledger,omitempty"`
+	Timezone     string     `gorm:"size:64;not null;default:'UTC'" json:"timezone"`
+	CarrierCode  string     `gorm:"size:16;not null;default:''" json:"carrier_code"`
+	// Email is where exports are sent. Only a verified address is ever stored; "" means none.
+	Email          string `gorm:"size:254;not null;default:''" json:"email"`
+	OnboardingStep int16  `gorm:"type:smallint;not null;default:0" json:"onboarding_step"`
 	// ChatMenuTheme is the LINE chat menu the user picked: auto (follow the web app), light or dark.
 	ChatMenuTheme string `gorm:"size:8;not null;default:'auto'" json:"chat_menu_theme"`
 	// ChatMenuAppTheme is the web app theme last reported (light or dark), used when ChatMenuTheme is auto.

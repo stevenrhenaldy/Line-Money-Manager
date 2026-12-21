@@ -13,14 +13,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/atRestaurant/line-money-manager/backend/config"
 	"github.com/atRestaurant/line-money-manager/backend/internal/dto"
+	"github.com/atRestaurant/line-money-manager/backend/internal/i18n"
 	"github.com/atRestaurant/line-money-manager/backend/internal/model"
 	"github.com/atRestaurant/line-money-manager/backend/internal/money"
 	"github.com/atRestaurant/line-money-manager/backend/internal/repository"
 	"github.com/atRestaurant/line-money-manager/backend/internal/safe"
 	"github.com/atRestaurant/line-money-manager/backend/internal/textutil"
-	"github.com/wneessen/go-mail"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -38,7 +37,7 @@ type noteExportSource interface {
 }
 
 type ExportService struct {
-	cfg      *config.Config
+	sender   EmailSender
 	txRepo   *repository.TransactionRepository
 	userRepo *repository.UserRepository
 	noteRepo noteExportSource
@@ -46,9 +45,9 @@ type ExportService struct {
 	wg       sync.WaitGroup
 }
 
-func NewExportService(cfg *config.Config, txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *ExportService {
+func NewExportService(sender EmailSender, txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *ExportService {
 	return &ExportService{
-		cfg:      cfg,
+		sender:   sender,
 		txRepo:   txRepo,
 		userRepo: userRepo,
 		sem:      make(chan struct{}, 5),
@@ -185,7 +184,17 @@ func (s *ExportService) BuildPDF(ctx context.Context, userID uuid.UUID, startDat
 	return buf, filename, nil
 }
 
-func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, req dto.ExportRequest) error {
+// ExportAndEmail builds the export and sends it to the user's own verified address in the
+// background. It returns that address.
+func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, req dto.ExportRequest) (string, error) {
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if user.Email == "" {
+		return "", ErrEmailNotVerified
+	}
+
 	format := strings.ToLower(strings.TrimSpace(req.Format))
 	if format == "" {
 		format = "xlsx"
@@ -195,7 +204,6 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, re
 		buf      *bytes.Buffer
 		filename string
 		mimeType string
-		err      error
 	)
 	switch format {
 	case "xlsx":
@@ -208,10 +216,18 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, re
 		buf, filename, err = s.BuildPDF(ctx, userID, req.StartDate, req.EndDate, req.Tag)
 		mimeType = "application/pdf"
 	default:
-		return ErrInvalidExportFormat
+		return "", ErrInvalidExportFormat
 	}
 	if err != nil {
-		return err
+		return "", err
+	}
+
+	lang := user.LanguageCode()
+	email := Email{
+		To:         user.Email,
+		Subject:    i18n.T(lang, "email_export_subject"),
+		Body:       i18n.T(lang, "email_export_body", filename),
+		Attachment: &EmailAttachment{Filename: filename, MimeType: mimeType, Data: buf.Bytes()},
 	}
 
 	s.wg.Add(1)
@@ -227,16 +243,14 @@ func (s *ExportService) ExportAndEmail(ctx context.Context, userID uuid.UUID, re
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
-		masked := textutil.MaskEmail(req.Email)
-		if err := s.sendEmailWithAttachment(bgCtx, req.Email, buf, filename, mimeType); err != nil {
-			// The SMTP error may echo the recipient address, so mask it there too.
-			slog.Error("async export email failed", "user_id", userID, "email", masked, "error", maskAddressIn(err.Error(), req.Email, masked))
+		if err := s.sender.Send(bgCtx, email); err != nil {
+			slog.Error("async export email failed", "user_id", userID, "error", err)
 			return
 		}
-		slog.Info("async export email sent", "user_id", userID, "email", masked)
+		slog.Info("async export email sent", "user_id", userID)
 	}()
 
-	return nil
+	return user.Email, nil
 }
 
 // loadExportNotes returns the user's active and archived notes, never Trash, with the
@@ -524,53 +538,4 @@ func buildPDFBuffer(user *model.User, transactions []model.Transaction, startDat
 	}
 
 	return GenerateStatementPDF(title, subtitle, headers, rows, summaryLines)
-}
-
-// maskAddressIn replaces the raw address inside text with its masked form. An empty address is
-// left alone, because strings.ReplaceAll with an empty old string would insert text everywhere.
-func maskAddressIn(text, address, masked string) string {
-	if address == "" {
-		return text
-	}
-	return strings.ReplaceAll(text, address, masked)
-}
-
-// sendEmailWithAttachment sends the export as a fixed message. The subject and body never contain
-// user-controlled text, because anyone can register and send to any address from the app's mailer.
-func (s *ExportService) sendEmailWithAttachment(ctx context.Context, toEmail string, attachment *bytes.Buffer, filename, mimeType string) error {
-	m := mail.NewMsg()
-	from := s.cfg.SMTPFrom
-	if from == "" {
-		from = s.cfg.SMTPUser
-	}
-	if err := m.From(from); err != nil {
-		return err
-	}
-	if err := m.To(toEmail); err != nil {
-		return err
-	}
-	m.Subject("Money Manager Export")
-
-	body := fmt.Sprintf(
-		"Hello,\n\nYour Money Manager export is attached as %s.\n\nIf you did not request this email, you can ignore it.\n",
-		filename,
-	)
-	m.SetBodyString(mail.TypeTextPlain, body)
-	if err := m.AttachReader(filename, bytes.NewReader(attachment.Bytes()), mail.WithFileContentType(mail.ContentType(mimeType))); err != nil {
-		return err
-	}
-
-	client, err := mail.NewClient(
-		s.cfg.SMTPHost,
-		mail.WithPort(s.cfg.SMTPPort),
-		mail.WithSMTPAuth(mail.SMTPAuthPlain),
-		mail.WithUsername(s.cfg.SMTPUser),
-		mail.WithPassword(s.cfg.SMTPPassword),
-		// Mandatory TLS so the mailbox password and the export are never sent in plain text.
-		mail.WithTLSPortPolicy(mail.TLSMandatory),
-	)
-	if err != nil {
-		return err
-	}
-	return client.DialAndSendWithContext(ctx, m)
 }

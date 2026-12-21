@@ -15,7 +15,7 @@
     getMe,
     loginWithLiff,
   } from './lib/api';
-  import { t } from './lib/i18n';
+  import { detectBrowserLang, t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
   import { elasticScroll } from './lib/elasticScroll';
   import { fadeIn } from './lib/motion';
@@ -103,20 +103,6 @@
       default:
         return current.name;
     }
-  }
-
-  function detectBrowserLang(): string {
-    if (typeof navigator === 'undefined') {
-      return 'en';
-    }
-    const navLang = navigator.language || '';
-    if (navLang.toLowerCase().startsWith('zh')) {
-      return 'zh-TW';
-    }
-    if (navLang.toLowerCase().startsWith('id')) {
-      return 'id';
-    }
-    return 'en';
   }
 
   const fallbackLang = detectBrowserLang();
@@ -346,7 +332,7 @@
             </span>
           </div>
         {:then { default: ExportView }}
-          <ExportView langCode={user.language_code} onUnauthorized={handleUnauthorized} />
+          <ExportView {user} onUserUpdated={(u) => (user = u)} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'invoices'}
         {#await import('./components/InvoicesView.svelte')}

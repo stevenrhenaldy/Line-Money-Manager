@@ -33,6 +33,7 @@ type Dependencies struct {
 	TxCtrl           *controller.TransactionController
 	CatCtrl          *controller.CategoryController
 	ExportCtrl       *controller.ExportController
+	EmailCtrl        *controller.EmailController
 	WebhookCtrl      *controller.WebhookController
 	BudgetCtrl       *controller.BudgetController
 	RecurringCtrl    *controller.RecurringController
@@ -82,6 +83,15 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			deps.AuthCtrl.LiffLogin,
 		)
 
+		if deps.EmailCtrl != nil {
+			v1.POST(
+				"/auth/email/confirm",
+				middleware.MaxBodyBytes(maxJSONBodyBytes),
+				middleware.RateLimit(deps.Cache, "email_confirm", 20, time.Minute, middleware.KeyByIP),
+				deps.EmailCtrl.ConfirmLink,
+			)
+		}
+
 		protected := v1.Group(
 			"",
 			middleware.JWTAuth(cfg.JWTSecret, deps.UserChecker),
@@ -100,6 +110,21 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					middleware.RateLimit(deps.Cache, "auth_delete_me", 5, 15*time.Minute, middleware.KeyByUserOrIP),
 					deps.AuthCtrl.DeleteAccount,
 				)
+				if deps.EmailCtrl != nil {
+					jsonProtected.POST(
+						"/auth/me/email",
+						// These go to an address not yet known to be the user's, so keep these few.
+						middleware.RateLimit(deps.Cache, "email_code", 5, 15*time.Minute, middleware.KeyByUserOrIP),
+						middleware.RateLimit(deps.Cache, "email_code_daily", 10, 24*time.Hour, middleware.KeyByUserOrIP),
+						deps.EmailCtrl.RequestVerification,
+					)
+					jsonProtected.POST(
+						"/auth/me/email/verify",
+						middleware.RateLimit(deps.Cache, "email_verify", 15, 15*time.Minute, middleware.KeyByUserOrIP),
+						deps.EmailCtrl.VerifyCode,
+					)
+					jsonProtected.DELETE("/auth/me/email", deps.EmailCtrl.Remove)
+				}
 				jsonProtected.GET("/settings/options", deps.AuthCtrl.SettingsOptions)
 
 				jsonProtected.GET("/transactions", deps.TxCtrl.List)
@@ -142,7 +167,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				jsonProtected.POST(
 					"/export",
 					middleware.RateLimit(deps.Cache, "export", 3, 15*time.Minute, middleware.KeyByUserOrIP),
-					// Exports can be sent to any address, so also cap how many one account sends a day.
+					// Protects the mailbox the exports are sent from.
 					middleware.RateLimit(deps.Cache, "export_daily", 10, 24*time.Hour, middleware.KeyByUserOrIP),
 					deps.ExportCtrl.Export,
 				)

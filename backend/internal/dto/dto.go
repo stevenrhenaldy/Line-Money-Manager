@@ -22,8 +22,10 @@ type AuthUserResponse struct {
 	LanguageCode     string    `json:"language_code"`
 	Timezone         string    `json:"timezone"`
 	CarrierCode      string    `json:"carrier_code"`
-	ChatMenuTheme    string    `json:"chat_menu_theme"`
-	ActiveLedgerID   uuid.UUID `json:"active_ledger_id"`
+	// Email is the verified address exports are sent to; "" means none.
+	Email          string    `json:"email"`
+	ChatMenuTheme  string    `json:"chat_menu_theme"`
+	ActiveLedgerID uuid.UUID `json:"active_ledger_id"`
 	// ActiveLedgerName is the ledger's name or currency code; "" means "use a localized default".
 	ActiveLedgerName string `json:"active_ledger_name"`
 }
@@ -41,6 +43,7 @@ func NewAuthUserResponse(user *model.User) AuthUserResponse {
 		LanguageCode:     user.LanguageCode(),
 		Timezone:         user.Timezone,
 		CarrierCode:      user.CarrierCode,
+		Email:            user.Email,
 		ChatMenuTheme:    user.ChatMenuTheme,
 		ActiveLedgerID:   user.LedgerID(),
 		ActiveLedgerName: user.ActiveLedger.DisplayName(),
@@ -263,8 +266,21 @@ type ReceiptScanResponse struct {
 	SellerTaxID     string     `json:"seller_tax_id,omitempty"`
 }
 
+// RequestEmailVerificationRequest asks for a verification link and code to be sent to Email.
+type RequestEmailVerificationRequest struct {
+	Email string `json:"email" binding:"required,max=254,email"`
+}
+
+type VerifyEmailCodeRequest struct {
+	Code string `json:"code" binding:"required,len=6,numeric"`
+}
+
+type ConfirmEmailLinkRequest struct {
+	Token string `json:"token" binding:"required,max=128"`
+}
+
+// ExportRequest has no address: exports only go to the user's own verified email.
 type ExportRequest struct {
-	Email     string `json:"email" binding:"required,email"`
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
 	Format    string `json:"format"`

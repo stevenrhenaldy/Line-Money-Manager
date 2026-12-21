@@ -254,6 +254,10 @@ flowchart TD
 | `PUT /api/v1/auth/me` | Update language, currency, and timezone |
 | `PUT /api/v1/auth/me/chat-menu` | Choose the LINE rich menu theme (follow app, light, dark) |
 | `PUT /api/v1/auth/me/carrier-code` | Save/validate (`/XXXXXXX`) or clear Taiwan Mobile Barcode Carrier |
+| `POST /api/v1/auth/me/email` | Email a verification link and code to an address |
+| `POST /api/v1/auth/me/email/verify` | Verify the address with the code |
+| `POST /api/v1/auth/email/confirm` | Verify the address with the link's key; no sign-in needed |
+| `DELETE /api/v1/auth/me/email` | Remove the saved address |
 | `DELETE /api/v1/auth/me` | Permanently delete user account, cascade DB data, unlink Rich Menu, revoke JWT |
 | `GET /api/v1/settings/options` | Available languages, currencies, and curated timezones |
 
@@ -338,7 +342,8 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
   - **Releases (`master` pushes & `v2.*` tags):** Multi-arch (`linux/amd64` + `linux/arm64`) Docker images published to `ghcr.io` as `:latest`, `:v2-latest`, `:<YYYY-MM-DD>`, plus the tag name (e.g. `:v2.3.0`) for tag builds. `docker-compose.yml` uses `APP_IMAGE_TAG` (default `latest`).
 - **Startup guard:** The server and `cli migrate` refuse a database that still has the old integer-key schema (`database.ErrLegacySchema`); copy it with `cli db:import-legacy` first ([UUID_MIGRATION.md](UUID_MIGRATION.md)).
 - **Security Posture:** Strict user-ID scoping from JWT (`0` IDOR), HMAC webhook verification, Redis rate limiting, security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`), and no `{@html}` usage in Svelte components.
-- **Abuse limits:** Every signed-in request counts toward a per-user limit (`300/min`), on top of tighter limits on expensive endpoints. Custom categories, recurring transactions, merchant rules and ledgers have per-user caps in their services. Export emails contain no user-written text.
+- **Abuse limits:** Every signed-in request counts toward a per-user limit (`300/min`), on top of tighter limits on expensive endpoints. Custom categories, recurring transactions, merchant rules and ledgers have per-user caps in their services.
+- **Email (`email_service.go`):** Exports go only to the user's own verified address; `users.email` never holds an unverified one. Verification sends a link and a 6-digit code to the address. Both are stored hashed in Redis for 30 minutes, five wrong codes end them, and using one ends the other. The link opens a page outside the signed-in app (`VerifyEmailPage.svelte`) because it often lands in a browser without a LINE session. Its key follows the `#`, so it is not sent to servers or logged, and a tap is required because mail scanners open links by themselves. Emails contain no user-written text.
 - **Untrusted images:** `zbarimg` opens receipt photos through ImageMagick, so `zbar_decoder.go` caps its memory and image size, runs at most two at once, names the format explicitly, and does not pass the app's environment on.
 - **Background work:** Every goroutine outside a request uses `defer safe.Recover("...")` (`internal/safe`), because Gin's recovery does not cover them and one panic would stop the server. Loops recover per run, so they continue at the next tick.
 - **Logs:** Outside development, GORM logs SQL with placeholders instead of values, and email addresses are masked (`textutil.MaskEmail`).

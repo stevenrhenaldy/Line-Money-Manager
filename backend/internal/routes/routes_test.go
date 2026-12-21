@@ -322,7 +322,7 @@ func TestRouterEndpointsAndSecurity(t *testing.T) {
 		}
 
 		tok := makeTestToken(t, cfg.JWTSecret, testutil.UUID(1))
-		req = httptest.NewRequest(http.MethodPost, "/api/v1/export", strings.NewReader(`{}`))
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/export", strings.NewReader(`not json`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+tok)
 		w = httptest.NewRecorder()

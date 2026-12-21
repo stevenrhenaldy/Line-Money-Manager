@@ -310,6 +310,33 @@ export function deleteCategory(id: string): Promise<void> {
   });
 }
 
+/** Emails a link and a code to the address; either one verifies it. */
+export function requestEmailVerification(email: string): Promise<void> {
+  return request<void>('/api/v1/auth/me/email', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function verifyEmailCode(code: string): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/me/email/verify', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+}
+
+/** Confirms the link from the email. Works without being signed in. */
+export function confirmEmailLink(token: string): Promise<void> {
+  return request<void>('/api/v1/auth/email/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export function removeEmail(): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/me/email', { method: 'DELETE' });
+}
+
 export function exportTransactions(payload: ExportPayload): Promise<{ message?: string }> {
   return request<{ message?: string }>('/api/v1/export', {
     method: 'POST',

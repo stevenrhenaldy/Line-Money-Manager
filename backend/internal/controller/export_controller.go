@@ -30,10 +30,12 @@ func (ctrl *ExportController) Export(c *gin.Context) {
 		return
 	}
 
-	if err := ctrl.exportService.ExportAndEmail(c.Request.Context(), userID, req); err != nil {
+	address, err := ctrl.exportService.ExportAndEmail(c.Request.Context(), userID, req)
+	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidDate),
-			errors.Is(err, service.ErrInvalidExportFormat):
+			errors.Is(err, service.ErrInvalidExportFormat),
+			errors.Is(err, service.ErrEmailNotVerified):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
@@ -44,7 +46,7 @@ func (ctrl *ExportController) Export(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusAccepted, gin.H{"message": fmt.Sprintf("Export queued and will be emailed to %s", req.Email)})
+	c.JSON(http.StatusAccepted, gin.H{"message": fmt.Sprintf("Export queued and will be emailed to %s", address)})
 }
 
 func (ctrl *ExportController) Download(c *gin.Context) {

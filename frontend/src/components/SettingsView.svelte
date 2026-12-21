@@ -293,6 +293,7 @@
         <AccountInfoCard
           {lang}
           {user}
+          {onUserUpdated}
           {onAccountDeleted}
           {onUnauthorized}
         />
