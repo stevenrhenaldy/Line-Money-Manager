@@ -59,6 +59,7 @@
   }: Props = $props();
 
   const lang = $derived(user.language_code);
+  const appVersion = import.meta.env.VITE_APP_VERSION || 'dev';
 
   // The address decides the tab, so links and tabs always agree and a reload stays put.
   const activeSection = $derived<SettingsSection>(
@@ -254,6 +255,9 @@
           {onUserUpdated}
           {onUnauthorized}
         />
+        <p class="mt-4 text-center text-xs text-base-content/60">
+          {t(lang, 'settings.version', { version: appVersion })}
+        </p>
       {:else if activeSection === 'ledgers'}
         <LedgersCard
           {lang}

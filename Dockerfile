@@ -6,7 +6,9 @@ COPY frontend/package*.json ./
 RUN npm ci
 
 COPY frontend/ ./
-RUN npm run build
+# Shown in Settings > General. CI passes the release tag.
+ARG APP_VERSION=dev
+RUN VITE_APP_VERSION="$APP_VERSION" npm run build
 
 # Stage 2: Build Go server & CLI binaries
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS backend-builder
