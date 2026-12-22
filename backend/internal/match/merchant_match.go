@@ -23,65 +23,13 @@ type ExpenseCategorizeInput struct {
 	SuggestedCategory string
 }
 
-type itemCategoryHint struct {
-	keyword  string
-	category string
-}
-
-var defaultItemHints = []itemCategoryHint{
-	// Food & drinks
-	{keyword: "拿鐵", category: "food"},
-	{keyword: "咖啡", category: "food"},
-	{keyword: "便當", category: "food"},
-	{keyword: "飯糰", category: "food"},
-	{keyword: "茶葉蛋", category: "food"},
-	{keyword: "奶茶", category: "food"},
-	{keyword: "飲料", category: "food"},
-	{keyword: "麵包", category: "food"},
-	{keyword: "三明治", category: "food"},
-	{keyword: "牛奶", category: "food"},
-	{keyword: "豆漿", category: "food"},
-	{keyword: "latte", category: "food"},
-	{keyword: "coffee", category: "food"},
-	{keyword: "bento", category: "food"},
-	{keyword: "sandwich", category: "food"},
-	{keyword: "milk", category: "food"},
-	{keyword: "tea", category: "food"},
-	// Shopping / electronics / household goods
-	{keyword: "usb", category: "shopping"},
-	{keyword: "充電線", category: "shopping"},
-	{keyword: "傳輸線", category: "shopping"},
-	{keyword: "線材", category: "shopping"},
-	{keyword: "電池", category: "shopping"},
-	{keyword: "耳機", category: "shopping"},
-	{keyword: "雨傘", category: "shopping"},
-	{keyword: "衛生紙", category: "shopping"},
-	{keyword: "文具", category: "shopping"},
-	{keyword: "cable", category: "shopping"},
-	{keyword: "charger", category: "shopping"},
-	{keyword: "battery", category: "shopping"},
-	// Transport
-	{keyword: "悠遊卡", category: "transport"},
-	{keyword: "高鐵", category: "transport"},
-	{keyword: "捷運", category: "transport"},
-	{keyword: "停車", category: "transport"},
-	{keyword: "加油", category: "transport"},
-	{keyword: "uber", category: "transport"},
-	{keyword: "taxi", category: "transport"},
-	{keyword: "mrt", category: "transport"},
-	// Health
-	{keyword: "維他命", category: "health"},
-	{keyword: "口罩", category: "health"},
-	{keyword: "藥", category: "health"},
-	{keyword: "pharmacy", category: "health"},
-	{keyword: "medicine", category: "health"},
-}
-
 // MatchExpenseCategoryWithRules resolves an expense category using two-level priority:
 //  1. Item-level keyword match first when item details are available (handles multi-purpose stores).
 //  2. Learned per-user merchant rules (exact tax:<8-digit>, exact merchant key, then longest substring).
-//  3. Built-in fuzzy keyword matcher across suggested category, merchant, and items.
-//  4. "other expense" fallback.
+//  3. Built-in fuzzy keyword matcher across suggested category and merchant. Items are left out:
+//     level 1 already compared them, and guessing typos in them only misleads ("gray" -> "grab").
+//  4. Kind of business in a Taiwanese company name (e.g. 餐飲 -> food).
+//  5. "other expense" fallback.
 func MatchExpenseCategoryWithRules(
 	in ExpenseCategorizeInput,
 	categories []model.Category,
@@ -174,7 +122,7 @@ func MatchExpenseCategoryWithRules(
 		targets := CategoryTargets(cat)
 		for _, cand := range candidates {
 			for _, target := range targets {
-				score := ScoreKeyword(cand, target, true)
+				score := scorePrintedWord(cand, target, true)
 				if score >= 40 && score+customBonus > bestScore {
 					bestScore = score + customBonus
 					bestCat = cat
@@ -186,7 +134,12 @@ func MatchExpenseCategoryWithRules(
 		return bestCat
 	}
 
-	// Level 4: "other expense" fallback.
+	// Level 4: Kind of business in the company name.
+	if cat, ok := expenseByName[companyCategory(in.Merchant)]; ok {
+		return cat
+	}
+
+	// Level 5: "other expense" fallback.
 	if fallback, ok := expenseByName["other expense"]; ok {
 		return fallback
 	}
@@ -234,7 +187,7 @@ func matchItemsOnly(
 		targets := CategoryTargets(cat)
 		for _, tok := range tokens {
 			for _, target := range targets {
-				score := ScoreKeyword(tok, target, false)
+				score := scorePrintedWord(tok, target, false)
 				if score >= 65 && score+customBonus > bestScore {
 					bestScore = score + customBonus
 					bestCat = cat
@@ -246,17 +199,8 @@ func matchItemsOnly(
 		return bestCat
 	}
 
-	// 1b: Built-in item hints for multi-purpose stores (e.g., 拿鐵咖啡 -> food, USB 3.1 -> shopping).
-	for _, item := range cleanItems {
-		for _, hint := range defaultItemHints {
-			if strings.Contains(item, hint.keyword) {
-				if cat, ok := expenseByName[hint.category]; ok {
-					return cat
-				}
-			}
-		}
-	}
-	return nil
+	// 1b: Built-in item words (e.g., 拿鐵咖啡 -> food, USB 3.1 -> shopping).
+	return expenseByName[itemsCategory(cleanItems)]
 }
 
 func buildFuzzyCandidates(in ExpenseCategorizeInput) []string {
@@ -287,8 +231,15 @@ func buildFuzzyCandidates(in ExpenseCategorizeInput) []string {
 
 	addRaw(in.SuggestedCategory)
 	addRaw(in.Merchant)
-	for _, item := range in.Items {
-		addRaw(item)
-	}
 	return out
+}
+
+// scorePrintedWord is ScoreKeyword for words printed on a receipt. There, one or two Latin
+// letters are a size or a model ("S", "XL"), not the start of a word such as "snack".
+func scorePrintedWord(word, target string, allowTypo bool) int {
+	score := ScoreKeyword(word, target, allowTypo)
+	if score < 100 && len(word) < 3 {
+		return 0
+	}
+	return score
 }
