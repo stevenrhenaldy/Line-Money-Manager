@@ -62,6 +62,18 @@ func ExtractMerchantFromNote(note string) string {
 	return cleaned
 }
 
+// CompanySuffix ends the legal name of a Taiwanese company. A branch name may follow it.
+const CompanySuffix = "有限公司"
+
+// CompanyName drops the branch from a Taiwanese company name, so that every branch counts as the
+// same store: "統一超商股份有限公司新竹市第一五七分公司" -> "統一超商股份有限公司". Other names are unchanged.
+func CompanyName(name string) string {
+	if i := strings.Index(name, CompanySuffix); i > 0 {
+		return name[:i+len(CompanySuffix)]
+	}
+	return name
+}
+
 // StripTagTokens removes #tag tokens from text and normalizes whitespace.
 func StripTagTokens(text string) string {
 	fields := strings.Fields(text)

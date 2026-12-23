@@ -5,6 +5,7 @@
     checkInvoiceLottery,
     getInvoiceDraw,
     getInvoices,
+    getReview,
     importInvoicesCSV,
   } from '../lib/api';
   import { formatDayHeader, formatNumber, todayISO } from '../lib/format';
@@ -58,6 +59,8 @@
   let fileInputEl = $state<HTMLInputElement | null>(null);
   let importing = $state(false);
   let importSuccess = $state('');
+  /** Expenses left to review after an import. */
+  let reviewCount = $state(0);
   let importError = $state('');
 
   const lang = $derived(user.language_code);
@@ -284,6 +287,15 @@
     }
   }
 
+  async function loadReviewCount(): Promise<void> {
+    try {
+      reviewCount = (await getReview()).count;
+    } catch {
+      // The link to the review page is an extra; the import itself went well.
+      reviewCount = 0;
+    }
+  }
+
   async function handleImportCsv(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     importError = '';
@@ -305,7 +317,7 @@
       if (fileInputEl) {
         fileInputEl.value = '';
       }
-      await loadInvoicesForPeriod(year, startMonth);
+      await Promise.all([loadInvoicesForPeriod(year, startMonth), loadReviewCount()]);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
@@ -422,7 +434,14 @@
 
       {#if importSuccess}
         <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="alert">
-          <span>{importSuccess}</span>
+          <span>
+            {importSuccess}
+            {#if reviewCount > 0}
+              <a href="#/review" class="link font-medium block mt-1">
+                {t(lang, 'review.importLink', { count: reviewCount })}
+              </a>
+            {/if}
+          </span>
           <button
             type="button"
             class="btn btn-sm btn-ghost btn-circle"

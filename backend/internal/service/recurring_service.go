@@ -282,6 +282,7 @@ func buildRecurringTransaction(rule model.RecurringTransaction) *model.Transacti
 		Amount:     round2(rule.Amount),
 		Date:       &txDate,
 		Note:       rule.Note,
+		Reviewed:   true,
 		Step:       model.StepCompleteQuick,
 	}
 }

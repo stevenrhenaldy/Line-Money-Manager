@@ -356,6 +356,7 @@ func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uuid
 				Amount:   money.Round2(settled),
 				Date:     &today,
 				Note:     writeOffNote(debt),
+				Reviewed: true, // its note names a person, not a store
 				Step:     model.StepCompleteQuick,
 			}
 			if category != nil {

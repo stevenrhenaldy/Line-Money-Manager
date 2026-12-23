@@ -468,7 +468,8 @@ func buildCategoryBreakdown(accMap map[string]*categoryAcc, total float64) []dto
 		amt := entry.amount.Float64()
 		var pct float64
 		if total > 0 {
-			pct = round2(amt / total * 100)
+			// Not rounded: rounding again for display could turn 13.6 into 13.7.
+			pct = amt / total * 100
 		}
 		items = append(items, dto.CategoryBreakdownItem{
 			CategoryID:   entry.categoryID,
@@ -680,6 +681,7 @@ func (s *TransactionService) Create(ctx context.Context, userID uuid.UUID, req d
 		Date:       &parsedDate,
 		Note:       req.Note,
 		Tags:       datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),
+		Reviewed:   true,
 		Step:       model.StepCompleteQuick,
 	}
 	if inv := strings.ToUpper(strings.TrimSpace(req.InvoiceNumber)); inv != "" {
@@ -726,6 +728,7 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uuid.
 		"type":        req.Type,
 		"date":        parsedDate,
 		"category_id": req.CategoryID,
+		"reviewed":    true,
 		"amount":      round2(req.Amount),
 		"note":        req.Note,
 		"tags":        datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),

@@ -4,6 +4,7 @@ import type {
   AuthUser,
   BudgetStatusResponse,
   ChatMenuTheme,
+  ApplyReviewResponse,
   BulkActionResponse,
   Category,
   CheckLotteryPayload,
@@ -32,6 +33,8 @@ import type {
   NoteView,
   UpdateNotePayload,
   ReceiptScanResult,
+  ReviewResponse,
+  ReviewUndo,
   RecordDebtPaymentPayload,
   UpdateDebtPayload,
   UpdateLedgerPayload,
@@ -281,6 +284,26 @@ export function bulkRecategorizeTransactions(
   return request<BulkActionResponse>('/api/v1/transactions/bulk-recategorize', {
     method: 'POST',
     body: JSON.stringify({ ids, category_id: categoryId }),
+  });
+}
+
+/** Expenses of the active ledger that the app could not categorize, grouped by store. */
+export function getReview(): Promise<ReviewResponse> {
+  return request<ReviewResponse>('/api/v1/transactions/review');
+}
+
+/** Files the expenses of one store under a category, and remembers it for that store. */
+export function applyReview(ids: string[], categoryId: string): Promise<ApplyReviewResponse> {
+  return request<ApplyReviewResponse>('/api/v1/transactions/review', {
+    method: 'POST',
+    body: JSON.stringify({ ids, category_id: categoryId }),
+  });
+}
+
+export function undoReview(undo: ReviewUndo): Promise<BulkActionResponse> {
+  return request<BulkActionResponse>('/api/v1/transactions/review/undo', {
+    method: 'POST',
+    body: JSON.stringify(undo),
   });
 }
 

@@ -51,3 +51,18 @@ func TestExtractMerchantFromNote(t *testing.T) {
 		})
 	}
 }
+
+func TestCompanyName(t *testing.T) {
+	tests := map[string]string{
+		"統一超商股份有限公司新竹市第一五七分公司": "統一超商股份有限公司",
+		"華得來有限公司":         "華得來有限公司",
+		"Starbucks Xinyi": "Starbucks Xinyi",
+		"有限公司":            "有限公司",
+		"":                "",
+	}
+	for in, want := range tests {
+		if got := CompanyName(in); got != want {
+			t.Errorf("CompanyName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

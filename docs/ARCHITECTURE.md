@@ -64,7 +64,7 @@ flowchart LR
 
 ## 2. Database Schema & Relations (PostgreSQL 16)
 
-The schema is one forward-only baseline, `backend/database/migrations/001_schema.sql`, applied via `AUTO_MIGRATE=true` or `cli migrate up`. New migrations continue from `002`. Every primary and foreign key is a UUID: Go creates UUIDv7 values (`internal/idgen`, time-ordered) and `gen_random_uuid()` is the database default.
+The schema is a forward-only baseline, `backend/database/migrations/001_schema.sql`, plus the numbered migrations after it, applied via `AUTO_MIGRATE=true` or `cli migrate up`. Every primary and foreign key is a UUID: Go creates UUIDv7 values (`internal/idgen`, time-ordered) and `gen_random_uuid()` is the database default.
 
 ```mermaid
 erDiagram
@@ -126,6 +126,7 @@ erDiagram
         text note
         jsonb tags "GIN indexed"
         varchar invoice_number
+        boolean reviewed "user chose the category"
         smallint step "0-3 guided, 5-6 completed"
     }
 
@@ -234,6 +235,9 @@ flowchart TD
     Recat -->|"Yes (Expense)"| Learn["Upsert merchant_category_rules (hit_count++)"]
 ```
 
+- **Company, not branch:** Rules are learned for the part of a Taiwanese name up to `有限公司`, so one choice covers every branch. Learning a company replaces older rules for its single branches.
+- **Review list (`ReviewService`):** Lists completed expenses of the active ledger in *other expense* (or without a category) where `transactions.reviewed` is false, at most the 500 newest, grouped by store. `reviewed` turns true when the user picks a category anywhere. *Keep as Other* is a learned rule to *other expense*, and stores with such a rule stay off the list. Undo restores the category, the `reviewed` flag and the rule for that company; branch rules it replaced are not brought back.
+
 ### B. Zero-Push LINE Bot Architecture
 - **Zero Push Messages:** All bot responses use `replyToken` (strictly `0` Push API calls, preserving LINE Official Account free-tier quotas).
 - **Onboarding Wizard:** Language → Currency → Timezone → sends `!help` command guide automatically upon completion.
@@ -274,6 +278,8 @@ flowchart TD
 | `GET /api/v1/transactions/:id` | Get owned transaction |
 | `PUT /api/v1/transactions/:id` | Update owned transaction (auto-learns merchant rule when expense category changes) |
 | `DELETE /api/v1/transactions/:id` | Delete owned transaction |
+| `GET / POST /api/v1/transactions/review` | List expenses without a clear category by store; file one store under a category and learn it |
+| `POST /api/v1/transactions/review/undo` | Take back one review choice |
 | `POST /api/v1/transactions/bulk-recategorize` | Bulk update category for up to 200 owned transactions + auto-learn merchant rules |
 | `POST /api/v1/transactions/bulk-delete` | Bulk delete up to 200 owned transactions |
 | `POST /api/v1/transactions/scan-receipt` | Upload receipt photo (`<= 8 MiB`) → Taiwan QR / Gemini OCR + duplicate invoice check |
@@ -294,7 +300,7 @@ flowchart TD
 | :--- | :--- |
 | `GET / POST / DELETE /api/v1/categories` | List global + custom categories; create/delete user custom categories & aliases |
 | `GET / PUT / DELETE /api/v1/merchant-rules` | Inspect, add/update, or delete learned merchant & `tax:<8-digit>` rules |
-| `GET / PUT / DELETE /api/v1/budgets` | Overall & per-category monthly spending budgets + utilization status |
+| `GET / PUT / DELETE /api/v1/budgets` | Overall & per-category monthly spending budgets + utilization status. For the current month with an overall budget, `safe_to_spend` holds what is left after active recurring expenses still due, and per day |
 | `GET / POST / PATCH / DELETE /api/v1/recurring` | Weekly/monthly recurring transaction templates (processed every 15m in user timezone) |
 
 ### Exports & Taiwan e-Invoices (TWD)
@@ -318,13 +324,14 @@ flowchart TD
 Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 4** with **daisyUI 5** (LINE-green `lmm-light`/`lmm-dark` themes with light/dark/auto support and 3-locale parity across `en`, `zh-TW`, `id`).
 
 - **Hash Routing (`frontend/src/App.svelte`):** Record routes match UUIDs with the shared pattern in `lib/ids.ts`.
-  - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Share / Send to Chat (inside LINE only), Budget & Spending Breakdown, `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
+  - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Share / Send to Chat (inside LINE only), `SafeToSpendCard` (current month), Budget & Spending Breakdown (these and `SafeToSpendCard` are `compact` here: closed until tapped, with full versions in Analytics), `ReviewBanner` (when there is something to review), `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
   - `#/transactions/new` & `#/transactions/:id` — `TransactionForm.svelte` + `ReceiptScannerCard.svelte` + `#tag` chips. Amounts use `amount/AmountField.svelte`, which works out sums (`+ - * /`, brackets, `%`) with `lib/amountMath.ts` and offers `AmountKeypad.svelte` on phones.
   - `#/debts`, `#/debts/new`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe right to settle, left to settle and count it as an expense, via `SwipeRow.svelte`) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share).
   - `#/notes`, `#/notes/new`, `#/notes/:id` — `NotesView.svelte` (Notes/Archive/Trash tabs, search, tag filter, LINE-style swipe actions via `SwipeRow.svelte`) and `NoteForm.svelte`.
   - `#/analytics` — `AnalyticsView.svelte`: KPI cards, daily/cumulative/weekday SVG charts, activity heatmap, and a shareable summary card (`ShareAnalyticsModal`, inside LINE only).
   - `#/invoices` — `InvoicesView.svelte`: `CarrierBarcodeCard` (zero-dependency **Code 39 SVG** on pure `#ffffff` scanning surface + tap-to-enlarge modal), Carrier CSV import, official MOF draw auto-fetch + countdown, and prize checker.
   - `#/export` — `ExportView.svelte`: Excel / CSV / PDF download or email export with optional `#tag` filter.
+  - `#/review` — `ReviewView.svelte`: One card per store with quick category buttons, single rows for expenses without a store name, and Undo for the last choice.
   - `#/settings` — `SettingsView.svelte`: Antigravity-style 2-pane desktop sidebar + mobile horizontal pill tabs (`General`, `Ledgers`, `Categories`, `Auto-Category Rules`, `Budgets`, `Recurring`, `Account` with GitHub-style `DELETE` account modal).
   - `#/help` — `HelpView.svelte`: quick entry guide, bot commands, notes and swipe actions (`help/SwipeHelpCard.svelte`).
   - List pages (Dashboard, Notes, Debts, Invoices) show `ListSkeleton.svelte` while loading and bounce at their edges on touch (`lib/elasticScroll.ts`). Pages with a fixed panel must not use the bounce.

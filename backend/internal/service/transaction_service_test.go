@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/money"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/testutil"
 	"gorm.io/gorm"
@@ -248,7 +250,7 @@ func TestGetAnalytics_PastMonthFullMetrics(t *testing.T) {
 		t.Fatalf("food count = %d, want 2", resp.ExpenseCategories[1].Count)
 	}
 	assertFloatNear(t, "food amount", resp.ExpenseCategories[1].Amount, 200)
-	assertFloatNear(t, "food pct", resp.ExpenseCategories[1].Percentage, 25.97) // 200/770*100
+	assertFloatNear(t, "food pct", resp.ExpenseCategories[1].Percentage, 200.0/770.0*100)
 	if resp.ExpenseCategories[6].CategoryName != "other expense" {
 		t.Fatalf("expected fallback 'other expense', got %q", resp.ExpenseCategories[6].CategoryName)
 	}
@@ -631,5 +633,17 @@ func TestTransactionServiceBulkDeleteOnlyRemovesDeletedIDsFromIndex(t *testing.T
 		if strings.Contains(req, otherID.String()) {
 			t.Fatalf("other user's transaction was removed from index: %q", req)
 		}
+	}
+}
+
+// 2425 of 17770 is 13.6466%. Rounded to 13.65 first, it would show as 13.7 in Analytics
+// but 13.6 on the dashboard.
+func TestBuildCategoryBreakdown_DoesNotRoundPercentages(t *testing.T) {
+	items := buildCategoryBreakdown(map[string]*categoryAcc{
+		"food": {name: "food", amount: money.FromFloat(2425)},
+	}, 17770)
+
+	if got := fmt.Sprintf("%.1f", items[0].Percentage); got != "13.6" {
+		t.Errorf("percentage shows as %s, want 13.6", got)
 	}
 }

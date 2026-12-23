@@ -142,6 +142,7 @@ func main() {
 	exportSvc := service.NewExportService(mailer, txRepo, userRepo)
 	exportSvc.SetNoteRepository(noteRepo)
 	budgetSvc := service.NewBudgetService(budgetRepo, txRepo, userRepo, refRepo)
+	budgetSvc.SetRecurringLister(recurringRepo)
 	recurringSvc := service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo)
 	recurringSvc.SetSearchService(searchSvc)
 	debtSvc := service.NewDebtService(debtRepo, userRepo, refRepo)
@@ -174,6 +175,7 @@ func main() {
 	authCtrl.SetRichMenuLinker(richMenuLinker)
 	txCtrl := controller.NewTransactionController(txSvc)
 	catCtrl := controller.NewCategoryController(catSvc)
+	reviewCtrl := controller.NewReviewController(service.NewReviewService(txRepo, userRepo, refRepo, merchantRuleSvc, searchSvc))
 	exportCtrl := controller.NewExportController(exportSvc)
 	emailCtrl := controller.NewEmailController(emailSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
@@ -203,6 +205,7 @@ func main() {
 		MerchantRuleCtrl: merchantRuleCtrl,
 		DebtCtrl:         debtCtrl,
 		NoteCtrl:         noteCtrl,
+		ReviewCtrl:       reviewCtrl,
 		LedgerCtrl:       ledgerCtrl,
 	})
 

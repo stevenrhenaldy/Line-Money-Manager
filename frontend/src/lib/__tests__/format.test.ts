@@ -8,6 +8,7 @@ import {
   formatMonthYear,
   formatNumber,
   todayISO,
+  formatDayMonth,
 } from '../format';
 
 describe('formatNumber', () => {
@@ -83,5 +84,17 @@ describe('todayISO', () => {
 
   it('falls back to local date for invalid timezone', () => {
     assert.match(todayISO('Invalid/Timezone_Name'), /^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('formatDayMonth', () => {
+  it('leaves the year out', () => {
+    assert.equal(formatDayMonth('2026-12-31', 'en'), 'December 31');
+    assert.equal(formatDayMonth('2026-12-31', 'en', 'short'), 'Dec 31');
+    assert.equal(formatDayMonth('2026-12-31', 'zh-TW'), '12月31日');
+  });
+
+  it('returns text that is not a date unchanged', () => {
+    assert.equal(formatDayMonth('soon', 'en'), 'soon');
   });
 });

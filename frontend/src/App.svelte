@@ -35,6 +35,7 @@
     | { name: 'edit'; id: string }
     | { name: 'export' }
     | { name: 'invoices' }
+    | { name: 'review' }
     | { name: 'settings'; section: string; editEmail: boolean }
     | { name: 'help' };
 
@@ -67,6 +68,9 @@
     if (clean === '/invoices') {
       return { name: 'invoices' };
     }
+    if (clean === '/review') {
+      return { name: 'review' };
+    }
     if (clean === '/settings') {
       const params = new URLSearchParams(query);
       return {
@@ -97,7 +101,7 @@
   }
 
   /** The navbar item a route belongs to; the add and edit pages stay under their list. */
-  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'noteNew' | 'noteEdit'> {
+  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'noteNew' | 'noteEdit' | 'review'> {
     switch (current.name) {
       case 'debtNew':
       case 'debtEdit':
@@ -105,6 +109,8 @@
       case 'noteNew':
       case 'noteEdit':
         return 'notes';
+      case 'review':
+        return 'dashboard';
       default:
         return current.name;
     }
@@ -120,7 +126,7 @@
   let pageEl = $state<HTMLElement | null>(null);
   const routeName = $derived(route.name);
   /** Pages that are mostly a list; they get the springy pull at their top and bottom. */
-  const isListPage = $derived(['dashboard', 'notes', 'debts', 'invoices'].includes(route.name));
+  const isListPage = $derived(['dashboard', 'notes', 'debts', 'invoices', 'review'].includes(route.name));
 
   const uiLang = $derived(user?.language_code || fallbackLang);
 
@@ -348,6 +354,12 @@
             onUserUpdated={(u) => (user = u)}
             onUnauthorized={handleUnauthorized}
           />
+        {/await}
+      {:else if route.name === 'review'}
+        {#await import('./components/ReviewView.svelte')}
+          <ListSkeleton lang={uiLang} variant="cards" title />
+        {:then { default: ReviewView }}
+          <ReviewView {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'settings'}
         {#await import('./components/SettingsView.svelte')}

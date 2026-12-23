@@ -1,6 +1,10 @@
 package match
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
+)
 
 // companyHints is checked from top to bottom and the first word found wins, so put names that
 // would mislead the general words above them. Write 台, not 臺, and lowercase Latin letters.
@@ -61,6 +65,6 @@ var companyHints = []categoryHint{
 // "鼎王餐飲股份有限公司". It returns "" when the name says nothing about the business.
 func companyCategory(company string) string {
 	// What follows is the branch, whose words are about a place: "誠品生活股份有限公司台北捷運店".
-	name, _, _ := strings.Cut(company, "有限公司")
+	name, _, _ := strings.Cut(company, textutil.CompanySuffix)
 	return hintedCategory(name, companyHints)
 }

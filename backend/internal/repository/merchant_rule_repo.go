@@ -86,6 +86,21 @@ func (r *MerchantRuleRepository) Upsert(
 	return &loaded, nil
 }
 
+// DeleteByKey removes the user's rule for exactly merchantKey, if there is one.
+func (r *MerchantRuleRepository) DeleteByKey(ctx context.Context, userID uuid.UUID, merchantKey string) error {
+	return r.db.WithContext(ctx).
+		Where("user_id = ? AND merchant_key = ?", userID, merchantKey).
+		Delete(&model.MerchantCategoryRule{}).Error
+}
+
+// DeleteLongerKeys removes the user's rules whose key starts with companyKey but goes on, which
+// are rules for single branches of that company.
+func (r *MerchantRuleRepository) DeleteLongerKeys(ctx context.Context, userID uuid.UUID, companyKey string) error {
+	return r.db.WithContext(ctx).
+		Where("user_id = ? AND merchant_key <> ? AND starts_with(merchant_key, ?)", userID, companyKey, companyKey).
+		Delete(&model.MerchantCategoryRule{}).Error
+}
+
 func (r *MerchantRuleRepository) DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("id = ? AND user_id = ?", id, userID).
