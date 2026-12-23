@@ -55,6 +55,7 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'dashboard.showAmounts': 'Show Amounts',
 
     'settings.title': 'Settings',
+    'settings.version': 'Version {version}',
     'settings.preferencesTitle': 'Preferences',
     'settings.languageLabel': 'Language',
     'settings.currencyLabel': 'Currency',
@@ -683,6 +684,7 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'dashboard.showAmounts': '顯示金額',
 
     'settings.title': '設定',
+    'settings.version': '版本 {version}',
     'settings.preferencesTitle': '偏好設定',
     'settings.languageLabel': '語言',
     'settings.currencyLabel': '幣別',
@@ -1310,6 +1312,7 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'dashboard.showAmounts': 'Tampilkan Nominal',
 
     'settings.title': 'Pengaturan',
+    'settings.version': 'Versi {version}',
     'settings.preferencesTitle': 'Preferensi',
     'settings.languageLabel': 'Bahasa',
     'settings.currencyLabel': 'Mata Uang',
