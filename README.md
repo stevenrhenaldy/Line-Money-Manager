@@ -116,7 +116,7 @@ App Container :8080 (Go Gin API + LINE Bot + Svelte dist/)
    docker compose pull
    docker compose up -d
    ```
-   Image tags published by CI: `latest` and `v2-latest` (every `master` push and release), `YYYY-MM-DD`, and the release tag (e.g. `v2.3.0`). Set `APP_IMAGE_TAG` in `.env` to pin a release. If you auto-update containers (e.g. Watchtower on `v2-latest`), pin a release tag before upgrading across a breaking change such as the UUID switch.
+   Image tags published by CI: `latest` and `v2-latest` (the newest release), `YYYY-MM-DD`, and the release tag (e.g. `v2.3.0`). Images are published only for `v2.*` release tags; a push to `master` only runs the tests. Set `APP_IMAGE_TAG` in `.env` to pin a release. If you auto-update containers (e.g. Watchtower on `v2-latest`), pin a release tag before upgrading across a breaking change such as the UUID switch.
    By default, `AUTO_MIGRATE=true` runs embedded SQL migrations and idempotent reference seeding (`SeedAll`) automatically on server startup.
 
 3. **Create & upload the LINE Rich Menus (light and dark):**
@@ -361,4 +361,4 @@ The compose file sets `MEILI_UPGRADE_DB=true`, so a newer Meilisearch upgrades t
 - **Backend unit & race tests:** `make test-unit`
 - **Backend integration tests (requires PostgreSQL & Redis):** `make test-integration`
 - **Frontend typecheck, unit tests & build:** `make frontend-check && make frontend-test && make frontend-build`
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit` (including `govulncheck`), `backend-integration`, `frontend`, and `docker` build checks on pushes and pull requests to `V2`, `master`, and `main`. Pushes to `master` and `v2.*` tags also publish the Docker image to GHCR.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs `backend-unit` (including `govulncheck`), `backend-integration`, `frontend`, and `docker` build checks on pushes and pull requests to `V2`, `master`, and `main`. Only `v2.*` release tags also publish the Docker image to GHCR.
