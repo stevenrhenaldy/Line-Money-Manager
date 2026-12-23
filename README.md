@@ -31,7 +31,7 @@
 - **Lending & Borrowing (IOU):** Log money you lent or borrowed from chat (`lent Alex 500 dinner`, `借出`, `pinjamkan`) or the **Debts** page, grouped by person, with partial payments, due dates, write-offs, swipe actions (right to settle, left to count it as an expense) and a **Remind** button that shares a reminder in LINE.
 - **Amount Calculator:** Type sums like `120+35*2`, with brackets and `%`, straight into the amount field of a transaction or IOU. Phones get an on-screen keypad and PCs a plain field by default; a toggle next to the field switches between them.
 - **Smooth on Phones:** Short motions, placeholder rows while lists load, and lists that stretch and spring back at their edges without showing LINE's white backdrop. All motion turns off when the phone asks for reduced motion.
-- **Safe to Spend:** The dashboard shows how much you can still spend a day this month: what is left of the overall budget, minus the recurring bills still to come.
+- **Safe to Spend:** The dashboard shows how much you can still spend a day this month: what is left of the overall budget, minus the recurring bills still to come. The dashboard keeps its summary cards closed to a line or a bar; tap one for the details, or see them all in Analytics.
 - **Review Page:** Expenses without a clear category are grouped by store, so one tap files them all and teaches the app that store. Every branch of a Taiwanese company counts as one store, and each choice can be undone.
 - **Multiple Ledgers:** Keep separate books (e.g. *Personal* and *Tokyo trip*), each with its own currency, budgets, recurring rules and IOUs. Switch ledgers from the navbar and choose which one LINE chat entries go to.
 - **Notes from Chat:** Start a message with `note`, `nb`, `catatan` or `筆記` to save a note, with `#tags`, multi-line text, an inline **Undo**, and `notes` / `catatanku` to list or search. The **Notes** list opens each note on its own page (like transactions and IOUs) with pin, archive, swipe actions, tag filter, and a **Trash** that keeps deleted notes for 7 days before automatic cleanup.
@@ -44,10 +44,14 @@
 
 ## Screenshots
 
-### Dashboard & Monthly Budgets
+### Dashboard
 | Desktop (Light Mode) | Phone (Dark Mode) |
 | :---: | :---: |
 | <img src="docs/screenshots/dashboard.png" alt="Dashboard on desktop" width="520"> | <img src="docs/screenshots/dashboard-phone.png" alt="Dashboard on a phone" width="260"> |
+
+| Summary Cards Opened | Review Page |
+| :---: | :---: |
+| <img src="docs/screenshots/dashboard-cards-phone.png" alt="Dashboard summary cards opened on a phone" width="260"> | <img src="docs/screenshots/review-phone.png" alt="Review page on a phone" width="260"> |
 
 ### Analytics (Light & Dark Mode)
 | Light Mode | Dark Mode |

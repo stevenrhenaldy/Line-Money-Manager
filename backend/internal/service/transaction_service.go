@@ -468,7 +468,8 @@ func buildCategoryBreakdown(accMap map[string]*categoryAcc, total float64) []dto
 		amt := entry.amount.Float64()
 		var pct float64
 		if total > 0 {
-			pct = round2(amt / total * 100)
+			// Not rounded: rounding again for display could turn 13.6 into 13.7.
+			pct = amt / total * 100
 		}
 		items = append(items, dto.CategoryBreakdownItem{
 			CategoryID:   entry.categoryID,

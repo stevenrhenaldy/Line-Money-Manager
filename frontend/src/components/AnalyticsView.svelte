@@ -23,6 +23,7 @@
   import ShareAnalyticsModal from './analytics/ShareAnalyticsModal.svelte';
   import BudgetStatusCard from './BudgetStatusCard.svelte';
   import MonthNav from './MonthNav.svelte';
+  import SafeToSpendCard from './SafeToSpendCard.svelte';
   import SpendingBreakdown, { type BreakdownEntry } from './SpendingBreakdown.svelte';
   import TrendChart from './TrendChart.svelte';
 
@@ -235,6 +236,10 @@
     {lang}
     allowToggle={true}
   />
+
+  {#if analyticsData.is_current_month && budgetsData}
+    <SafeToSpendCard budgets={budgetsData} {lang} />
+  {/if}
 
   <BudgetStatusCard
     budgets={budgetsData}

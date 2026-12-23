@@ -2,6 +2,8 @@
   import { slide } from 'svelte/transition';
   import { t } from '../../lib/i18n';
   import { motionMs } from '../../lib/motion';
+  import { readPanelOpen, savePanelOpen } from '../../lib/panelState';
+  import CollapseChevron from '../CollapseChevron.svelte';
 
   interface CategoryOption {
     value: string;
@@ -48,19 +50,10 @@
   const OPEN_STORAGE_KEY = 'lmm_dashboard_filters_open';
   const DESKTOP_QUERY = '(min-width: 1024px)';
 
-  function readInitialOpen(): boolean {
-    try {
-      const stored = sessionStorage.getItem(OPEN_STORAGE_KEY);
-      if (stored === '1') return true;
-      if (stored === '0') return false;
-    } catch {
-      // sessionStorage can be unavailable (private mode); fall back to the viewport default.
-    }
+  let expanded = $state(
     // Collapsed by default on phones, expanded on desktop.
-    return window.matchMedia(DESKTOP_QUERY).matches;
-  }
-
-  let expanded = $state(readInitialOpen());
+    readPanelOpen(OPEN_STORAGE_KEY, window.matchMedia(DESKTOP_QUERY).matches),
+  );
 
   /** Non-tag filters that the collapsed panel hides; the tag row stays visible, so it is not counted. */
   const activeCount = $derived(
@@ -78,16 +71,12 @@
   });
 
   $effect(() => {
-    try {
-      sessionStorage.setItem(OPEN_STORAGE_KEY, expanded ? '1' : '0');
-    } catch {
-      // Ignore storage failures; the state still works for this render.
-    }
+    savePanelOpen(OPEN_STORAGE_KEY, expanded);
   });
 </script>
 
 <div class="card bg-base-100 shadow-sm mb-4">
-  <div class="p-2 sm:p-4">
+  <div class="p-2">
     <button
       id="toggle-filters-btn"
       type="button"
@@ -114,26 +103,13 @@
           <span class="badge badge-primary badge-sm rounded-full shrink-0">{activeCount}</span>
         {/if}
       </span>
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="12"
-        height="12"
-        fill="currentColor"
-        viewBox="0 0 16 16"
-        aria-hidden="true"
-        class="shrink-0 opacity-60 transition-transform duration-150 motion-reduce:transition-none {expanded ? 'rotate-180' : ''}"
-      >
-        <path
-          fill-rule="evenodd"
-          d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708"
-        />
-      </svg>
+      <CollapseChevron open={expanded} />
     </button>
 
     {#if expanded}
       <div
         id={PANEL_ID}
-        class="mt-2"
+        class="mt-2 sm:px-2"
         transition:slide={{ duration: motionMs() }}
       >
         <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">

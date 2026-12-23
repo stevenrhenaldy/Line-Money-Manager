@@ -38,9 +38,9 @@
   import BulkActionBar from './dashboard/BulkActionBar.svelte';
   import DashboardFilterBar from './dashboard/DashboardFilterBar.svelte';
   import ReviewBanner from './dashboard/ReviewBanner.svelte';
-  import SafeToSpendCard from './dashboard/SafeToSpendCard.svelte';
   import MonthNav from './MonthNav.svelte';
   import TransactionDayList from './dashboard/TransactionDayList.svelte';
+  import SafeToSpendCard from './SafeToSpendCard.svelte';
   import SpendingBreakdown from './SpendingBreakdown.svelte';
 
   const UNCATEGORIZED_FILTER_KEY = '__uncategorized__';
@@ -752,19 +752,14 @@
   <!-- The spending breakdown's place. -->
   <div class="card motion-late bg-base-100 shadow-sm mb-4 gap-3 p-4" aria-hidden="true">
     <div class="skeleton h-4 w-36"></div>
-    <div class="skeleton h-3 w-full"></div>
-    <div class="skeleton h-3 w-2/5"></div>
-    <div class="skeleton h-3 w-1/3"></div>
+    <div class="skeleton h-2 w-full"></div>
+    <div class="skeleton h-3 w-3/5"></div>
   </div>
   <ListSkeleton {lang} variant="groups" />
 {:else if data}
   <div class="motion-fade">
     {#if isCurrentMonth && budgetsData}
-      <SafeToSpendCard budgets={budgetsData} {lang} {hideAmounts} />
-    {/if}
-
-    {#if reviewCount > 0}
-      <ReviewBanner {lang} count={reviewCount} />
+      <SafeToSpendCard budgets={budgetsData} {lang} {hideAmounts} compact />
     {/if}
 
     <BudgetStatusCard
@@ -772,6 +767,7 @@
       {lang}
       hideAmounts={hideAmounts}
       showManageLink={true}
+      compact
     />
 
     <SpendingBreakdown
@@ -780,7 +776,12 @@
       decimals={decimals}
       {lang}
       {hideAmounts}
+      compact
     />
+
+    {#if reviewCount > 0}
+      <ReviewBanner {lang} count={reviewCount} />
+    {/if}
 
     <DashboardFilterBar
       {lang}
