@@ -222,11 +222,13 @@ flowchart TD
     Tier -->|"Carrier CSV"| Extracted
 
     Extracted --> L1{"Level 1: Item Keywords?"}
-    L1 -->|"User category/alias or built-in item hint (e.g. 拿鐵 -> Food, USB -> Shopping)"| Matched["Assigned Category"]
+    L1 -->|"User category/alias or built-in item words, most items win (e.g. 拿鐵 -> Food, USB -> Shopping)"| Matched["Assigned Category"]
     L1 -->|"No strong item match"| L2{"Level 2: Learned User Rule?"}
     L2 -->|"Exact tax:<8-digit 統編>"| Matched
     L2 -->|"Exact merchant or longest substring"| Matched
-    L2 -->|"No rule"| L3["Level 3: Fuzzy Matcher -> other expense fallback"] --> Matched
+    L2 -->|"No rule"| L3{"Level 3: Fuzzy Matcher?"}
+    L3 -->|"Match"| Matched
+    L3 -->|"No match"| L4["Level 4: Taiwanese company name (e.g. 餐飲 -> Food), else other expense"] --> Matched
 
     Matched --> Recat{"User recategorizes?"}
     Recat -->|"Yes (Expense)"| Learn["Upsert merchant_category_rules (hit_count++)"]

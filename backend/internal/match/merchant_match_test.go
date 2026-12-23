@@ -76,7 +76,31 @@ func TestMatchExpenseCategoryWithRules_TwoLevelPriority(t *testing.T) {
 		}
 	})
 
-	t.Run("level 4 falls back to other expense when nothing matches", func(t *testing.T) {
+	t.Run("level 4 company name used when nothing else matches", func(t *testing.T) {
+		got := MatchExpenseCategoryWithRules(ExpenseCategorizeInput{
+			Merchant: "鼎王餐飲股份有限公司台中分公司",
+			Items:    []string{"雜項"},
+		}, cats, rules)
+		if got == nil || got.Name != "food" {
+			t.Fatalf("got %+v, want food", got)
+		}
+	})
+
+	t.Run("items, learned rules and suggestions all beat the company name", func(t *testing.T) {
+		const merchant = "鼎王餐飲股份有限公司"
+		learned := []MerchantRuleLookup{{MerchantKey: "鼎王餐飲", CategoryID: testutil.UUID(3)}}
+		for want, in := range map[string]ExpenseCategorizeInput{
+			"shopping":  {Merchant: merchant, Items: []string{"雨傘"}},
+			"bills":     {Merchant: merchant},
+			"transport": {Merchant: "美味餐飲有限公司", SuggestedCategory: "transport"},
+		} {
+			if got := MatchExpenseCategoryWithRules(in, cats, learned); got == nil || got.Name != want {
+				t.Errorf("%+v = %+v, want %s", in, got, want)
+			}
+		}
+	})
+
+	t.Run("level 5 falls back to other expense when nothing matches", func(t *testing.T) {
 		got := MatchExpenseCategoryWithRules(ExpenseCategorizeInput{
 			Merchant: "未知商店",
 			Items:    []string{"雜項"},
