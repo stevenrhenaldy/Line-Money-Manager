@@ -10,6 +10,7 @@
     getBudgets,
     getCategories,
     getMonthlyTransactions,
+    getReview,
     searchTransactions,
   } from '../lib/api';
   import {
@@ -36,6 +37,8 @@
   import CarrierBarcodeCard from './CarrierBarcodeCard.svelte';
   import BulkActionBar from './dashboard/BulkActionBar.svelte';
   import DashboardFilterBar from './dashboard/DashboardFilterBar.svelte';
+  import ReviewBanner from './dashboard/ReviewBanner.svelte';
+  import SafeToSpendCard from './dashboard/SafeToSpendCard.svelte';
   import MonthNav from './MonthNav.svelte';
   import TransactionDayList from './dashboard/TransactionDayList.svelte';
   import SpendingBreakdown from './SpendingBreakdown.svelte';
@@ -69,6 +72,7 @@
   let errorMessage = $state('');
   let data = $state<MonthlyTransactionsResponse | null>(null);
   let budgetsData = $state<BudgetStatusResponse | null>(null);
+  let reviewCount = $state(0);
 
   let searchQuery = $state('');
   let filterType = $state<'all' | 'expense' | 'income'>('all');
@@ -96,6 +100,9 @@
   }
 
   const lang = $derived(user.language_code);
+  const isCurrentMonth = $derived(
+    todayISO(user.timezone).startsWith(`${year}-${String(month).padStart(2, '0')}`),
+  );
   const monthLabel = $derived(formatMonthYear(year, month, lang));
 
   /** Formats a summary amount, or dots while amounts are hidden. */
@@ -376,6 +383,18 @@
   let requestSeq = 0;
   let searchSeq = 0;
 
+  /** Waits for data the page can do without: null when it fails to load. */
+  async function optional<T>(request: Promise<T>): Promise<T | null> {
+    try {
+      return await request;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        throw err;
+      }
+      return null;
+    }
+  }
+
   async function loadTransactions(targetYear: number, targetMonth: number): Promise<void> {
     const seq = ++requestSeq;
     loading = true;
@@ -383,20 +402,17 @@
     liffFeedback = null;
 
     try {
-      const [result, budgetsResult] = await Promise.all([
+      const [result, budgetsResult, reviewResult] = await Promise.all([
         getMonthlyTransactions(targetYear, targetMonth),
-        getBudgets(targetYear, targetMonth).catch((err) => {
-          if (err instanceof ApiError && err.status === 401) {
-            throw err;
-          }
-          return null;
-        }),
+        optional(getBudgets(targetYear, targetMonth)),
+        optional(getReview()),
       ]);
       if (seq !== requestSeq) {
         return;
       }
       data = result;
       budgetsData = budgetsResult;
+      reviewCount = reviewResult?.count ?? 0;
       if (filterCategory) {
         const stillExists = result.days.some((d) =>
           d.items.some((item) => (item.category_name || UNCATEGORIZED_FILTER_KEY) === filterCategory),
@@ -743,6 +759,14 @@
   <ListSkeleton {lang} variant="groups" />
 {:else if data}
   <div class="motion-fade">
+    {#if isCurrentMonth && budgetsData}
+      <SafeToSpendCard budgets={budgetsData} {lang} {hideAmounts} />
+    {/if}
+
+    {#if reviewCount > 0}
+      <ReviewBanner {lang} count={reviewCount} />
+    {/if}
+
     <BudgetStatusCard
       budgets={budgetsData}
       {lang}

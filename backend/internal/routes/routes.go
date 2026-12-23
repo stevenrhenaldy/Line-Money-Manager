@@ -42,6 +42,7 @@ type Dependencies struct {
 	DebtCtrl         *controller.DebtController
 	LedgerCtrl       *controller.LedgerController
 	NoteCtrl         *controller.NoteController
+	ReviewCtrl       *controller.ReviewController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -150,6 +151,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					middleware.RateLimit(deps.Cache, "transactions_bulk_delete", 20, time.Minute, middleware.KeyByUserOrIP),
 					deps.TxCtrl.BulkDelete,
 				)
+				if deps.ReviewCtrl != nil {
+					reviewLimit := middleware.RateLimit(deps.Cache, "transactions_review", 60, time.Minute, middleware.KeyByUserOrIP)
+					jsonProtected.GET("/transactions/review", deps.ReviewCtrl.List)
+					jsonProtected.POST("/transactions/review", reviewLimit, deps.ReviewCtrl.Apply)
+					jsonProtected.POST("/transactions/review/undo", reviewLimit, deps.ReviewCtrl.Undo)
+				}
 				jsonProtected.GET("/transactions/:id", deps.TxCtrl.Show)
 				jsonProtected.PUT("/transactions/:id", deps.TxCtrl.Update)
 				jsonProtected.DELETE("/transactions/:id", deps.TxCtrl.Delete)

@@ -93,13 +93,36 @@ func (r *TransactionRepository) ListCompletedByDateRangeAndTag(ctx context.Conte
 	return items, err
 }
 
+// BulkUpdateCategory sets a category the user chose on their completed transactions among ids.
 func (r *TransactionRepository) BulkUpdateCategory(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, categoryID uuid.UUID, txType model.TransactionType) (int64, []model.Transaction, error) {
+	return r.bulkSetCategory(ctx, userID, ids, categoryID, txType, true)
+}
+
+// ReopenReview puts expenses back on the review list, in the given category.
+func (r *TransactionRepository) ReopenReview(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, categoryID uuid.UUID) (int64, []model.Transaction, error) {
+	return r.bulkSetCategory(ctx, userID, ids, categoryID, model.TypeExpense, false)
+}
+
+// ListToReview returns the ledger's newest expenses that the app left in otherCategoryID, or
+// without a category, and the user has not looked at.
+func (r *TransactionRepository) ListToReview(ctx context.Context, userID, ledgerID, otherCategoryID uuid.UUID, limit int) ([]model.Transaction, error) {
+	var items []model.Transaction
+	err := r.db.WithContext(ctx).
+		Where("user_id = ? AND ledger_id = ? AND type = ? AND step >= ? AND NOT reviewed", userID, ledgerID, model.TypeExpense, model.StepCompleteGuided).
+		Where("category_id = ? OR category_id IS NULL", otherCategoryID).
+		Order("date DESC, created_at DESC, id DESC").
+		Limit(limit).
+		Find(&items).Error
+	return items, err
+}
+
+func (r *TransactionRepository) bulkSetCategory(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, categoryID uuid.UUID, txType model.TransactionType, reviewed bool) (int64, []model.Transaction, error) {
 	var affected int64
 	var updated []model.Transaction
 	err := r.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		res := dbTx.Model(&model.Transaction{}).
 			Where("user_id = ? AND id IN ? AND type = ? AND step >= ?", userID, ids, txType, model.StepCompleteGuided).
-			Update("category_id", categoryID)
+			Updates(map[string]any{"category_id": categoryID, "reviewed": reviewed})
 		if res.Error != nil {
 			return res.Error
 		}

@@ -272,6 +272,46 @@ export interface BudgetStatusResponse {
   currency_decimals: number;
   overall: BudgetStatusItem | null;
   categories: BudgetStatusItem[];
+  /** Only for the current month, and only with an overall budget. */
+  safe_to_spend: SafeToSpend | null;
+}
+
+export interface SafeToSpend {
+  upcoming_bills: number;
+  /** Negative when the bills no longer fit in the budget. */
+  amount: number;
+  per_day: number;
+  /** Includes today. */
+  days_left: number;
+}
+
+/** One store with expenses to review; without a merchant it is a single expense. */
+export interface ReviewGroup {
+  merchant: string;
+  note: string;
+  total: number;
+  last_date: string;
+  ids: string[];
+}
+
+export interface ReviewResponse {
+  currency_symbol: string;
+  currency_decimals: number;
+  other_category_id: string;
+  count: number;
+  groups: ReviewGroup[];
+}
+
+/** What the server needs to take back one review choice. */
+export interface ReviewUndo {
+  ids: string[];
+  merchant: string;
+  previous_category_id: string | null;
+}
+
+export interface ApplyReviewResponse {
+  affected: number;
+  undo: ReviewUndo;
 }
 
 export interface UpsertBudgetPayload {

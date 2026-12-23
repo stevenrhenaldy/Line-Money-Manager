@@ -43,6 +43,15 @@ export function formatMonthYear(year: number, month: number, langCode = 'en'): s
   }).format(date);
 }
 
+/** Day and month of an ISO date without the year, e.g. "December 31" or "Dec 31". */
+export function formatDayMonth(dateStr: string, langCode = 'en', month: 'long' | 'short' = 'long'): string {
+  const date = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return dateStr;
+  }
+  return new Intl.DateTimeFormat(resolveLocale(langCode), { month, day: 'numeric' }).format(date);
+}
+
 /** Short month name (e.g. "Jan", "1月", "Jan") for the month picker. */
 export function formatMonthShort(month: number, langCode = 'en'): string {
   return new Intl.DateTimeFormat(resolveLocale(langCode), { month: 'short' }).format(

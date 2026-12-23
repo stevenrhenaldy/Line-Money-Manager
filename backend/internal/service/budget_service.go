@@ -42,11 +42,16 @@ type budgetCategoryFinder interface {
 	FindCategoryByID(ctx context.Context, id uuid.UUID) (*model.Category, error)
 }
 
+type budgetRecurringLister interface {
+	ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID) ([]model.RecurringTransaction, error)
+}
+
 type BudgetService struct {
-	budgetRepo budgetRepository
-	txRepo     budgetTxRepository
-	userRepo   userFinder
-	refRepo    budgetCategoryFinder
+	recurringLister budgetRecurringLister
+	budgetRepo      budgetRepository
+	txRepo          budgetTxRepository
+	userRepo        userFinder
+	refRepo         budgetCategoryFinder
 }
 
 func NewBudgetService(
@@ -71,6 +76,11 @@ func NewBudgetService(
 	return svc
 }
 
+// SetRecurringLister lets GetStatus subtract the bills still to come from what is safe to spend.
+func (s *BudgetService) SetRecurringLister(lister budgetRecurringLister) {
+	s.recurringLister = lister
+}
+
 func newBudgetServiceWithDeps(
 	budgetRepo budgetRepository,
 	txRepo budgetTxRepository,
@@ -90,7 +100,21 @@ func (s *BudgetService) GetStatus(ctx context.Context, userID uuid.UUID, year, m
 	if err != nil {
 		return nil, err
 	}
-	return s.statusFor(ctx, user, year, month)
+	status, err := s.statusFor(ctx, user, year, month)
+	if err != nil {
+		return nil, err
+	}
+
+	today := dateOnly(user.Now())
+	if status.Overall == nil || s.recurringLister == nil || status.Year != today.Year() || status.Month != int(today.Month()) {
+		return status, nil
+	}
+	rules, err := s.recurringLister.ListByLedger(ctx, user.ID, user.LedgerID())
+	if err != nil {
+		return nil, err
+	}
+	status.SafeToSpend = safeToSpend(status.Overall.Remaining, rules, today, status.CurrencyDecimals)
+	return status, nil
 }
 
 // statusFor reports budget use in the user's active ledger (the LINE ledger for the LINE

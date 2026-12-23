@@ -680,6 +680,7 @@ func (s *TransactionService) Create(ctx context.Context, userID uuid.UUID, req d
 		Date:       &parsedDate,
 		Note:       req.Note,
 		Tags:       datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),
+		Reviewed:   true,
 		Step:       model.StepCompleteQuick,
 	}
 	if inv := strings.ToUpper(strings.TrimSpace(req.InvoiceNumber)); inv != "" {
@@ -726,6 +727,7 @@ func (s *TransactionService) UpdateOwned(ctx context.Context, userID, txID uuid.
 		"type":        req.Type,
 		"date":        parsedDate,
 		"category_id": req.CategoryID,
+		"reviewed":    true,
 		"amount":      round2(req.Amount),
 		"note":        req.Note,
 		"tags":        datatypes.JSON(textutil.EncodeTagsJSON(textutil.MergeTags(req.Tags, req.Note))),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +78,22 @@ func (f *fakeMerchantRuleRepo) DeleteByIDAndUser(_ context.Context, id, userID u
 		}
 	}
 	return 0, nil
+}
+
+func (f *fakeMerchantRuleRepo) DeleteByKey(_ context.Context, userID uuid.UUID, key string) error {
+	if r, ok := f.rules[key]; ok && r.UserID == userID {
+		delete(f.rules, key)
+	}
+	return nil
+}
+
+func (f *fakeMerchantRuleRepo) DeleteLongerKeys(_ context.Context, userID uuid.UUID, companyKey string) error {
+	for key, r := range f.rules {
+		if r.UserID == userID && key != companyKey && strings.HasPrefix(key, companyKey) {
+			delete(f.rules, key)
+		}
+	}
+	return nil
 }
 
 type fakeRuleCatFinder struct {
@@ -188,5 +205,32 @@ func TestMerchantRuleServiceLimit(t *testing.T) {
 	}
 	if len(repo.rules) != MaxMerchantRulesPerUser {
 		t.Fatalf("rules = %d, want %d", len(repo.rules), MaxMerchantRulesPerUser)
+	}
+}
+
+func TestMerchantRuleServiceLearnsWholeCompany(t *testing.T) {
+	ctx := context.Background()
+	userID, food, shopping := testutil.UUID(1), testutil.UUID(1), testutil.UUID(2)
+	const (
+		company = "統一超商股份有限公司"
+		branch  = company + "新竹市第一五七分公司"
+	)
+	repo := &fakeMerchantRuleRepo{}
+	// A rule learned before branches were ignored.
+	if _, err := repo.Upsert(ctx, userID, branch, branch, food); err != nil {
+		t.Fatal(err)
+	}
+	svc := &MerchantRuleService{repo: repo}
+
+	svc.LearnBestEffort(ctx, userID, company+"台北分公司", shopping)
+	if len(repo.rules) != 1 || repo.rules[company].CategoryID != shopping {
+		t.Fatalf("expected one rule for the company, got %+v", repo.rules)
+	}
+
+	if err := svc.Forget(ctx, userID, branch); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.rules) != 0 {
+		t.Fatalf("expected the company to be forgotten, got %+v", repo.rules)
 	}
 }

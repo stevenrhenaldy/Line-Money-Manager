@@ -245,6 +245,42 @@ type BulkRecategorizeRequest struct {
 	CategoryID uuid.UUID   `json:"category_id" binding:"required,gt=0"`
 }
 
+// ReviewGroup is one store with expenses to review. Merchant is empty when the note names none;
+// such a group holds a single expense.
+type ReviewGroup struct {
+	Merchant string      `json:"merchant"`
+	Note     string      `json:"note"`
+	Total    float64     `json:"total"`
+	LastDate string      `json:"last_date"`
+	IDs      []uuid.UUID `json:"ids"`
+}
+
+type ReviewResponse struct {
+	CurrencySymbol   string        `json:"currency_symbol"`
+	CurrencyDecimals int           `json:"currency_decimals"`
+	OtherCategoryID  uuid.UUID     `json:"other_category_id"`
+	Count            int           `json:"count"`
+	Groups           []ReviewGroup `json:"groups"`
+}
+
+type ApplyReviewRequest struct {
+	IDs        []uuid.UUID `json:"ids" binding:"required,min=1,max=500,dive,gt=0"`
+	CategoryID uuid.UUID   `json:"category_id" binding:"required,gt=0"`
+}
+
+// ReviewUndo is what the app needs to take back one review choice.
+type ReviewUndo struct {
+	IDs      []uuid.UUID `json:"ids" binding:"required,min=1,max=500,dive,gt=0"`
+	Merchant string      `json:"merchant" binding:"max=128"`
+	// PreviousCategoryID is the category learned for the merchant before, if any.
+	PreviousCategoryID *uuid.UUID `json:"previous_category_id"`
+}
+
+type ApplyReviewResponse struct {
+	Affected int64      `json:"affected"`
+	Undo     ReviewUndo `json:"undo"`
+}
+
 type BulkDeleteRequest struct {
 	IDs []uuid.UUID `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
 }
@@ -334,6 +370,19 @@ type BudgetStatusResponse struct {
 	CurrencyDecimals int                `json:"currency_decimals"`
 	Overall          *BudgetStatusItem  `json:"overall"`
 	Categories       []BudgetStatusItem `json:"categories"`
+	// SafeToSpend is set for the current month when there is an overall budget.
+	SafeToSpend *SafeToSpend `json:"safe_to_spend"`
+}
+
+// SafeToSpend is what is left of the overall budget after the bills still to come this month.
+type SafeToSpend struct {
+	UpcomingBills float64 `json:"upcoming_bills"`
+	// Amount is negative when the bills no longer fit in the budget.
+	Amount float64 `json:"amount"`
+	// PerDay is Amount spread over DaysLeft, rounded down; 0 when Amount is negative.
+	PerDay float64 `json:"per_day"`
+	// DaysLeft includes today.
+	DaysLeft int `json:"days_left"`
 }
 
 type UpsertBudgetRequest struct {

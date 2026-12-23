@@ -573,6 +573,7 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		}
 		if err := s.txRepo.UpdateFields(ctx, running.ID, map[string]any{
 			"category_id": catID,
+			"reviewed":    true,
 			"step":        model.StepEnterAmount,
 		}); err != nil {
 			return err
@@ -1115,6 +1116,7 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 		Amount:     draft.Amount,
 		Date:       &parsedDate,
 		Note:       draft.Note,
+		Reviewed:   draft.CategoryChanged,
 		Step:       model.StepCompleteQuick,
 	}
 	if draft.InvoiceNumber != "" {

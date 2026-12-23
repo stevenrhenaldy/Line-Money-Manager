@@ -261,9 +261,11 @@ type Transaction struct {
 	Note          string          `gorm:"type:text;not null;default:''" json:"note"`
 	Tags          datatypes.JSON  `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
 	InvoiceNumber *string         `gorm:"size:16" json:"invoice_number,omitempty"`
-	Step          int16           `gorm:"type:smallint;not null;default:0" json:"step"`
-	CreatedAt     time.Time       `json:"created_at"`
-	UpdatedAt     time.Time       `json:"updated_at"`
+	// Reviewed is true when the user chose the category, false when the app guessed it.
+	Reviewed  bool      `gorm:"not null;default:false" json:"-"`
+	Step      int16     `gorm:"type:smallint;not null;default:0" json:"step"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func (t *Transaction) TagList() []string {

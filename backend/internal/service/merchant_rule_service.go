@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/google/uuid"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
@@ -29,6 +30,8 @@ type merchantRuleRepository interface {
 	ExistsByUserAndKey(ctx context.Context, userID uuid.UUID, merchantKey string) (bool, error)
 	Upsert(ctx context.Context, userID uuid.UUID, merchantKey, displayPattern string, categoryID uuid.UUID) (*model.MerchantCategoryRule, error)
 	DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error)
+	DeleteByKey(ctx context.Context, userID uuid.UUID, merchantKey string) error
+	DeleteLongerKeys(ctx context.Context, userID uuid.UUID, companyKey string) error
 }
 
 type MerchantRuleService struct {
@@ -140,12 +143,14 @@ func (s *MerchantRuleService) ensureRuleCapacity(ctx context.Context, userID uui
 }
 
 // LearnBestEffort stores or updates a user merchant rule without failing the caller on error.
-// Learning a new rule at the per-user limit is skipped silently.
+// Learning a new rule at the per-user limit is skipped silently. A Taiwanese company is learned
+// as a whole: what is learned at one branch counts for all of them.
 func (s *MerchantRuleService) LearnBestEffort(ctx context.Context, userID uuid.UUID, rawPattern string, categoryID uuid.UUID) {
 	if s == nil || s.repo == nil || userID == uuid.Nil || categoryID == uuid.Nil {
 		return
 	}
-	key, display := textutil.NormalizeMerchantKey(rawPattern)
+	company := textutil.CompanyName(rawPattern)
+	key, display := textutil.NormalizeMerchantKey(company)
 	if key == "" {
 		return
 	}
@@ -157,7 +162,23 @@ func (s *MerchantRuleService) LearnBestEffort(ctx context.Context, userID uuid.U
 	}
 	if _, err := s.repo.Upsert(ctx, userID, key, display, categoryID); err != nil {
 		slog.Warn("failed to learn merchant rule", "user_id", userID, "merchant_key", key, "error", err)
+		return
 	}
+	// Older rules for one branch would win over the new one for the company.
+	if strings.HasSuffix(key, textutil.CompanySuffix) {
+		if err := s.repo.DeleteLongerKeys(ctx, userID, key); err != nil {
+			slog.Warn("failed to replace branch rules", "user_id", userID, "merchant_key", key, "error", err)
+		}
+	}
+}
+
+// Forget removes what LearnBestEffort learned for a merchant.
+func (s *MerchantRuleService) Forget(ctx context.Context, userID uuid.UUID, rawPattern string) error {
+	key, _ := textutil.NormalizeMerchantKey(textutil.CompanyName(rawPattern))
+	if key == "" {
+		return nil
+	}
+	return s.repo.DeleteByKey(ctx, userID, key)
 }
 
 func toMerchantRuleItem(r model.MerchantCategoryRule) dto.MerchantRuleItem {
