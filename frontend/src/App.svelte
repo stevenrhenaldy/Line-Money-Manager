@@ -27,6 +27,7 @@
     | { name: 'analytics' }
     | { name: 'debts' }
     | { name: 'debtNew'; query: string }
+    | { name: 'debtSplit' }
     | { name: 'debtEdit'; id: string }
     | { name: 'notes'; tab: NoteView }
     | { name: 'noteNew' }
@@ -82,6 +83,9 @@
     if (clean === '/help') {
       return { name: 'help' };
     }
+    if (clean === '/debts/split') {
+      return { name: 'debtSplit' };
+    }
     if (clean === '/debts/new') {
       return { name: 'debtNew', query };
     }
@@ -101,10 +105,11 @@
   }
 
   /** The navbar item a route belongs to; the add and edit pages stay under their list. */
-  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'noteNew' | 'noteEdit' | 'review'> {
+  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'debtSplit' | 'noteNew' | 'noteEdit' | 'review'> {
     switch (current.name) {
       case 'debtNew':
       case 'debtEdit':
+      case 'debtSplit':
         return 'debts';
       case 'noteNew':
       case 'noteEdit':
@@ -310,6 +315,16 @@
             noteId={route.name === 'noteEdit' ? route.id : undefined}
             onUnauthorized={handleUnauthorized}
           />
+        {/await}
+      {:else if route.name === 'debtSplit'}
+        {#await import('./components/SplitBillForm.svelte')}
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
+          </div>
+        {:then { default: SplitBillForm }}
+          <SplitBillForm {user} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
         {#await import('./components/DebtForm.svelte')}

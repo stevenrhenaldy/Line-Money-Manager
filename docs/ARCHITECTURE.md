@@ -156,6 +156,7 @@ erDiagram
         numeric paid_amount
         date due_date
         varchar status "open | partial | settled"
+        uuid split_transaction_id FK "nullable, set for a split bill"
     }
 
     debt_payments {
@@ -243,6 +244,7 @@ flowchart TD
 - **Onboarding Wizard:** Language → Currency → Timezone → sends `!help` command guide automatically upon completion.
 - **Account Lifecycle:** Unfollowing the bot preserves user data (re-following restores immediately); permanent account deletion is explicitly initiated inside LIFF **Settings → Account** (`DELETE /api/v1/auth/me` with GitHub-style `DELETE` confirmation).
 - **Notes & IOUs from Chat:** Messages starting with a note word (`note`, `catatan`, `筆記`, …) become notes; `lent` / `borrowed` / `paid` / `settled` messages update the IOU ledger. Neither ever creates a transaction.
+- **Split a Bill from Chat:** `split` / `patungan` / `分帳` messages (`split_parser.go`) save the user's share as an expense and one IOU per other person, in one database transaction. A name can be followed by an amount; the user and everyone without one share the rest equally. The IOUs keep the expense in `debts.split_transaction_id`, so one Undo removes them together; it is refused once someone has paid. An unclear message gets a hint, never a guess.
 - **Ledger Routing:** Chat entries go to the user's LINE ledger (`users.line_ledger_id`), which can differ from the ledger open in the web app.
 - **Postback IDs:** Buttons on Flex messages (Undo, IOU actions) carry UUIDs; cards sent before the UUID switch carry old numbers and are treated as not found.
 - **Inline Budget Alerts:** When a logged expense brings a category or overall monthly budget to `>= 80%` (warning) or `>= 100%` (exceeded), the warning is appended inline to the transaction confirmation Flex message.
@@ -291,6 +293,7 @@ flowchart TD
 | `POST /api/v1/ledgers/:id/activate` | Switch the ledger shown in the web app |
 | `POST /api/v1/ledgers/:id/line-default` | Choose the ledger LINE chat entries go to |
 | `GET / POST /api/v1/debts`, `GET / PUT / DELETE /api/v1/debts/:id` | IOU ledger grouped by person, with owed/owing totals |
+| `POST /api/v1/debts/split`, `DELETE /api/v1/debts/split/:id` | Split a paid bill into an expense and IOUs (at most 20 people), and undo it by the expense's ID |
 | `POST /api/v1/debts/:id/payments`, `POST /api/v1/debts/:id/write-off` | Record a (partial) payment, or settle the rest and record it as an expense in one database transaction (lent: write-off, borrowed: repaid) |
 | `GET / POST /api/v1/notes`, `GET / PUT / DELETE /api/v1/notes/:id` | Notes with `view=active\|archived\|trash`, search, tag filter and cursor paging; delete moves to Trash |
 | `POST /api/v1/notes/:id/archive \| unarchive \| restore`, `DELETE /api/v1/notes/:id/permanent`, `DELETE /api/v1/notes/trash` | Archive, restore and permanent delete |
@@ -326,7 +329,7 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
 - **Hash Routing (`frontend/src/App.svelte`):** Record routes match UUIDs with the shared pattern in `lib/ids.ts`.
   - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Share / Send to Chat (inside LINE only), `SafeToSpendCard` (current month), Budget & Spending Breakdown (these and `SafeToSpendCard` are `compact` here: closed until tapped, with full versions in Analytics), `ReviewBanner` (when there is something to review), `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
   - `#/transactions/new` & `#/transactions/:id` — `TransactionForm.svelte` + `ReceiptScannerCard.svelte` + `#tag` chips. Amounts use `amount/AmountField.svelte`, which works out sums (`+ - * /`, brackets, `%`) with `lib/amountMath.ts` and offers `AmountKeypad.svelte` on phones.
-  - `#/debts`, `#/debts/new`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe right to settle, left to settle and count it as an expense, via `SwipeRow.svelte`) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share).
+  - `#/debts`, `#/debts/new`, `#/debts/split`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe right to settle, left to settle and count it as an expense, via `SwipeRow.svelte`) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share). `SplitBillForm.svelte` splits a bill.
   - `#/notes`, `#/notes/new`, `#/notes/:id` — `NotesView.svelte` (Notes/Archive/Trash tabs, search, tag filter, LINE-style swipe actions via `SwipeRow.svelte`) and `NoteForm.svelte`.
   - `#/analytics` — `AnalyticsView.svelte`: KPI cards, daily/cumulative/weekday SVG charts, activity heatmap, and a shareable summary card (`ShareAnalyticsModal`, inside LINE only).
   - `#/invoices` — `InvoicesView.svelte`: `CarrierBarcodeCard` (zero-dependency **Code 39 SVG** on pure `#ffffff` scanning surface + tap-to-enlarge modal), Carrier CSV import, official MOF draw auto-fetch + countdown, and prize checker.

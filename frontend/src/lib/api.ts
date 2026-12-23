@@ -36,6 +36,8 @@ import type {
   ReviewResponse,
   ReviewUndo,
   RecordDebtPaymentPayload,
+  SplitBillPayload,
+  SplitBillResponse,
   UpdateDebtPayload,
   UpdateLedgerPayload,
   RecurringTransactionItem,
@@ -594,6 +596,18 @@ export function createDebt(payload: CreateDebtPayload): Promise<DebtItem> {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function splitBill(payload: SplitBillPayload): Promise<SplitBillResponse> {
+  return request<SplitBillResponse>('/api/v1/debts/split', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Deletes the expense and the IOUs of a split. Refused once someone has paid. */
+export async function undoSplit(transactionId: string): Promise<void> {
+  await request<unknown>(`/api/v1/debts/split/${transactionId}`, { method: 'DELETE' });
 }
 
 export function getDebt(id: string): Promise<DebtItem> {

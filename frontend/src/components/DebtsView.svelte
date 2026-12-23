@@ -116,15 +116,18 @@
   });
 </script>
 
-<div class="flex items-center justify-between gap-2 mb-4">
+<div class="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
   <div class="min-w-0">
     <h1 class="text-lg font-semibold">{t(lang, 'debts.title')}</h1>
-    <p class="text-sm text-base-content/60">{t(lang, 'debts.subtitle')}</p>
+    <p class="text-sm text-base-content/60 mb-0">{t(lang, 'debts.subtitle')}</p>
   </div>
-  <a href="#/debts/new" class="btn btn-primary btn-sm font-semibold px-3 whitespace-nowrap">
-    <PlusIcon />
-    {t(lang, 'debts.addBtn')}
-  </a>
+  <div class="flex shrink-0 gap-2">
+    <a href="#/debts/split" class="btn btn-sm font-semibold px-3 whitespace-nowrap">{t(lang, 'split.title')}</a>
+    <a href="#/debts/new" class="btn btn-primary btn-sm font-semibold px-3 whitespace-nowrap">
+      <PlusIcon />
+      {t(lang, 'debts.addBtn')}
+    </a>
+  </div>
 </div>
 
 {#if successMessage}

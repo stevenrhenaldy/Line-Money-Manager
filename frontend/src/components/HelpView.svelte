@@ -211,6 +211,13 @@
 
       <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
         <div class="mb-1">
+          <code class="badge badge-ghost font-mono h-auto">{t(lang, 'help.cmdSplitExample')}</code>
+        </div>
+        <div class="text-sm text-base-content/60">{t(lang, 'help.cmdSplitDesc')}</div>
+      </div>
+
+      <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
+        <div class="mb-1">
           <code class="badge badge-ghost font-mono">help</code>
         </div>
         <div class="text-sm text-base-content/60">{t(lang, 'help.cmdHelpDesc')}</div>

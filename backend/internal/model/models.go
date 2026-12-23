@@ -355,21 +355,23 @@ func DebtStatusFor(amount, paid float64) string {
 }
 
 type Debt struct {
-	ID              uuid.UUID     `gorm:"primaryKey" json:"id"`
-	UserID          uuid.UUID     `gorm:"not null;index" json:"user_id"`
-	LedgerID        uuid.UUID     `gorm:"not null" json:"ledger_id"`
-	Direction       string        `gorm:"size:16;not null" json:"direction"`
-	Counterparty    string        `gorm:"size:128;not null" json:"counterparty"`
-	CounterpartyKey string        `gorm:"size:128;not null" json:"counterparty_key"`
-	Amount          float64       `gorm:"type:numeric(14,2);not null" json:"amount"`
-	PaidAmount      float64       `gorm:"type:numeric(14,2);not null;default:0" json:"paid_amount"`
-	Date            time.Time     `gorm:"type:date;not null" json:"date"`
-	DueDate         *time.Time    `gorm:"type:date" json:"due_date"`
-	Note            string        `gorm:"type:text;not null;default:''" json:"note"`
-	Status          string        `gorm:"size:16;not null;default:'open'" json:"status"`
-	Payments        []DebtPayment `gorm:"foreignKey:DebtID" json:"payments,omitempty"`
-	CreatedAt       time.Time     `json:"created_at"`
-	UpdatedAt       time.Time     `json:"updated_at"`
+	ID              uuid.UUID  `gorm:"primaryKey" json:"id"`
+	UserID          uuid.UUID  `gorm:"not null;index" json:"user_id"`
+	LedgerID        uuid.UUID  `gorm:"not null" json:"ledger_id"`
+	Direction       string     `gorm:"size:16;not null" json:"direction"`
+	Counterparty    string     `gorm:"size:128;not null" json:"counterparty"`
+	CounterpartyKey string     `gorm:"size:128;not null" json:"counterparty_key"`
+	Amount          float64    `gorm:"type:numeric(14,2);not null" json:"amount"`
+	PaidAmount      float64    `gorm:"type:numeric(14,2);not null;default:0" json:"paid_amount"`
+	Date            time.Time  `gorm:"type:date;not null" json:"date"`
+	DueDate         *time.Time `gorm:"type:date" json:"due_date"`
+	Note            string     `gorm:"type:text;not null;default:''" json:"note"`
+	Status          string     `gorm:"size:16;not null;default:'open'" json:"status"`
+	// SplitTransactionID is the expense this IOU was split from, if any.
+	SplitTransactionID *uuid.UUID    `json:"-"`
+	Payments           []DebtPayment `gorm:"foreignKey:DebtID" json:"payments,omitempty"`
+	CreatedAt          time.Time     `json:"created_at"`
+	UpdatedAt          time.Time     `json:"updated_at"`
 }
 
 type DebtPayment struct {

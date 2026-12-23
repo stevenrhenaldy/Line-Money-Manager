@@ -131,6 +131,22 @@ func (f *fakeDebtRepo) DeleteByIDAndUser(_ context.Context, id, userID uuid.UUID
 	return 1, nil
 }
 
+func (f *fakeDebtRepo) CreateSplit(ctx context.Context, expense *model.Transaction, debts []model.Debt) error {
+	expense.ID = testutil.UUID(900 + len(f.expenses))
+	f.expenses = append(f.expenses, expense)
+	for i := range debts {
+		debts[i].SplitTransactionID = &expense.ID
+		if err := f.Create(ctx, &debts[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *fakeDebtRepo) DeleteSplit(context.Context, uuid.UUID, uuid.UUID) error {
+	return gorm.ErrRecordNotFound
+}
+
 func (f *fakeDebtRepo) SettleAsExpense(
 	ctx context.Context,
 	userID, debtID uuid.UUID,

@@ -33,6 +33,8 @@ type debtRepository interface {
 	RecordPayment(ctx context.Context, userID, debtID uuid.UUID, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error)
 	SettleAsExpense(ctx context.Context, userID, debtID uuid.UUID, date time.Time, paymentNote string, newExpense func(debt *model.Debt, settled float64) *model.Transaction) (*model.Debt, *model.Transaction, error)
 	DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error)
+	CreateSplit(ctx context.Context, expense *model.Transaction, debts []model.Debt) error
+	DeleteSplit(ctx context.Context, userID, expenseID uuid.UUID) error
 }
 
 type DebtService struct {

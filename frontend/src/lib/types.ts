@@ -486,6 +486,29 @@ export interface CreateDebtPayload {
 /** PUT /debts/:id replaces the same fields that are set on create. */
 export type UpdateDebtPayload = CreateDebtPayload;
 
+export interface SplitPerson {
+  name: string;
+  /** Left out for an equal share of what the set amounts leave. */
+  amount?: number;
+}
+
+/** A bill the user paid. The user shares what is left equally with the people without an amount. */
+export interface SplitBillPayload {
+  total: number;
+  people: SplitPerson[];
+  category_id?: string;
+  date?: string;
+  note?: string;
+}
+
+export interface SplitBillResponse {
+  /** The expense with the user's own share; it also identifies the split for Undo. */
+  transaction_id: string;
+  total: number;
+  your_share: number;
+  debts: DebtItem[];
+}
+
 export interface RecordDebtPaymentPayload {
   amount?: number;
   settle_all?: boolean;
