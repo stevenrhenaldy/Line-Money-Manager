@@ -13,6 +13,7 @@
   import { t } from '../lib/i18n';
   import CollapsibleSummaryCard from './CollapsibleSummaryCard.svelte';
   import ColorLegend from './ColorLegend.svelte';
+  import SummaryBar from './SummaryBar.svelte';
   import SummaryCard from './SummaryCard.svelte';
 
   interface Props {
@@ -48,19 +49,14 @@
 </script>
 
 {#snippet bar()}
-  <div class="flex h-2 overflow-hidden rounded-full bg-base-300">
-    {#each activeEntries as entry (entry.name)}
-      <div
-        class="h-full"
-        role="progressbar"
-        aria-label={entry.label}
-        aria-valuenow={Math.round(entry.percentage * 10) / 10}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        style="width: {entry.percentage}%; background-color: {entry.color};"
-      ></div>
-    {/each}
-  </div>
+  <SummaryBar
+    segments={activeEntries.map(({ name, label, percentage, color }) => ({
+      key: name,
+      label,
+      percent: percentage,
+      color,
+    }))}
+  />
 {/snippet}
 
 {#snippet rows()}
@@ -90,19 +86,13 @@
 {/snippet}
 
 {#if compact && activeEntries.length > 0}
-  <CollapsibleSummaryCard id="spending-breakdown" title={t(lang, headingKey)}>
+  <CollapsibleSummaryCard id="spending-breakdown" title={t(lang, headingKey)} pinned={bar}>
     {#snippet summary()}
-      <div class="flex flex-col gap-2">
-        {@render bar()}
-        <ColorLegend
-          entries={activeEntries.map(({ name, label, color }) => ({ key: name, label, color }))}
-        />
-      </div>
+      <ColorLegend
+        entries={activeEntries.map(({ name, label, color }) => ({ key: name, label, color }))}
+      />
     {/snippet}
-    <div class="flex flex-col gap-3">
-      {@render bar()}
-      {@render rows()}
-    </div>
+    <div class="pt-1">{@render rows()}</div>
   </CollapsibleSummaryCard>
 {:else if activeEntries.length > 0 || allowToggle}
   <SummaryCard title={t(lang, headingKey)}>

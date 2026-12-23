@@ -5,6 +5,7 @@
   import type { BudgetStatusItem, BudgetStatusResponse } from '../lib/types';
   import CollapsibleSummaryCard from './CollapsibleSummaryCard.svelte';
   import ColorLegend from './ColorLegend.svelte';
+  import SummaryBar from './SummaryBar.svelte';
   import SummaryCard from './SummaryCard.svelte';
   import SummaryCardLink from './SummaryCardLink.svelte';
 
@@ -29,11 +30,17 @@
     Boolean(budgets && (budgets.overall || budgets.categories.length > 0)),
   );
 
-  const items = $derived.by<Array<{ key: string; label: string; item: BudgetStatusItem }>>(() => {
+  interface BudgetEntry {
+    key: string;
+    label: string;
+    item: BudgetStatusItem;
+  }
+
+  const items = $derived.by<BudgetEntry[]>(() => {
     if (!budgets) {
       return [];
     }
-    const list: Array<{ key: string; label: string; item: BudgetStatusItem }> = [];
+    const list: BudgetEntry[] = [];
     if (budgets.overall) {
       list.push({
         key: `overall-${budgets.overall.id}`,
@@ -55,6 +62,7 @@
 
   /** The overall budget comes first; without one, the closed card has only the percentages. */
   const overall = $derived(budgets?.overall ? items[0] : null);
+  const categoryItems = $derived(overall ? items.slice(1) : items);
 
   const symbol = $derived(budgets?.currency_symbol || '$');
   const decimals = $derived(budgets?.currency_decimals ?? 0);
@@ -90,16 +98,45 @@
   }
 </script>
 
-{#snippet bar(label: string, pct: number)}
-  <div
-    class="h-2 overflow-hidden rounded-full bg-base-300"
-    role="progressbar"
-    aria-label={label}
-    aria-valuenow={Math.round(pct)}
-    aria-valuemin={0}
-    aria-valuemax={100}
-  >
-    <div class="h-full rounded-full" style="width: {Math.min(100, pct)}%; background-color: {barColor(pct)};"></div>
+{#snippet amounts({ label, item }: BudgetEntry)}
+  <div class="flex items-center justify-between gap-2 text-sm">
+    <span class="font-medium truncate">{label}</span>
+    <span class="font-semibold amount">
+      {#if hideAmounts}
+        •••• / ••••
+      {:else}
+        {symbol}{formatNumber(item.spent, decimals)} / {symbol}{formatNumber(item.limit, decimals)}
+      {/if}
+    </span>
+  </div>
+{/snippet}
+
+{#snippet bar({ key, label, item }: BudgetEntry)}
+  <SummaryBar segments={[{ key, label, percent: Math.max(0, item.percent), color: barColor(item.percent) }]} />
+{/snippet}
+
+{#snippet status({ item }: BudgetEntry)}
+  {@const pct = Math.max(0, item.percent)}
+  {@const isExceeded = pct >= 100 || item.remaining < 0}
+  <div class="flex items-center justify-between gap-2 text-sm">
+    <span class={isExceeded ? 'text-error' : 'text-base-content/60'}>
+      {#if !hideAmounts}
+        {t(lang, isExceeded ? 'budget.overBy' : 'budget.remaining', {
+          amount: `${symbol}${formatNumber(Math.abs(item.remaining), decimals)}`,
+        })}
+      {/if}
+    </span>
+    <span class="badge badge-sm badge-soft {badgeClass(pct)}">
+      {pct.toFixed(0)}% · {statusLabel(pct)}
+    </span>
+  </div>
+{/snippet}
+
+{#snippet fullEntry(entry: BudgetEntry)}
+  <div class="flex flex-col gap-2">
+    {@render amounts(entry)}
+    {@render bar(entry)}
+    {@render status(entry)}
   </div>
 {/snippet}
 
@@ -107,65 +144,46 @@
   <SummaryCardLink href={settingsHref('budgets')} label={t(lang, 'budget.manage')} />
 {/snippet}
 
-{#snippet details()}
-  <div class="flex flex-col gap-4">
-    {#each items as entry (entry.key)}
-      {@const pct = Math.max(0, entry.item.percent)}
-      {@const isExceeded = pct >= 100 || entry.item.remaining < 0}
-      <div class="flex flex-col gap-2 text-sm">
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-medium truncate">{entry.label}</span>
-          <span class="font-semibold amount">
-            {#if hideAmounts}
-              •••• / ••••
-            {:else}
-              {symbol}{formatNumber(entry.item.spent, decimals)} / {symbol}{formatNumber(entry.item.limit, decimals)}
-            {/if}
-          </span>
-        </div>
+{#snippet overallAmounts()}
+  {#if overall}{@render amounts(overall)}{/if}
+{/snippet}
 
-        {@render bar(entry.label, pct)}
-
-        <div class="flex items-center justify-between gap-2">
-          <span class={isExceeded ? 'text-error' : 'text-base-content/60'}>
-            {#if !hideAmounts}
-              {t(lang, isExceeded ? 'budget.overBy' : 'budget.remaining', {
-                amount: `${symbol}${formatNumber(Math.abs(entry.item.remaining), decimals)}`,
-              })}
-            {/if}
-          </span>
-          <span class="badge badge-sm badge-soft {badgeClass(pct)}">
-            {pct.toFixed(0)}% · {statusLabel(pct)}
-          </span>
-        </div>
-      </div>
-    {/each}
-  </div>
+{#snippet overallBar()}
+  {#if overall}{@render bar(overall)}{/if}
 {/snippet}
 
 {#if hasBudgets && compact}
-  <CollapsibleSummaryCard id="monthly-budgets" title={t(lang, 'budget.title')}>
+  <CollapsibleSummaryCard
+    id="monthly-budgets"
+    title={t(lang, 'budget.title')}
+    above={overall ? overallAmounts : undefined}
+    pinned={overall ? overallBar : undefined}
+  >
     {#snippet summary()}
-      <div class="flex flex-col gap-2">
-        {#if overall}
-          {@render bar(overall.label, Math.max(0, overall.item.percent))}
-        {/if}
-        <ColorLegend
-          entries={items.map(({ key, label, item }) => ({
-            key,
-            label: `${label} ${Math.max(0, item.percent).toFixed(0)}%`,
-            color: barColor(item.percent),
-          }))}
-        />
-      </div>
+      <ColorLegend
+        entries={items.map(({ key, label, item }) => ({
+          key,
+          label: `${label} ${Math.max(0, item.percent).toFixed(0)}%`,
+          color: barColor(item.percent),
+        }))}
+      />
     {/snippet}
-    {@render details()}
+    <div class="flex flex-col gap-4">
+      {#if overall}{@render status(overall)}{/if}
+      {#each categoryItems as entry (entry.key)}
+        {@render fullEntry(entry)}
+      {/each}
+    </div>
     {#if showManageLink}
       <div class="mt-2 flex justify-end">{@render manageLink()}</div>
     {/if}
   </CollapsibleSummaryCard>
 {:else if hasBudgets}
   <SummaryCard title={t(lang, 'budget.title')} action={showManageLink ? manageLink : undefined}>
-    {@render details()}
+    <div class="flex flex-col gap-4">
+      {#each items as entry (entry.key)}
+        {@render fullEntry(entry)}
+      {/each}
+    </div>
   </SummaryCard>
 {/if}

@@ -255,9 +255,6 @@
           {onUserUpdated}
           {onUnauthorized}
         />
-        <p class="mt-4 text-center text-xs text-base-content/60">
-          {t(lang, 'settings.version', { version: appVersion })}
-        </p>
       {:else if activeSection === 'ledgers'}
         <LedgersCard
           {lang}
@@ -315,3 +312,7 @@
     </section>
   </div>
 {/if}
+
+<footer class="mt-6 text-center text-xs text-base-content/60">
+  {t(lang, 'settings.version', { version: appVersion })}
+</footer>
