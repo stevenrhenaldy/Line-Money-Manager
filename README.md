@@ -29,7 +29,7 @@
 - **Monthly Budgets & Silent Recurring Rules:** Overall and per-category monthly budgets with inline reply alerts (zero push messages) and timezone-aware recurring transactions.
 - **Taiwan e-Invoice Lottery & 載具 CSV Import:** Automatic MOF draw number syncing, countdown to the next draw when unpublished, and carrier CSV import (supports official `M|`/`D|` format and standard itemized CSVs) with duplicate skipping.
 - **Lending & Borrowing (IOU):** Log money you lent or borrowed from chat (`lent Alex 500 dinner`, `借出`, `pinjamkan`) or the **Debts** page, grouped by person, with partial payments, due dates, write-offs, swipe actions (right to settle, left to count it as an expense) and a **Remind** button that shares a reminder in LINE.
-- **Split a Bill:** Send `split 1200 dinner with Alex Budi` in chat, or use **Split Bill** on the Debts page. Your equal share becomes an expense, everyone else gets an IOU, and one **Undo** removes it all.
+- **Split a Bill:** Send `split 1200 dinner with Alex Budi` in chat, or use **Split Bill** on the Debts page. Shares are equal unless you set an amount for someone. Your share becomes an expense, everyone else gets an IOU, and one **Undo** removes it all.
 - **Amount Calculator:** Type sums like `120+35*2`, with brackets and `%`, straight into the amount field of a transaction or IOU. Phones get an on-screen keypad and PCs a plain field by default; a toggle next to the field switches between them.
 - **Smooth on Phones:** Short motions, placeholder rows while lists load, and lists that stretch and spring back at their edges without showing LINE's white backdrop. All motion turns off when the phone asks for reduced motion.
 - **Safe to Spend:** The dashboard shows how much you can still spend a day this month: what is left of the overall budget, minus the recurring bills still to come. The dashboard keeps its summary cards closed to a line or a bar; tap one for the details, or see them all in Analytics.
@@ -202,10 +202,11 @@ settled Jamie
 
 ### Split a Bill
 
-For a bill you paid. Shares are equal, yours included, and yours takes any leftover:
+For a bill you paid. Shares are equal, yours included, and yours takes any leftover. For a different share, put an amount after the name; the rest is split equally:
 
 ```text
 split 1200 dinner with Alex Budi
+split 1200 dinner with Alex 300 Budi
 split 1200 karaoke with Alex Tan, Budi
 分帳 1200 晚餐 跟 小明 小華
 patungan 120000 makan dengan Alex Budi

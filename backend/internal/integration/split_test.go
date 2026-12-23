@@ -59,10 +59,11 @@ func TestSplitBill(t *testing.T) {
 		}
 		return rec.Body.Bytes()
 	}
-	split := func() dto.SplitBillResponse {
+	type person = map[string]any
+	split := func(people ...person) dto.SplitBillResponse {
 		t.Helper()
 		var out dto.SplitBillResponse
-		body := map[string]any{"total": 1200, "people": []string{"Alex", "Budi"}, "note": "dinner"}
+		body := map[string]any{"total": 1200, "people": people, "note": "dinner"}
 		if err := json.Unmarshal(call(http.MethodPost, "/api/v1/debts/split", ownerJWT, body, http.StatusCreated), &out); err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +80,7 @@ func TestSplitBill(t *testing.T) {
 	undo := func(id uuid.UUID) string { return "/api/v1/debts/split/" + id.String() }
 
 	// Undo removes everything, for the owner only and only once.
-	first := split()
+	first := split(person{"name": "Alex"}, person{"name": "Budi"})
 	if first.YourShare != 400 || len(first.Debts) != 2 || first.Debts[1].Amount != 400 {
 		t.Fatalf("unexpected split: %+v", first)
 	}
@@ -91,7 +92,10 @@ func TestSplitBill(t *testing.T) {
 	}
 
 	// Once someone has paid, Undo refuses and keeps everything.
-	paid := split()
+	paid := split(person{"name": "Alex", "amount": 300}, person{"name": "Budi"})
+	if paid.YourShare != 450 || paid.Debts[0].Amount != 300 || paid.Debts[1].Amount != 450 {
+		t.Fatalf("unexpected split with an amount: %+v", paid)
+	}
 	call(http.MethodPost, "/api/v1/debts/"+paid.Debts[0].ID.String()+"/payments", ownerJWT, map[string]any{"amount": 100}, http.StatusOK)
 	call(http.MethodDelete, undo(paid.TransactionID), ownerJWT, nil, http.StatusBadRequest)
 	if tx, debts := count(&model.Transaction{}), count(&model.Debt{}); tx != 1 || debts != 2 {
@@ -104,5 +108,9 @@ func TestSplitBill(t *testing.T) {
 		t.Fatalf("deleting the expense left %d IOUs, want 2", debts)
 	}
 
-	call(http.MethodPost, "/api/v1/debts/split", ownerJWT, map[string]any{"total": 1200, "people": []string{}}, http.StatusBadRequest)
+	call(http.MethodPost, "/api/v1/debts/split", ownerJWT, map[string]any{"total": 1200, "people": []person{}}, http.StatusBadRequest)
+	for _, amount := range []float64{-5, 0, 1200} {
+		body := map[string]any{"total": 1200, "people": []person{{"name": "Alex", "amount": amount}}}
+		call(http.MethodPost, "/api/v1/debts/split", ownerJWT, body, http.StatusBadRequest)
+	}
 }

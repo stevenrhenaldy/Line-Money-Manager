@@ -5,9 +5,9 @@
   import { recentPeople } from '../lib/debts';
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
-  import { addPeople, MAX_SPLIT_PEOPLE, splitShares } from '../lib/splitBill';
+  import { addPeople, MAX_SPLIT_PEOPLE, splitShares, type SplitEntry } from '../lib/splitBill';
   import { TRANSACTION_TYPE_EXPENSE } from '../lib/types';
-  import type { AuthUser, Category, SplitBillResponse } from '../lib/types';
+  import type { AuthUser, Category, SplitBillResponse, SplitPerson } from '../lib/types';
   import AmountField from './amount/AmountField.svelte';
   import PeopleField from './split/PeopleField.svelte';
   import SummaryCard from './SummaryCard.svelte';
@@ -24,7 +24,7 @@
   const symbol = $derived(user.currency_symbol || '$');
 
   let total = $state('');
-  let people = $state<string[]>([]);
+  let people = $state<SplitEntry[]>([]);
   let personDraft = $state('');
   let categoryId = $state('');
   let date = $state(untrack(() => todayISO(user.timezone)));
@@ -38,10 +38,31 @@
   let successMessage = $state('');
 
   const allPeople = $derived(addPeople(people, personDraft));
-  const preview = $derived.by(() => {
-    const parsed = parseAmountField(total, decimals);
-    return parsed.error === null ? splitShares(parsed.value, allPeople.length, decimals) : null;
-  });
+  const hasSetAmounts = $derived(allPeople.some((person) => person.amount.trim() !== ''));
+  const bill = $derived(readBill());
+  const preview = $derived(bill.error === null && allPeople.length > 0 ? bill : null);
+
+  /** Reads the total and the shares from the form, or returns what is wrong with them. */
+  function readBill() {
+    const parsedTotal = parseAmountField(total, decimals);
+    if (parsedTotal.error !== null) {
+      return { error: parsedTotal.error };
+    }
+    const sharers: SplitPerson[] = [];
+    for (const { name, amount } of allPeople) {
+      if (amount.trim() === '') {
+        sharers.push({ name });
+        continue;
+      }
+      const parsed = parseAmountField(amount, decimals);
+      if (parsed.error !== null) {
+        return { error: parsed.error };
+      }
+      sharers.push({ name, amount: parsed.value });
+    }
+    const shares = splitShares(parsedTotal.value, sharers, decimals);
+    return shares.error === null ? { ...shares, total: parsedTotal.value, people: sharers } : shares;
+  }
 
   function money(value: number): string {
     return `${symbol}${formatNumber(value, decimals)}`;
@@ -69,21 +90,18 @@
       });
   });
 
-  /** Returns the total, or null after showing what is wrong. */
-  function validate(): number | null {
-    const parsed = parseAmountField(total, decimals);
-    if (parsed.error !== null) {
-      errorMessage = t(lang, parsed.error);
+  /** Returns the bill, or null after showing what is wrong. */
+  function validate() {
+    if (bill.error !== null) {
+      errorMessage = t(lang, bill.error);
     } else if (allPeople.length === 0) {
       errorMessage = t(lang, 'split.valPeople');
     } else if (allPeople.length > MAX_SPLIT_PEOPLE) {
       errorMessage = t(lang, 'split.valTooMany', { max: MAX_SPLIT_PEOPLE });
-    } else if (preview === null) {
-      errorMessage = t(lang, 'split.valTooSmall');
     } else if (!date) {
       errorMessage = t(lang, 'tx.valDate');
     } else {
-      return parsed.value;
+      return bill;
     }
     return null;
   }
@@ -92,15 +110,15 @@
     event.preventDefault();
     errorMessage = '';
     successMessage = '';
-    const value = validate();
-    if (value === null || busy) {
+    const valid = validate();
+    if (valid === null || busy) {
       return;
     }
     busy = true;
     try {
       saved = await splitBill({
-        total: value,
-        people: allPeople,
+        total: valid.total,
+        people: valid.people,
         category_id: categoryId || undefined,
         date,
         note: note.trim(),
@@ -148,15 +166,19 @@
   </div>
 {/snippet}
 
+<!-- Shown by the buttons, as the top of the form can be out of view on a phone. -->
+{#snippet errorAlert()}
+  {#if errorMessage}
+    <div class="alert alert-error alert-soft mb-4" role="alert">{errorMessage}</div>
+  {/if}
+{/snippet}
+
 <div class="flex items-center justify-between gap-2 mb-2">
   <h1 class="text-lg font-semibold">{t(lang, 'split.title')}</h1>
   <a href="#/debts" class="btn btn-ghost btn-sm">{t(lang, 'tx.back')}</a>
 </div>
 <p class="text-sm text-base-content/60 mb-4">{t(lang, 'split.intro')}</p>
 
-{#if errorMessage}
-  <div class="alert alert-error alert-soft mb-4" role="alert">{errorMessage}</div>
-{/if}
 {#if successMessage}
   <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="status">{successMessage}</div>
 {/if}
@@ -169,6 +191,7 @@
         {@render shareRow(t(lang, 'split.owesYou', { person: debt.counterparty }), debt.amount)}
       {/each}
     </div>
+    {@render errorAlert()}
     <div class="flex flex-wrap justify-end gap-2">
       <button type="button" class="btn btn-ghost" disabled={busy} onclick={handleUndo}>
         {t(lang, 'help.cmdUndoTitle')}
@@ -181,15 +204,27 @@
   <form class="card bg-base-100 shadow-sm p-4 sm:p-6" onsubmit={handleSubmit} novalidate>
     <AmountField {lang} id="split-total" label={t(lang, 'split.total')} {symbol} {decimals} bind:value={total} />
 
-    <PeopleField {lang} {suggestions} bind:people bind:draft={personDraft} />
+    <PeopleField
+      {lang}
+      {symbol}
+      {decimals}
+      equalShare={preview?.each ?? null}
+      {suggestions}
+      bind:people
+      bind:draft={personDraft}
+    />
 
     {#if preview}
       <div class="flex flex-col gap-2 rounded-box bg-base-200 p-3 mb-4" aria-live="polite">
         {@render shareRow(t(lang, 'split.yourShare'), preview.own)}
-        {@render shareRow(
-          allPeople.length === 1 ? t(lang, 'split.owesYou', { person: allPeople[0] }) : t(lang, 'split.each'),
-          preview.each,
-        )}
+        {#if preview.each !== null}
+          {@render shareRow(
+            allPeople.length === 1
+              ? t(lang, 'split.owesYou', { person: allPeople[0].name })
+              : t(lang, hasSetAmounts ? 'split.eachOther' : 'split.each'),
+            preview.each,
+          )}
+        {/if}
       </div>
     {/if}
 
@@ -222,6 +257,7 @@
       />
     </div>
 
+    {@render errorAlert()}
     <div class="flex justify-end gap-2">
       <a href="#/debts" class="btn btn-ghost">{t(lang, 'tx.cancel')}</a>
       <button type="submit" class="btn btn-primary" disabled={busy}>

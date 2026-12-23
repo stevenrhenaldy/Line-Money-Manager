@@ -19,23 +19,49 @@ const maxSplitPeople = 20
 
 var (
 	ErrSplitTooSmall = errors.New("amount is too small to split between that many people")
+	ErrSplitAmounts  = errors.New("the amounts must add up to less than the bill, with each person listed once")
 	ErrTooManyPeople = errors.New("a bill can be split with at most 20 people")
 )
 
-// splitShares divides total equally between the user and the others. Shares are whole units of
-// the currency (whole dollars at 0 decimals), and the user's own share takes what is left over,
-// so the parts always add up to the total.
-func splitShares(total float64, others, decimals int) (own, each money.Cents, err error) {
+// splitShares works out what everyone pays. People with an amount pay that; the rest of the bill
+// is divided equally between the user and the others. Equal shares are whole units of the currency
+// (whole dollars at 0 decimals), and the user's own share takes what is left over, so the parts
+// always add up to the total. shares has the same order as people.
+func splitShares(total float64, people []dto.SplitPerson, decimals int) (own money.Cents, shares []money.Cents, err error) {
+	rest := money.FromFloat(total)
+	equalShares := money.Cents(1) // the user's
+	shares = make([]money.Cents, len(people))
+	for i, person := range people {
+		if person.Amount == nil {
+			equalShares++
+			continue
+		}
+		shares[i] = money.FromFloat(*person.Amount)
+		if shares[i] <= 0 {
+			return 0, nil, ErrSplitAmounts
+		}
+		rest -= shares[i]
+		if rest <= 0 {
+			return 0, nil, ErrSplitAmounts
+		}
+	}
+
 	unit := money.Cents(1)
 	for d := decimals; d < 2; d++ {
 		unit *= 10
 	}
-	cents := money.FromFloat(total)
-	each = cents / money.Cents(others+1) / unit * unit
-	if each <= 0 {
-		return 0, 0, ErrSplitTooSmall
+	each := rest / equalShares / unit * unit
+	if each <= 0 && equalShares > 1 {
+		return 0, nil, ErrSplitTooSmall
 	}
-	return cents - each*money.Cents(others), each, nil
+	own = rest
+	for i, person := range people {
+		if person.Amount == nil {
+			shares[i] = each
+			own -= each
+		}
+	}
+	return own, shares, nil
 }
 
 // SplitBill splits a bill in the ledger that is open in the app.
@@ -51,7 +77,10 @@ func (s *DebtService) SplitBill(ctx context.Context, userID uuid.UUID, req dto.S
 // every other person gets an IOU for theirs. It uses the user's active ledger (the LINE ledger
 // for the LINE view).
 func (s *DebtService) SplitBillFor(ctx context.Context, user *model.User, req dto.SplitBillRequest) (*dto.SplitBillResponse, error) {
-	people := uniquePeople(req.People)
+	people, err := uniquePeople(req.People)
+	if err != nil {
+		return nil, err
+	}
 	if len(people) == 0 {
 		return nil, ErrInvalidCounterparty
 	}
@@ -61,7 +90,7 @@ func (s *DebtService) SplitBillFor(ctx context.Context, user *model.User, req dt
 	if money.FromFloat(req.Total) <= 0 {
 		return nil, ErrInvalidDebtAmount
 	}
-	own, each, err := splitShares(req.Total, len(people), user.CurrencyDecimals())
+	own, shares, err := splitShares(req.Total, people, user.CurrencyDecimals())
 	if err != nil {
 		return nil, err
 	}
@@ -71,8 +100,8 @@ func (s *DebtService) SplitBillFor(ctx context.Context, user *model.User, req dt
 	}
 
 	debts := make([]model.Debt, 0, len(people))
-	for _, person := range people {
-		fields, err := s.parseDebtFields(ctx, user.ID, model.DebtDirectionLent, person, each.Float64(), req.Date, "", req.Note)
+	for i, person := range people {
+		fields, err := s.parseDebtFields(ctx, user.ID, model.DebtDirectionLent, person.Name, shares[i].Float64(), req.Date, "", req.Note)
 		if err != nil {
 			return nil, err
 		}
@@ -125,9 +154,13 @@ func (s *DebtService) UndoSplit(ctx context.Context, userID, expenseID uuid.UUID
 	return nil
 }
 
-func newSplitExpense(user *model.User, category *model.Category, own money.Cents, date time.Time, note string, people []string) *model.Transaction {
+func newSplitExpense(user *model.User, category *model.Category, own money.Cents, date time.Time, note string, people []dto.SplitPerson) *model.Transaction {
 	if note == "" {
-		note = textutil.TruncateRunes("Split: "+strings.Join(people, ", "), 500, true)
+		names := make([]string, 0, len(people))
+		for _, person := range people {
+			names = append(names, person.Name)
+		}
+		note = textutil.TruncateRunes("Split: "+strings.Join(names, ", "), 500, true)
 	}
 	expense := &model.Transaction{
 		UserID:   user.ID,
@@ -168,17 +201,24 @@ func (s *DebtService) splitCategory(ctx context.Context, userID uuid.UUID, categ
 	return nil, ErrInvalidCategoryType
 }
 
-// uniquePeople cleans the names and drops empty and repeated ones.
-func uniquePeople(names []string) []string {
-	seen := make(map[string]bool, len(names))
-	people := make([]string, 0, len(names))
-	for _, name := range names {
-		display, key := normalizeCounterparty(name)
-		if key == "" || seen[key] {
+// uniquePeople cleans the names and drops empty and repeated ones. A repeated name with an amount
+// is an error, as dropping it would lose money.
+func uniquePeople(people []dto.SplitPerson) ([]dto.SplitPerson, error) {
+	seen := make(map[string]*float64, len(people))
+	unique := make([]dto.SplitPerson, 0, len(people))
+	for _, person := range people {
+		display, key := normalizeCounterparty(person.Name)
+		if key == "" {
 			continue
 		}
-		seen[key] = true
-		people = append(people, display)
+		if earlier, repeated := seen[key]; repeated {
+			if earlier != nil || person.Amount != nil {
+				return nil, ErrSplitAmounts
+			}
+			continue
+		}
+		seen[key] = person.Amount
+		unique = append(unique, dto.SplitPerson{Name: display, Amount: person.Amount})
 	}
-	return people
+	return unique, nil
 }

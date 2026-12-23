@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,32 +14,65 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/testutil"
 )
 
+// splitPeople names people who share equally.
+func splitPeople(names ...string) []dto.SplitPerson {
+	people := make([]dto.SplitPerson, 0, len(names))
+	for _, name := range names {
+		people = append(people, dto.SplitPerson{Name: name})
+	}
+	return people
+}
+
+func splitPersonWith(name string, amount float64) dto.SplitPerson {
+	return dto.SplitPerson{Name: name, Amount: &amount}
+}
+
 func TestSplitShares(t *testing.T) {
+	alex300, budi500 := splitPersonWith("Alex", 300), splitPersonWith("Budi", 500)
+	cindy := dto.SplitPerson{Name: "Cindy"}
 	tests := []struct {
-		total            float64
-		others, decimals int
-		own, each        float64
+		total    float64
+		people   []dto.SplitPerson
+		decimals int
+		own      float64
+		shares   []float64
+		err      error
 	}{
-		{1200, 2, 0, 400, 400},
-		{1000, 2, 0, 334, 333},
-		{100, 2, 2, 33.34, 33.33},
-		{0.3, 2, 2, 0.1, 0.1},
-		{1000.5, 2, 0, 334.5, 333},
+		{1200, splitPeople("a", "b"), 0, 400, []float64{400, 400}, nil},
+		{1000, splitPeople("a", "b"), 0, 334, []float64{333, 333}, nil},
+		{100, splitPeople("a", "b"), 2, 33.34, []float64{33.33, 33.33}, nil},
+		{0.3, splitPeople("a", "b"), 2, 0.1, []float64{0.1, 0.1}, nil},
+		{1000.5, splitPeople("a", "b"), 0, 334.5, []float64{333, 333}, nil},
+		{2, splitPeople("a", "b"), 0, 0, nil, ErrSplitTooSmall},
+		{1200, []dto.SplitPerson{alex300, budi500}, 0, 400, []float64{300, 500}, nil},
+		{1200, []dto.SplitPerson{alex300, cindy}, 0, 450, []float64{300, 450}, nil},
+		{1001, []dto.SplitPerson{cindy, alex300}, 0, 351, []float64{350, 300}, nil},
+		{801, []dto.SplitPerson{alex300, budi500}, 0, 1, []float64{300, 500}, nil},
+		{801, []dto.SplitPerson{alex300, budi500, cindy}, 0, 0, nil, ErrSplitTooSmall},
+		{800, []dto.SplitPerson{alex300, budi500}, 0, 0, nil, ErrSplitAmounts},
+		{700, []dto.SplitPerson{alex300, budi500}, 0, 0, nil, ErrSplitAmounts},
+		{700, []dto.SplitPerson{splitPersonWith("Alex", -300)}, 0, 0, nil, ErrSplitAmounts},
 	}
 	for _, tt := range tests {
-		own, each, err := splitShares(tt.total, tt.others, tt.decimals)
+		own, shares, err := splitShares(tt.total, tt.people, tt.decimals)
+		if !errors.Is(err, tt.err) {
+			t.Errorf("splitShares(%v, %+v): got error %v, want %v", tt.total, tt.people, err, tt.err)
+		}
 		if err != nil {
-			t.Fatal(err)
+			continue
 		}
-		if own.Float64() != tt.own || each.Float64() != tt.each {
-			t.Errorf("splitShares(%v, %d) = %v, %v; want %v, %v", tt.total, tt.others, own.Float64(), each.Float64(), tt.own, tt.each)
+		sum := own
+		got := make([]float64, 0, len(shares))
+		for _, share := range shares {
+			sum += share
+			got = append(got, share.Float64())
 		}
-		if own+each*money.Cents(tt.others) != money.FromFloat(tt.total) {
+		if own.Float64() != tt.own || !slices.Equal(got, tt.shares) {
+			t.Errorf("splitShares(%v) = %v, %v; want %v, %v", tt.total, own.Float64(), got, tt.own, tt.shares)
+		}
+		if sum != money.FromFloat(tt.total) {
 			t.Errorf("shares of %v do not add up", tt.total)
 		}
-	}
-	if _, _, err := splitShares(2, 2, 0); !errors.Is(err, ErrSplitTooSmall) {
-		t.Errorf("got %v, want ErrSplitTooSmall", err)
 	}
 }
 
@@ -58,7 +92,7 @@ func TestSplitBill(t *testing.T) {
 	food := testutil.UUID(10)
 
 	got, err := svc.SplitBill(context.Background(), user.ID, dto.SplitBillRequest{
-		Total: 100, People: []string{"Alex", " alex ", "Budi"}, CategoryID: &food, Date: "2026-12-20", Note: "dinner #trip",
+		Total: 100, People: splitPeople("Alex", " alex ", "Budi"), CategoryID: &food, Date: "2026-12-20", Note: "dinner #trip",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +114,7 @@ func TestSplitBill(t *testing.T) {
 func TestSplitBill_WithoutCategoryOrNote(t *testing.T) {
 	svc, repo, user, _ := newSplitTestService()
 	for _, note := range []string{"karaoke", ""} {
-		if _, err := svc.SplitBill(context.Background(), user.ID, dto.SplitBillRequest{Total: 90, People: []string{"Alex", "Budi"}, Note: note}); err != nil {
+		if _, err := svc.SplitBill(context.Background(), user.ID, dto.SplitBillRequest{Total: 90, People: splitPeople("Alex", "Budi"), Note: note}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,19 +133,21 @@ func TestSplitBill_Rejects(t *testing.T) {
 	categories.categories[foreign] = &model.Category{ID: foreign, UserID: &stranger, Name: "private", Type: model.TypeExpense}
 	income := testutil.UUID(21)
 	categories.categories[income] = &model.Category{ID: income, Name: "salary", Type: model.TypeIncome}
-	crowd := make([]string, maxSplitPeople+1)
+	crowd := make([]dto.SplitPerson, maxSplitPeople+1)
 	for i := range crowd {
-		crowd[i] = fmt.Sprintf("Person %d", i)
+		crowd[i].Name = fmt.Sprintf("Person %d", i)
 	}
-	alex := []string{"Alex"}
+	alex := splitPeople("Alex")
 
 	tests := map[string]struct {
 		req  dto.SplitBillRequest
 		want error
 	}{
-		"no names":            {dto.SplitBillRequest{Total: 100, People: []string{" "}}, ErrInvalidCounterparty},
+		"no names":            {dto.SplitBillRequest{Total: 100, People: splitPeople(" ")}, ErrInvalidCounterparty},
 		"too many people":     {dto.SplitBillRequest{Total: 1000, People: crowd}, ErrTooManyPeople},
 		"too small":           {dto.SplitBillRequest{Total: 0.01, People: alex}, ErrSplitTooSmall},
+		"repeated person":     {dto.SplitBillRequest{Total: 100, People: []dto.SplitPerson{splitPersonWith("Alex", 30), {Name: "alex"}}}, ErrSplitAmounts},
+		"amounts over total":  {dto.SplitBillRequest{Total: 100, People: []dto.SplitPerson{splitPersonWith("Alex", 100)}}, ErrSplitAmounts},
 		"zero":                {dto.SplitBillRequest{People: alex}, ErrInvalidDebtAmount},
 		"bad date":            {dto.SplitBillRequest{Total: 100, People: alex, Date: "20 Dec"}, ErrInvalidDate},
 		"stranger's category": {dto.SplitBillRequest{Total: 100, People: alex, CategoryID: &foreign}, ErrInvalidCategoryType},

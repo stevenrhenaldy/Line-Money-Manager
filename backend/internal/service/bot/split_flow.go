@@ -54,6 +54,8 @@ func (s *Service) splitTextMessages(ctx context.Context, user *model.User, text 
 	switch {
 	case errors.Is(err, service.ErrSplitTooSmall):
 		return textReply(i18n.T(langCode, "split_too_small")), true, nil
+	case errors.Is(err, service.ErrSplitAmounts):
+		return textReply(i18n.T(langCode, "split_bad_amounts")), true, nil
 	case errors.Is(err, service.ErrTooManyPeople):
 		return textReply(i18n.T(langCode, "split_too_many")), true, nil
 	case err != nil:

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -44,6 +45,13 @@ func TestParseSplitCommand(t *testing.T) {
 		{"patungan 120000 nonton dengan Alex dan Budi", 120000, "nonton", "Alex|Budi"},
 		{"分帳 1200 晚餐 小明 和 小華", 1200, "晚餐", "小明|小華"},
 		{"分帳1200 晚餐 跟小明 小華", 1200, "晚餐", "小明|小華"},
+		{"split 1200 dinner Alex 300 Budi 500", 1200, "dinner", "Alex=300|Budi=500"},
+		{"split 1200 dinner Alex 300 Budi", 1200, "dinner", "Alex=300|Budi"},
+		{"split 1200 dinner with me, Alex Tan $300, Budi", 1200, "dinner", "Alex Tan=300|Budi"},
+		{"split 9000 dinner Alex Tan 1,500, Budi", 9000, "dinner", "Alex Tan=1500|Budi"},
+		{"split 9000 dinner Alex 1,500 and Budi", 9000, "dinner", "Alex=1500|Budi"},
+		{"patungan 120.000 makan dengan Alex 30.000 dan Budi", 120000, "makan", "Alex=30000|Budi"},
+		{"分帳 1200 晚餐 跟小明 300 小華", 1200, "晚餐", "小明=300|小華"},
 		{"分帳 1200 晚餐 跟 小明、小華", 1200, "晚餐", "小明|小華"},
 	}
 	for _, tt := range tests {
@@ -52,8 +60,16 @@ func TestParseSplitCommand(t *testing.T) {
 			if !isSplit || cmd == nil {
 				t.Fatalf("got cmd=%v isSplit=%v", cmd, isSplit)
 			}
-			if cmd.Total != tt.total || cmd.Note != tt.note || strings.Join(cmd.People, "|") != tt.people {
-				t.Errorf("got total=%v note=%q people=%q", cmd.Total, cmd.Note, strings.Join(cmd.People, "|"))
+			people := make([]string, 0, len(cmd.People))
+			for _, person := range cmd.People {
+				label := person.Name
+				if person.Amount != nil {
+					label += fmt.Sprintf("=%v", *person.Amount)
+				}
+				people = append(people, label)
+			}
+			if got := strings.Join(people, "|"); cmd.Total != tt.total || cmd.Note != tt.note || got != tt.people {
+				t.Errorf("got total=%v note=%q people=%q", cmd.Total, cmd.Note, got)
 			}
 		})
 	}
@@ -64,7 +80,15 @@ func TestParseSplitCommand(t *testing.T) {
 		"split 1200 dinner",
 		"split 1200",
 		"split karaoke 1200 Alex Budi",
-		"split 1200 dinner Alex 300 Budi 500",
+		"split 1200 dinner 300 Alex 500 Budi",
+		"split 1200 dinner Alex 300 500",
+		"split 1200 dinner Alex -300 Budi",
+		"split 1200 dinner Alex 50% Budi",
+		"split 1200 dinner me 400 Alex",
+		"split 1200 dinner Alex and 300",
+		"split dinner with Alex 300 Budi 500",
+		"split dinner with Alex 300, Budi 500, total 1200",
+		"split 2 pizza 1200 with Alex",
 		"patungan 120000 nonton bioskop Alex sama Budi",
 	} {
 		if cmd, isSplit := ParseSplitCommand(input, isCategory); !isSplit || cmd != nil {

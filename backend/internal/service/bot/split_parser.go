@@ -1,14 +1,18 @@
 package bot
 
 import (
+	"slices"
 	"strings"
+	"unicode"
+
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
 )
 
 // SplitCommand is a parsed "split a bill" message.
 type SplitCommand struct {
 	Total  float64
 	Note   string
-	People []string
+	People []dto.SplitPerson
 }
 
 var (
@@ -40,7 +44,8 @@ const splitNameSeparators = ",，、;；"
 // ParseSplitCommand reads a "split a bill" message such as:
 //   - "split 1200 dinner Alex Budi" / "split dinner 1200 Alex, Budi"
 //   - "split 1200 karaoke with Alex and Budi"
-//   - "patungan 120rb makan dengan Alex Budi" / "分帳 1200 晚餐 小明 小華"
+//   - "split 1200 dinner Alex 300 Budi" (Alex pays 300, the rest is shared equally)
+//   - "patungan 120000 makan dengan Alex Budi" / "分帳 1200 晚餐 小明 小華"
 //
 // isCategory tells whether a phrase names an expense category. Without a link word such as
 // "with", it is the only way to tell what the bill was for from who shared it.
@@ -71,14 +76,18 @@ func ParseSplitCommand(text string, isCategory func(phrase string) bool) (cmd *S
 	}
 
 	note, people := splitNoteAndPeople(words[:amountAt], words[amountAt+1:], isCategory)
-	names, ok := parseSplitNames(people)
+	// A second number in the note may be the real total, or someone's share.
+	if hasAmount(note) {
+		return nil, true
+	}
+	shares, ok := parseSplitPeople(people)
 	if !ok {
 		return nil, true
 	}
 	return &SplitCommand{
 		Total:  total,
 		Note:   strings.Join(append(append([]string{}, note...), tags...), " "),
-		People: names,
+		People: shares,
 	}, true
 }
 
@@ -166,43 +175,75 @@ func cutAtLinkWord(words, noteStart []string, isCategory func(string) bool) (not
 	return nil, nil, false
 }
 
-// parseSplitNames reads the names. With commas a name can have spaces ("Alex Tan, Budi");
-// without them every word is a name. It fails when no name is left, or on a number, which means
-// unequal shares that the bot cannot split.
-func parseSplitNames(words []string) ([]string, bool) {
-	joined := strings.Join(words, " ")
-	hasSeparator := strings.ContainsAny(joined, splitNameSeparators)
-	for _, r := range splitNameSeparators {
-		joined = strings.ReplaceAll(joined, string(r), " , ")
-	}
+// parseSplitPeople reads the people, each with an optional amount after the name. With commas a
+// name can have spaces ("Alex Tan 300, Budi"); without them every word is a name. It fails when
+// nobody is left, or when an amount does not clearly belong to someone.
+func parseSplitPeople(words []string) ([]dto.SplitPerson, bool) {
+	joined := spaceNameSeparators(strings.Join(words, " "))
+	hasSeparator := strings.Contains(joined, " , ")
 
-	// Every place where a name ends becomes a "".
-	var tokens []string
+	var people []dto.SplitPerson
+	var name []string
+	endName := func() {
+		if len(name) > 0 {
+			people = append(people, dto.SplitPerson{Name: strings.TrimPrefix(strings.Join(name, " "), "@")})
+			name = nil
+		}
+	}
 	for _, word := range strings.Fields(joined) {
-		if word == "," || splitJoinWords[strings.ToLower(word)] {
-			word = ""
-		}
-		tokens = append(tokens, word)
-		if !hasSeparator {
-			tokens = append(tokens, "")
-		}
-	}
-
-	names := make([]string, 0, len(words))
-	var current []string
-	for _, token := range append(tokens, "") {
-		if token != "" {
-			if _, _, _, isAmount := parseAmountToken(token); isAmount {
+		amount, sign, _, isAmount := parseAmountToken(word)
+		switch {
+		case word == "," || splitJoinWords[strings.ToLower(word)]:
+			endName()
+		case isAmount:
+			// It belongs to the name right before it.
+			if len(name) == 0 || sign != nil {
 				return nil, false
 			}
-			current = append(current, token)
-			continue
-		}
-		name := strings.TrimPrefix(strings.Join(current, " "), "@")
-		current = nil
-		if name != "" && !splitSelfWords[strings.ToLower(name)] {
-			names = append(names, name)
+			endName()
+			people[len(people)-1].Amount = &amount
+		case word[0] >= '0' && word[0] <= '9':
+			// Something like "50%", which is not a name either.
+			return nil, false
+		default:
+			if !hasSeparator {
+				endName()
+			}
+			name = append(name, word)
 		}
 	}
-	return names, len(names) > 0
+	endName()
+
+	others := make([]dto.SplitPerson, 0, len(people))
+	for _, person := range people {
+		if !splitSelfWords[strings.ToLower(person.Name)] {
+			others = append(others, person)
+		} else if person.Amount != nil {
+			// The user's share is always what is left.
+			return nil, false
+		}
+	}
+	return others, len(others) > 0
+}
+
+// spaceNameSeparators turns every separator between names into " , ". The comma in "1,500" stays.
+func spaceNameSeparators(text string) string {
+	runes := []rune(text)
+	var out strings.Builder
+	for i, r := range runes {
+		insideNumber := r == ',' && i > 0 && i < len(runes)-1 && unicode.IsDigit(runes[i-1]) && unicode.IsDigit(runes[i+1])
+		if strings.ContainsRune(splitNameSeparators, r) && !insideNumber {
+			out.WriteString(" , ")
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
+
+func hasAmount(words []string) bool {
+	return slices.ContainsFunc(words, func(word string) bool {
+		_, _, _, ok := parseAmountToken(word)
+		return ok
+	})
 }

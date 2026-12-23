@@ -176,6 +176,7 @@ func handleDebtError(c *gin.Context, action string, err error) {
 		errors.Is(err, service.ErrInvalidPaymentAmount),
 		errors.Is(err, service.ErrInvalidDebtAmount),
 		errors.Is(err, service.ErrInvalidCategoryType),
+		errors.Is(err, service.ErrSplitAmounts),
 		errors.Is(err, service.ErrSplitTooSmall),
 		errors.Is(err, service.ErrTooManyPeople),
 		errors.Is(err, repository.ErrSplitHasPayments),

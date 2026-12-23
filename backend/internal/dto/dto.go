@@ -559,13 +559,21 @@ type UpdateDebtRequest struct {
 	Note         string  `json:"note" binding:"max=500"`
 }
 
-// SplitBillRequest splits a bill the user paid into equal shares, theirs included.
+// SplitPerson is someone who shares a bill. Without an amount they get an equal share of what is
+// left after the set amounts.
+type SplitPerson struct {
+	Name   string   `json:"name" binding:"required,max=128"`
+	Amount *float64 `json:"amount" binding:"omitempty,gt=0"`
+}
+
+// SplitBillRequest splits a bill the user paid. The user always shares what is left equally with
+// the people who have no amount.
 type SplitBillRequest struct {
-	Total      float64    `json:"total" binding:"required,gt=0"`
-	People     []string   `json:"people" binding:"required,min=1,max=20,dive,required,max=128"`
-	CategoryID *uuid.UUID `json:"category_id"`
-	Date       string     `json:"date"`
-	Note       string     `json:"note" binding:"max=500"`
+	Total      float64       `json:"total" binding:"required,gt=0"`
+	People     []SplitPerson `json:"people" binding:"required,min=1,max=20,dive"`
+	CategoryID *uuid.UUID    `json:"category_id"`
+	Date       string        `json:"date"`
+	Note       string        `json:"note" binding:"max=500"`
 	// GuessedCategory is true when the app picked CategoryID, so the expense can still show up
 	// for review. Set by the LINE bot only.
 	GuessedCategory bool `json:"-"`

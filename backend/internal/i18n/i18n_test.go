@@ -94,7 +94,7 @@ var requiredKeys = []string{
 	"debt_paid_reply",
 	"debt_settled_reply",
 	"debt_not_found_person",
-	"split_title", "split_your_share", "split_owes_you", "split_more_people", "split_hint", "split_too_small", "split_too_many", "split_undone", "split_undo_not_found", "split_undo_paid",
+	"split_title", "split_your_share", "split_owes_you", "split_more_people", "split_hint", "split_bad_amounts", "split_too_small", "split_too_many", "split_undone", "split_undo_not_found", "split_undo_paid",
 	"note_saved",
 	"note_empty_hint",
 	"note_too_long",

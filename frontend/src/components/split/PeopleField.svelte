@@ -1,20 +1,33 @@
 <script lang="ts">
   import { personKey } from '../../lib/debts';
+  import { formatNumber } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import { addPeople } from '../../lib/splitBill';
+  import { addPeople, type SplitEntry } from '../../lib/splitBill';
 
   interface Props {
     lang: string;
+    symbol: string;
+    decimals: number;
+    /** What a person without an amount pays, shown as the hint in their empty amount box. */
+    equalShare: number | null;
     /** Names from earlier IOUs, to add with one tap. */
     suggestions: string[];
-    people: string[];
+    people: SplitEntry[];
     /** A name that is typed but not added yet, so that saving can still include it. */
     draft: string;
   }
 
-  let { lang, suggestions, people = $bindable(), draft = $bindable() }: Props = $props();
+  let {
+    lang,
+    symbol,
+    decimals,
+    equalShare,
+    suggestions,
+    people = $bindable(),
+    draft = $bindable(),
+  }: Props = $props();
 
-  const chosen = $derived(new Set(people.map(personKey)));
+  const chosen = $derived(new Set(people.map((person) => personKey(person.name))));
   const unused = $derived(suggestions.filter((name) => !chosen.has(personKey(name))));
 
   function addDraft(): void {
@@ -37,16 +50,29 @@
 <div class="mb-4">
   <label for="split-person" class="block text-sm font-medium mb-1.5">{t(lang, 'split.people')}</label>
   {#if people.length > 0}
-    <ul class="flex flex-wrap gap-1.5 mb-2">
-      {#each people as name (personKey(name))}
-        <li>
+    <ul class="flex flex-col gap-2 mb-2">
+      {#each people as person (personKey(person.name))}
+        <li class="flex items-center gap-2">
+          <span class="flex-1 min-w-0 text-sm font-medium break-words">{person.name}</span>
+          <label class="input input-sm w-32 shrink-0">
+            <span class="text-base-content/60">{symbol}</span>
+            <input
+              type="text"
+              inputmode="decimal"
+              class="amount min-w-0"
+              autocomplete="off"
+              maxlength="20"
+              aria-label={t(lang, 'split.amountFor', { person: person.name })}
+              placeholder={equalShare === null ? '' : formatNumber(equalShare, decimals)}
+              bind:value={person.amount}
+            />
+          </label>
           <button
             type="button"
-            class="badge badge-primary h-auto min-h-7 max-w-full gap-1.5 border-0 cursor-pointer"
-            aria-label={t(lang, 'split.removePerson', { person: name })}
-            onclick={() => (people = people.filter((other) => other !== name))}
+            class="btn btn-ghost btn-sm btn-square"
+            aria-label={t(lang, 'split.removePerson', { person: person.name })}
+            onclick={() => (people = people.filter((other) => other !== person))}
           >
-            <span class="break-all">{name}</span>
             <span aria-hidden="true">✕</span>
           </button>
         </li>
