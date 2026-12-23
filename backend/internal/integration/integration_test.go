@@ -170,6 +170,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"001_schema.sql",
 		"002_user_email.sql",
 		"003_transaction_reviewed.sql",
+		"004_debt_split.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)

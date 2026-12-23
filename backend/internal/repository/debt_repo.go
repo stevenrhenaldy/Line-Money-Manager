@@ -15,6 +15,7 @@ import (
 var (
 	ErrDebtAlreadySettled      = errors.New("debt is already settled")
 	ErrPaymentExceedsRemaining = errors.New("payment amount exceeds remaining balance")
+	ErrSplitHasPayments        = errors.New("an IOU of this split already has a payment")
 	ErrDebtAmountBelowPaid     = errors.New("amount cannot be less than what has already been paid")
 )
 
@@ -243,4 +244,50 @@ func (r *DebtRepository) DeleteByIDAndUser(ctx context.Context, id, userID uuid.
 		Where("id = ? AND user_id = ?", id, userID).
 		Delete(&model.Debt{})
 	return res.RowsAffected, res.Error
+}
+
+// CreateSplit saves the user's own share of a bill and the IOUs for the other shares.
+// All are saved together or not at all.
+func (r *DebtRepository) CreateSplit(ctx context.Context, expense *model.Transaction, debts []model.Debt) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The category already exists; only its ID is saved.
+		if err := tx.Omit("Category").Create(expense).Error; err != nil {
+			return err
+		}
+		for i := range debts {
+			debts[i].SplitTransactionID = &expense.ID
+		}
+		return tx.Create(&debts).Error
+	})
+}
+
+// DeleteSplit removes the expense of an owned split and its remaining IOUs. It refuses when
+// someone has already paid, so that no payment is lost.
+func (r *DebtRepository) DeleteSplit(ctx context.Context, userID, expenseID uuid.UUID) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var expense model.Transaction
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", expenseID, userID).
+			First(&expense).Error; err != nil {
+			return err
+		}
+
+		var debts []model.Debt
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("split_transaction_id = ? AND user_id = ?", expenseID, userID).
+			Find(&debts).Error; err != nil {
+			return err
+		}
+		for _, d := range debts {
+			if d.PaidAmount > 0 {
+				return ErrSplitHasPayments
+			}
+		}
+
+		if err := tx.Where("split_transaction_id = ? AND user_id = ?", expenseID, userID).
+			Delete(&model.Debt{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&expense).Error
+	})
 }

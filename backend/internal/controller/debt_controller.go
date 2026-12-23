@@ -123,6 +123,35 @@ func (ctrl *DebtController) WriteOff(c *gin.Context) {
 	c.JSON(http.StatusOK, item)
 }
 
+func (ctrl *DebtController) SplitBill(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	var req dto.SplitBillRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+
+	resp, err := ctrl.svc.SplitBill(c.Request.Context(), userID, req)
+	if err != nil {
+		handleDebtError(c, "split bill", err)
+		return
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (ctrl *DebtController) UndoSplit(c *gin.Context) {
+	userID := middleware.GetAuthUserID(c)
+	expenseID, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+
+	if err := ctrl.svc.UndoSplit(c.Request.Context(), userID, expenseID); err != nil {
+		handleDebtError(c, "undo split", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
 func (ctrl *DebtController) Delete(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 	debtID, ok := parseIDParam(c)
@@ -146,6 +175,10 @@ func handleDebtError(c *gin.Context, action string, err error) {
 		errors.Is(err, service.ErrInvalidDate),
 		errors.Is(err, service.ErrInvalidPaymentAmount),
 		errors.Is(err, service.ErrInvalidDebtAmount),
+		errors.Is(err, service.ErrInvalidCategoryType),
+		errors.Is(err, service.ErrSplitTooSmall),
+		errors.Is(err, service.ErrTooManyPeople),
+		errors.Is(err, repository.ErrSplitHasPayments),
 		errors.Is(err, repository.ErrDebtAmountBelowPaid),
 		errors.Is(err, repository.ErrDebtAlreadySettled),
 		errors.Is(err, repository.ErrPaymentExceedsRemaining):

@@ -29,6 +29,7 @@
 - **Monthly Budgets & Silent Recurring Rules:** Overall and per-category monthly budgets with inline reply alerts (zero push messages) and timezone-aware recurring transactions.
 - **Taiwan e-Invoice Lottery & 載具 CSV Import:** Automatic MOF draw number syncing, countdown to the next draw when unpublished, and carrier CSV import (supports official `M|`/`D|` format and standard itemized CSVs) with duplicate skipping.
 - **Lending & Borrowing (IOU):** Log money you lent or borrowed from chat (`lent Alex 500 dinner`, `借出`, `pinjamkan`) or the **Debts** page, grouped by person, with partial payments, due dates, write-offs, swipe actions (right to settle, left to count it as an expense) and a **Remind** button that shares a reminder in LINE.
+- **Split a Bill:** Send `split 1200 dinner with Alex Budi` in chat, or use **Split Bill** on the Debts page. Your equal share becomes an expense, everyone else gets an IOU, and one **Undo** removes it all.
 - **Amount Calculator:** Type sums like `120+35*2`, with brackets and `%`, straight into the amount field of a transaction or IOU. Phones get an on-screen keypad and PCs a plain field by default; a toggle next to the field switches between them.
 - **Smooth on Phones:** Short motions, placeholder rows while lists load, and lists that stretch and spring back at their edges without showing LINE's white backdrop. All motion turns off when the phone asks for reduced motion.
 - **Safe to Spend:** The dashboard shows how much you can still spend a day this month: what is left of the overall budget, minus the recurring bills still to come. The dashboard keeps its summary cards closed to a line or a bar; tap one for the details, or see them all in Analytics.
@@ -199,6 +200,21 @@ settled Jamie
 - `paid <name> <amount>` (`收款`, `還款`, `bayar`) records a repayment; `settled <name>` (`還清`, `結清`, `lunas`) settles everything with that person.
 - `!debts` (`!iou`, `/debts`, `借還`, `欠款`) lists open IOUs. Edit, record payments or write off an IOU on the **Debts** page.
 
+### Split a Bill
+
+For a bill you paid. Shares are equal, yours included, and yours takes any leftover:
+
+```text
+split 1200 dinner with Alex Budi
+split 1200 karaoke with Alex Tan, Budi
+分帳 1200 晚餐 跟 小明 小華
+patungan 120000 makan dengan Alex Budi
+```
+
+- Your share is saved as an expense, and each person gets an IOU. The card's **Undo** removes them together, unless someone has already paid back.
+- Separate names with spaces, or with commas when a name has spaces in it.
+- `with` (`dengan`, `bareng`, `跟`) can be left out when the bill's purpose is a category name or alias, as in `split 1200 dinner Alex Budi`. If the message is unclear, the bot asks instead of guessing.
+
 ### Commands
 
 Available chat commands:
@@ -287,6 +303,8 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `POST` | `/api/v1/ledgers/:id/line-default` | Bearer JWT | Choose the ledger LINE chat entries go to |
 | `GET` | `/api/v1/debts` | Bearer JWT | List IOUs with totals |
 | `POST` | `/api/v1/debts` | Bearer JWT | Create IOU |
+| `POST` | `/api/v1/debts/split` | Bearer JWT | Split a bill into an expense and IOUs |
+| `DELETE` | `/api/v1/debts/split/:id` | Bearer JWT | Undo a split by its expense ID |
 | `GET` | `/api/v1/debts/:id` | Bearer JWT | Get IOU with payments |
 | `PUT` | `/api/v1/debts/:id` | Bearer JWT | Update IOU |
 | `POST` | `/api/v1/debts/:id/payments` | Bearer JWT | Record a payment |

@@ -99,6 +99,8 @@ type DebtStore interface {
 	ListFor(ctx context.Context, user *model.User, status string) (*dto.DebtListResponse, error)
 	CreateFor(ctx context.Context, user *model.User, req dto.CreateDebtRequest) (*dto.DebtItem, error)
 	Delete(ctx context.Context, userID, debtID uuid.UUID) error
+	SplitBillFor(ctx context.Context, user *model.User, req dto.SplitBillRequest) (*dto.SplitBillResponse, error)
+	UndoSplit(ctx context.Context, userID, expenseID uuid.UUID) error
 	ApplyBotPayment(ctx context.Context, user *model.User, counterparty string, amount *float64) (float64, int, float64, string, error)
 }
 
@@ -637,6 +639,16 @@ func (s *Service) handlePostback(ctx context.Context, e webhook.PostbackEvent) e
 		}
 		return s.handleNoteUndo(ctx, e.ReplyToken, user, data)
 
+	case splitUndoAction:
+		if s.debtStore == nil {
+			return nil
+		}
+		msgs, err := s.splitUndoMessages(ctx, user, data)
+		if err != nil {
+			return err
+		}
+		return s.reply(e.ReplyToken, msgs...)
+
 	case "undo_debt":
 		if s.debtStore == nil {
 			return nil
@@ -786,6 +798,14 @@ func (s *Service) handleTextMessage(ctx context.Context, replyToken string, user
 	}
 
 	if s.debtStore != nil {
+		msgs, handled, err := s.splitTextMessages(ctx, user, text)
+		if err != nil {
+			return err
+		}
+		if handled {
+			return s.reply(replyToken, msgs...)
+		}
+
 		if isDebtListCommand(text) {
 			summary, err := s.debtStore.ListFor(ctx, user, "open")
 			if err != nil {

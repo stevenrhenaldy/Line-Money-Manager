@@ -221,6 +221,8 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				if deps.DebtCtrl != nil {
 					jsonProtected.GET("/debts", deps.DebtCtrl.List)
 					jsonProtected.POST("/debts", deps.DebtCtrl.Create)
+					jsonProtected.POST("/debts/split", deps.DebtCtrl.SplitBill)
+					jsonProtected.DELETE("/debts/split/:id", deps.DebtCtrl.UndoSplit)
 					jsonProtected.GET("/debts/:id", deps.DebtCtrl.Get)
 					jsonProtected.PUT("/debts/:id", deps.DebtCtrl.Update)
 					jsonProtected.POST("/debts/:id/payments", deps.DebtCtrl.RecordPayment)

@@ -32,9 +32,11 @@
     symbol: string;
     decimals: number;
     value: string;
+    /** Replaces the "Amount" label. */
+    label?: string;
   }
 
-  let { lang, id, symbol, decimals, value = $bindable() }: Props = $props();
+  let { lang, id, symbol, decimals, value = $bindable(), label }: Props = $props();
 
   let input = $state<HTMLInputElement>();
   let root = $state<HTMLDivElement>();
@@ -186,7 +188,7 @@
 />
 
 <div class="mb-4" bind:this={root}>
-  <label for={id} class="block text-sm font-medium mb-1.5">{t(lang, 'tx.amount')}</label>
+  <label for={id} class="block text-sm font-medium mb-1.5">{label ?? t(lang, 'tx.amount')}</label>
   <label class="input w-full font-semibold" class:input-error={errorKey !== null}>
     <span class="font-medium opacity-60">{symbol}</span>
     <input

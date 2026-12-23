@@ -559,6 +559,28 @@ type UpdateDebtRequest struct {
 	Note         string  `json:"note" binding:"max=500"`
 }
 
+// SplitBillRequest splits a bill the user paid into equal shares, theirs included.
+type SplitBillRequest struct {
+	Total      float64    `json:"total" binding:"required,gt=0"`
+	People     []string   `json:"people" binding:"required,min=1,max=20,dive,required,max=128"`
+	CategoryID *uuid.UUID `json:"category_id"`
+	Date       string     `json:"date"`
+	Note       string     `json:"note" binding:"max=500"`
+	// GuessedCategory is true when the app picked CategoryID, so the expense can still show up
+	// for review. Set by the LINE bot only.
+	GuessedCategory bool `json:"-"`
+}
+
+// SplitBillResponse is the saved split: the user's share as an expense, the rest as IOUs.
+type SplitBillResponse struct {
+	TransactionID uuid.UUID  `json:"transaction_id"`
+	Total         float64    `json:"total"`
+	YourShare     float64    `json:"your_share"`
+	Debts         []DebtItem `json:"debts"`
+	// Expense is for the LINE bot, which shows its category and checks the budgets.
+	Expense *model.Transaction `json:"-"`
+}
+
 type RecordDebtPaymentRequest struct {
 	Amount    float64 `json:"amount"`
 	SettleAll bool    `json:"settle_all"`
