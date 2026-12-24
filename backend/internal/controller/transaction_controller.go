@@ -1,10 +1,8 @@
 package controller
 
 import (
-	"bytes"
 	"errors"
 	"github.com/google/uuid"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -204,9 +202,24 @@ func (ctrl *TransactionController) BulkRecategorize(c *gin.Context) {
 		return
 	}
 
-	affected, err := ctrl.txService.BulkRecategorize(c.Request.Context(), userID, req)
+	resp, err := ctrl.txService.BulkRecategorize(c.Request.Context(), userID, req)
 	if err != nil {
 		handleTransactionError(c, "bulk recategorize transactions", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+func (ctrl *TransactionController) UndoRecategorize(c *gin.Context) {
+	var req dto.RecategorizeUndo
+	if !bindJSON(c, &req) {
+		return
+	}
+
+	affected, err := ctrl.txService.UndoRecategorize(c.Request.Context(), middleware.GetAuthUserID(c), req)
+	if err != nil {
+		handleTransactionError(c, "undo bulk recategorize", err)
 		return
 	}
 
@@ -232,44 +245,8 @@ func (ctrl *TransactionController) BulkDelete(c *gin.Context) {
 func (ctrl *TransactionController) ScanReceipt(c *gin.Context) {
 	userID := middleware.GetAuthUserID(c)
 
-	fileHeader, err := c.FormFile("file")
-	if err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing receipt image file"})
-		return
-	}
-	if fileHeader.Size > receipt.MaxReceiptBytes {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "receipt image exceeds 8 MiB limit"})
-		return
-	}
-
-	f, err := fileHeader.Open()
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to open receipt image"})
-		return
-	}
-	defer f.Close()
-
-	raw, err := io.ReadAll(io.LimitReader(f, receipt.MaxReceiptBytes+1))
-	if err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to read receipt image"})
-		return
-	}
-	if len(raw) > receipt.MaxReceiptBytes {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "receipt image exceeds 8 MiB limit"})
-		return
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "receipt image is empty"})
+	raw, ok := readImageUpload(c)
+	if !ok {
 		return
 	}
 

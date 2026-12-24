@@ -24,6 +24,9 @@ var (
 	ErrNoOpenDebtForPerson  = errors.New("no open IOU found for that person")
 )
 
+// countedAsExpenseNote is the note of a payment made with "Count as expense".
+const countedAsExpenseNote = "Counted as expense"
+
 type debtRepository interface {
 	ListByLedger(ctx context.Context, userID, ledgerID uuid.UUID, status string) ([]model.Debt, error)
 	FindByIDAndUser(ctx context.Context, id, userID uuid.UUID) (*model.Debt, error)
@@ -32,9 +35,13 @@ type debtRepository interface {
 	Update(ctx context.Context, userID, debtID uuid.UUID, u repository.DebtUpdate) (*model.Debt, error)
 	RecordPayment(ctx context.Context, userID, debtID uuid.UUID, amount float64, settleAll bool, date time.Time, note string) (*model.Debt, float64, error)
 	SettleAsExpense(ctx context.Context, userID, debtID uuid.UUID, date time.Time, paymentNote string, newExpense func(debt *model.Debt, settled float64) *model.Transaction) (*model.Debt, *model.Transaction, error)
+	UndoPayment(ctx context.Context, userID, debtID, paymentID uuid.UUID) (*model.Debt, *uuid.UUID, error)
 	DeleteByIDAndUser(ctx context.Context, id, userID uuid.UUID) (int64, error)
 	CreateSplit(ctx context.Context, expense *model.Transaction, debts []model.Debt) error
 	DeleteSplit(ctx context.Context, userID, expenseID uuid.UUID) error
+	SplitExisting(ctx context.Context, userID, expenseID uuid.UUID, share func(expense *model.Transaction) (float64, []model.Debt, error)) (*model.Transaction, []model.Debt, error)
+	MergeSplit(ctx context.Context, userID, expenseID uuid.UUID) (*model.Transaction, error)
+	ListSplitDebts(ctx context.Context, userID uuid.UUID, transactionIDs []uuid.UUID) ([]model.Debt, error)
 }
 
 type DebtService struct {
@@ -348,7 +355,7 @@ func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uuid
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	category := s.writeOffCategory(ctx, userID)
 
-	updated, expense, err := s.repo.SettleAsExpense(ctx, userID, debtID, today, "Counted as expense",
+	updated, expense, err := s.repo.SettleAsExpense(ctx, userID, debtID, today, countedAsExpenseNote,
 		func(debt *model.Debt, settled float64) *model.Transaction {
 			tx := &model.Transaction{
 				UserID:   userID,
@@ -375,6 +382,19 @@ func (s *DebtService) WriteOffAsExpense(ctx context.Context, userID, debtID uuid
 
 	item := toDebtItem(*updated)
 	return &item, nil
+}
+
+// UndoPayment takes back one payment, which reopens a settled IOU. The expense recorded with it
+// by WriteOffAsExpense moves to Trash.
+func (s *DebtService) UndoPayment(ctx context.Context, userID, debtID, paymentID uuid.UUID) (*dto.UndoDebtPaymentResponse, error) {
+	updated, trashedExpense, err := s.repo.UndoPayment(ctx, userID, debtID, paymentID)
+	if err != nil {
+		return nil, err
+	}
+	if trashedExpense != nil && s.searchSvc != nil {
+		s.searchSvc.DeleteTransactionAsync(*trashedExpense)
+	}
+	return &dto.UndoDebtPaymentResponse{Debt: toDebtItem(*updated), ExpenseTrashed: trashedExpense != nil}, nil
 }
 
 // writeOffNote describes the expense, such as "Write-off: Alex - Dinner".
@@ -510,10 +530,11 @@ func toDebtItem(d model.Debt) dto.DebtItem {
 	payments := make([]dto.DebtPaymentItem, 0, len(d.Payments))
 	for _, p := range d.Payments {
 		payments = append(payments, dto.DebtPaymentItem{
-			ID:     p.ID,
-			Amount: money.Round2(p.Amount),
-			Date:   p.Date.Format("2006-01-02"),
-			Note:   p.Note,
+			ID:               p.ID,
+			Amount:           money.Round2(p.Amount),
+			Date:             p.Date.Format("2006-01-02"),
+			Note:             p.Note,
+			CountedAsExpense: p.ExpenseID != nil || p.Note == countedAsExpenseNote,
 		})
 	}
 	return dto.DebtItem{
@@ -528,5 +549,7 @@ func toDebtItem(d model.Debt) dto.DebtItem {
 		Note:         d.Note,
 		Status:       d.Status,
 		Payments:     payments,
+
+		TransactionID: d.SplitTransactionID,
 	}
 }

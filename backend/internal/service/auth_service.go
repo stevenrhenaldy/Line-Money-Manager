@@ -41,6 +41,7 @@ type AuthService struct {
 	searchSvc      *SearchService
 	catInvalidator CategoryCacheInvalidator
 	unlinkRichMenu func(lineUserID string) error
+	deletePhotos   func(userID uuid.UUID)
 	httpClient     *http.Client
 }
 
@@ -64,6 +65,11 @@ func (s *AuthService) SetRichMenuUnlinker(fn func(lineUserID string) error) {
 	s.unlinkRichMenu = fn
 }
 
+// SetPhotoRemover wires the removal of a deleted account's photo files.
+func (s *AuthService) SetPhotoRemover(fn func(userID uuid.UUID)) {
+	s.deletePhotos = fn
+}
+
 func (s *AuthService) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
@@ -71,6 +77,9 @@ func (s *AuthService) DeleteAccount(ctx context.Context, userID uuid.UUID) error
 	}
 	if err := s.userRepo.DeleteByLineID(ctx, user.LineUserID); err != nil {
 		return err
+	}
+	if s.deletePhotos != nil {
+		s.deletePhotos(userID)
 	}
 	if s.catInvalidator != nil {
 		s.catInvalidator.InvalidateUserCategories(ctx, userID)
@@ -129,7 +138,7 @@ func (s *AuthService) AuthenticateLiff(ctx context.Context, idToken string) (*dt
 
 	return &dto.LiffAuthResponse{
 		AccessToken: signed,
-		User:        dto.NewAuthUserResponse(user),
+		User:        dto.NewAuthUserResponse(user, s.cfg.PhotosEnabled()),
 	}, nil
 }
 

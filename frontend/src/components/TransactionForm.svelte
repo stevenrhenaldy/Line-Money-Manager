@@ -3,7 +3,6 @@
   import {
     ApiError,
     createTransaction,
-    deleteTransaction,
     getCategories,
     getTransaction,
     updateTransaction,
@@ -21,9 +20,16 @@
     type LedgerItem,
     type ReceiptScanResult,
     type TransactionType,
+    type UpdateTransactionPayload,
   } from '../lib/types';
+  import { toasts } from '../lib/toast.svelte';
+  import { toastCreated, toastUpdated } from '../lib/transactionUndo';
   import AmountField from './amount/AmountField.svelte';
+  import DeleteTransactions from './split/DeleteTransactions.svelte';
+  import TransactionSplitCard from './split/TransactionSplitCard.svelte';
   import LedgerField from './ledgers/LedgerField.svelte';
+  import PhotoPicker from './photos/PhotoPicker.svelte';
+  import TransactionPhotosCard from './photos/TransactionPhotosCard.svelte';
   import ReceiptScannerCard from './transactions/ReceiptScannerCard.svelte';
   import TagInput from './TagInput.svelte';
 
@@ -63,10 +69,15 @@
   let loadingCategories = $state(false);
   let saving = $state(false);
   let deleting = $state(false);
+  let deleter = $state<DeleteTransactions>();
+  let photoPicker = $state<PhotoPicker>();
+  /** The type as saved, not as picked in the form: only a saved expense can be split. */
+  let savedType = $state<TransactionType | null>(null);
   let sendReceipt = $state(false);
   let errorMessage = $state('');
 
-  let deleteModalOpen = $state(false);
+  /** The transaction as it was loaded, for Undo; null when it had no category to go back to. */
+  let beforeEdit: UpdateTransactionPayload | null = null;
 
   const activeCurrencySymbol = $derived(
     selectedLedger?.currency_symbol || currencySymbol || user.currency_symbol || '$',
@@ -86,6 +97,7 @@
         return;
       }
       type = tx.type;
+      savedType = tx.type;
       date = tx.date || todayISO(user.timezone);
       categoryId = tx.category_id ?? '';
       amount = String(tx.amount);
@@ -94,6 +106,17 @@
       currencySymbol = tx.currency_symbol;
       originalLedgerId = tx.ledger_id ?? null;
       ledgerId = originalLedgerId;
+      beforeEdit = tx.category_id
+        ? {
+            type: tx.type,
+            date,
+            category_id: tx.category_id,
+            amount: tx.amount,
+            note: tx.note,
+            tags: tx.tags ?? [],
+            ledger_id: tx.ledger_id,
+          }
+        : null;
     } catch (err) {
       if (seq !== txLoadSeq) {
         return;
@@ -174,7 +197,10 @@
     }
   }
 
-  function handleReceiptScanned(res: ReceiptScanResult): void {
+  function handleReceiptScanned(res: ReceiptScanResult, photo: File): void {
+    if (user.keep_receipt_photos) {
+      void photoPicker?.addReceipt(photo);
+    }
     errorMessage = '';
     type = TRANSACTION_TYPE_EXPENSE;
     date = res.date || todayISO(user.timezone);
@@ -247,8 +273,11 @@
     try {
       if (isEdit && transactionId !== undefined) {
         await updateTransaction(transactionId, payload);
+        toastUpdated(lang, transactionId, beforeEdit);
       } else {
-        await createTransaction(payload);
+        const created = await createTransaction(payload);
+        await photoPicker?.send(created.id);
+        toastCreated(lang, created.id);
         if (sendReceipt && isInLiffClient()) {
           try {
             const selectedCategory = categories.find((c) => c.id === categoryId);
@@ -284,18 +313,11 @@
     }
   }
 
-  function openDeleteModal(): void {
-    deleteModalOpen = true;
-  }
-
-  function hideDeleteModal(): void {
-    if (deleting) {
-      return;
-    }
-    deleteModalOpen = false;
-  }
-
-  async function confirmDelete(): Promise<void> {
+  /**
+   * Moves the transaction to Trash. It needs no confirmation because Undo is offered, but a split
+   * one asks what to do with its IOUs.
+   */
+  async function handleDelete(): Promise<void> {
     if (transactionId === undefined) {
       return;
     }
@@ -303,11 +325,10 @@
     errorMessage = '';
 
     try {
-      await deleteTransaction(transactionId);
-      hideDeleteModal();
-      window.location.hash = '#/';
+      if (await deleter?.run([transactionId])) {
+        window.location.hash = '#/';
+      }
     } catch (err) {
-      hideDeleteModal();
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
         return;
@@ -318,14 +339,6 @@
     }
   }
 </script>
-
-<svelte:window
-  onkeydown={(e) => {
-    if (isEdit && deleteModalOpen && e.key === 'Escape') {
-      hideDeleteModal();
-    }
-  }}
-/>
 
 <div class="flex items-center justify-between gap-2 mb-4">
   <h1 class="text-lg font-semibold">
@@ -427,7 +440,7 @@
           <span class="block text-xs text-base-content/60 text-end mt-1">{note.trim().length}/500</span>
         </div>
 
-        <div class={!isEdit && isInLiffClient() ? 'mb-4' : 'mb-6'}>
+        <div class={isEdit ? 'mb-6' : 'mb-4'}>
           <label for="tx-tags-input" class="block text-sm font-medium mb-1.5">
             {t(lang, 'tx.tagsLabel')}
             <span class="font-normal text-base-content/60">{t(lang, 'export.optional')}</span>
@@ -440,6 +453,10 @@
             hint={t(lang, 'tx.tagsHint')}
           />
         </div>
+
+        {#if !isEdit && user.photos_enabled}
+          <PhotoPicker bind:this={photoPicker} {lang} disabled={saving} />
+        {/if}
 
         {#if !isEdit && isInLiffClient()}
           <div class="flex items-center gap-2 mb-6">
@@ -462,7 +479,7 @@
               type="button"
               class="btn btn-outline btn-error"
               disabled={saving || deleting}
-              onclick={openDeleteModal}
+              onclick={handleDelete}
             >
               {t(lang, 'tx.delete')}
             </button>
@@ -475,7 +492,7 @@
             <button
               type="submit"
               class="btn btn-primary"
-              disabled={saving || deleting || loadingCategories}
+              disabled={saving || deleting || loadingCategories || photoPicker?.isPreparing()}
             >
               {#if saving}
                 <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
@@ -489,62 +506,22 @@
   </div>
 </div>
 
-{#if isEdit && deleteModalOpen}
-  <div
-    class="modal modal-open modal-bottom sm:modal-middle"
-    id="deleteTransactionModal"
-    tabindex="-1"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="deleteTransactionModalLabel"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) {
-        hideDeleteModal();
-      }
-    }}
-    onkeydown={(e) => {
-      if (e.key === 'Escape') {
-        hideDeleteModal();
-      }
-    }}
-  >
-    <div class="modal-box">
-      <div class="flex items-center justify-between gap-2 mb-3">
-        <h2 class="text-lg font-semibold" id="deleteTransactionModalLabel">
-          {t(lang, 'tx.deleteModalTitle')}
-        </h2>
-        <button
-          type="button"
-          class="btn btn-ghost btn-circle text-lg"
-          aria-label={t(lang, 'tx.close')}
-          disabled={deleting}
-          onclick={hideDeleteModal}
-        >✕</button>
-      </div>
-      <div class="py-3 text-sm">
-        {t(lang, 'tx.deleteConfirm')}
-      </div>
-      <div class="modal-action">
-        <button
-          type="button"
-          class="btn btn-ghost"
-          disabled={deleting}
-          onclick={hideDeleteModal}
-        >
-          {t(lang, 'tx.cancel')}
-        </button>
-        <button
-          type="button"
-          class="btn btn-error"
-          disabled={deleting}
-          onclick={confirmDelete}
-        >
-          {#if deleting}
-            <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
-          {/if}
-          {t(lang, 'tx.delete')}
-        </button>
-      </div>
-    </div>
-  </div>
+{#if transactionId !== undefined && user.photos_enabled && !loadingTx}
+  <TransactionPhotosCard {lang} {transactionId} {onUnauthorized} />
 {/if}
+
+{#if transactionId !== undefined && savedType === TRANSACTION_TYPE_EXPENSE && !loadingTx}
+  <TransactionSplitCard
+    {lang}
+    {transactionId}
+    symbol={activeCurrencySymbol}
+    {decimals}
+    onMerged={() => {
+      toasts.show(t(lang, 'split.undone'));
+      void loadExistingTransaction(transactionId);
+    }}
+    {onUnauthorized}
+  />
+{/if}
+
+<DeleteTransactions bind:this={deleter} {lang} symbol={activeCurrencySymbol} {decimals} />

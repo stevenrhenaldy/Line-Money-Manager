@@ -71,3 +71,12 @@ Expose Line Money Manager to AI assistants (Claude Desktop, Cursor, Antigravity,
 ## 7. Telegram bot, Mini App and app account *(Planned, on hold)*
 - The same chat prompts and web app in Telegram, one account shared between chat apps, and browser sign-in with passkeys or a login link from the bot (no passwords). Waiting until users ask for it.
 - Full plan: [TELEGRAM_PLAN.md](TELEGRAM_PLAN.md).
+
+## 8. Photos on transactions *(Implemented)*
+- Up to 3 photos per transaction, added in the app. Photos of scanned receipts are kept automatically, from LINE chat too, with a switch in Settings.
+- Needs a storage volume on the server; see the Photos section of the [README](../README.md#photos).
+- Design and decisions: [PHOTOS_PLAN.md](PHOTOS_PLAN.md).
+
+## 9. Split a saved transaction *(Implemented)*
+- **Split Bill** on the edit page of an expense changes that same transaction to the user's share and adds one IOU per person. **Undo Split** reverses it, unless someone has already paid.
+- Decided: moving a split transaction to Trash shows a checklist of its IOUs. Ticked ones go to Trash with it, and the others stay.

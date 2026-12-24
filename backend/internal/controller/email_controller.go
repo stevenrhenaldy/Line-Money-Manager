@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/middleware"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
@@ -13,11 +14,12 @@ import (
 
 // EmailController manages the signed-in user's own email address.
 type EmailController struct {
+	cfg      *config.Config
 	emailSvc *service.EmailService
 }
 
-func NewEmailController(emailSvc *service.EmailService) *EmailController {
-	return &EmailController{emailSvc: emailSvc}
+func NewEmailController(cfg *config.Config, emailSvc *service.EmailService) *EmailController {
+	return &EmailController{cfg: cfg, emailSvc: emailSvc}
 }
 
 // RequestVerification sends a verification link and code to the address in the request.
@@ -58,7 +60,7 @@ func (ctrl *EmailController) VerifyCode(c *gin.Context) {
 		handleEmailError(c, "verify email code", err)
 		return
 	}
-	c.JSON(http.StatusOK, toAuthUserResponse(user))
+	c.JSON(http.StatusOK, dto.NewAuthUserResponse(user, ctrl.cfg.PhotosEnabled()))
 }
 
 // Remove forgets the user's address.
@@ -68,7 +70,7 @@ func (ctrl *EmailController) Remove(c *gin.Context) {
 		handleEmailError(c, "remove email", err)
 		return
 	}
-	c.JSON(http.StatusOK, toAuthUserResponse(user))
+	c.JSON(http.StatusOK, dto.NewAuthUserResponse(user, ctrl.cfg.PhotosEnabled()))
 }
 
 func handleEmailError(c *gin.Context, op string, err error) {

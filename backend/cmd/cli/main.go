@@ -16,6 +16,7 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/legacyimport"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/logger"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/photostore"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/richmenu"
@@ -50,6 +51,8 @@ func main() {
 		runSearchReindex(cfg)
 	case "invoices:sync":
 		runInvoicesSync(cfg)
+	case "photos:cleanup":
+		runPhotosCleanup(cfg, os.Args[2:])
 	case "db:import-legacy":
 		runImportLegacy(cfg, os.Args[2:])
 	default:
@@ -66,6 +69,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "  richmenu:sync        Create the light and dark LINE Rich Menus from assets/richmenu/menu-*.png")
 	fmt.Fprintln(os.Stderr, "  richmenu:relink      Relink every onboarded user to their chosen LINE Rich Menu")
 	fmt.Fprintln(os.Stderr, "  search:reindex       Clear the Meilisearch transactions index and rebuild it from PostgreSQL")
+	fmt.Fprintln(os.Stderr, "  photos:cleanup       Remove photo files that no longer have a transaction (--force: even if that is most of them)")
 	fmt.Fprintln(os.Stderr, "  db:import-legacy     Copy an old integer-key database into this (empty, migrated) database")
 	fmt.Fprintln(os.Stderr, "  invoices:sync        Fetch and upsert Taiwan e-invoice winning numbers from MOF RSS")
 }
@@ -297,6 +301,38 @@ func runInvoicesSync(cfg *config.Config) {
 	}
 
 	fmt.Printf("Synced %d Taiwan e-invoice draw(s)\n", count)
+}
+
+// runPhotosCleanup does the server's hourly cleanup by hand, for when it refused to remove most files.
+func runPhotosCleanup(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("photos:cleanup", flag.ExitOnError)
+	force := fs.Bool("force", false, "remove the files even when most of them have no record")
+	_ = fs.Parse(args)
+	if !cfg.PhotosEnabled() {
+		slog.Error("PHOTO_DIR is required")
+		os.Exit(1)
+	}
+	store, err := photostore.Open(cfg.PhotoDir)
+	if err != nil {
+		slog.Error("photo folder cannot be used", "error", err)
+		os.Exit(1)
+	}
+	db, err := database.NewPostgres(cfg)
+	if err != nil {
+		slog.Error("postgres connection failed", "error", err)
+		os.Exit(1)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		defer sqlDB.Close()
+	}
+
+	photoSvc := service.NewPhotoService(repository.NewPhotoRepository(db), store, nil)
+	removed, err := photoSvc.CleanUp(context.Background(), time.Now(), *force)
+	if err != nil {
+		slog.Error("photo cleanup failed", "removed", removed, "error", err)
+		os.Exit(1)
+	}
+	fmt.Printf("Removed %d photo file(s).\n", removed)
 }
 
 // buildRichMenuRequest describes the chat menu: four tap areas over the image's top band

@@ -30,6 +30,7 @@
   import LedgersCard from './settings/LedgersCard.svelte';
   import MerchantRulesCard from './settings/MerchantRulesCard.svelte';
   import PreferencesCard from './settings/PreferencesCard.svelte';
+  import ReceiptPhotosCard from './settings/ReceiptPhotosCard.svelte';
   import RecurringCard from './settings/RecurringCard.svelte';
 
   interface Props {
@@ -255,6 +256,9 @@
           {onUserUpdated}
           {onUnauthorized}
         />
+        {#if user.photos_enabled}
+          <ReceiptPhotosCard {user} {onUserUpdated} {onUnauthorized} />
+        {/if}
       {:else if activeSection === 'ledgers'}
         <LedgersCard
           {lang}

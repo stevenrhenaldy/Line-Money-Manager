@@ -55,6 +55,9 @@ type Config struct {
 	SMTPPassword string
 	SMTPFrom     string
 
+	// PhotoDir is the folder photos are kept in; "" switches photos off.
+	PhotoDir string
+
 	GeminiAPIKey string
 	GeminiModel  string
 }
@@ -108,9 +111,16 @@ func Load() *Config {
 		SMTPPassword: getEnv("SMTP_PASSWORD", ""),
 		SMTPFrom:     getEnv("SMTP_FROM", ""),
 
+		PhotoDir: getEnv("PHOTO_DIR", ""),
+
 		GeminiAPIKey: getEnv("GEMINI_API_KEY", ""),
 		GeminiModel:  getEnv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
 	}
+}
+
+// PhotosEnabled reports whether the server has a place to keep photos.
+func (c *Config) PhotosEnabled() bool {
+	return c.PhotoDir != ""
 }
 
 func (c *Config) Validate() error {

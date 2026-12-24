@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import { ApiError, applyReview, getCategories, getReview, undoReview } from '../lib/api';
   import { formatDayMonth, formatNumber } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
   import { quickCategories } from '../lib/review';
+  import { toasts } from '../lib/toast.svelte';
   import {
     TRANSACTION_TYPE_EXPENSE,
     type AuthUser,
     type Category,
     type ReviewGroup,
     type ReviewResponse,
-    type ReviewUndo,
   } from '../lib/types';
   import ListSkeleton from './ListSkeleton.svelte';
   import CategoryPicker from './review/CategoryPicker.svelte';
@@ -34,8 +34,6 @@
   let busy = $state(false);
   /** The group the category picker is open for. */
   let picking = $state<ReviewGroup | null>(null);
-  /** The last choice, which can still be taken back. */
-  let last = $state<{ message: string; undo: ReviewUndo } | null>(null);
 
   const quick = $derived(quickCategories(categories));
   const stores = $derived(data?.groups.filter((g) => g.merchant !== '') ?? []);
@@ -91,7 +89,10 @@
     picking = null;
     void runAction(async () => {
       const result = await applyReview(group.ids, category?.id ?? data?.other_category_id ?? '');
-      last = { message: doneMessage(group, category, result.affected), undo: result.undo };
+      toasts.show(doneMessage(group, category, result.affected), async () => {
+        await undoReview(result.undo);
+        return t(lang, 'tx.changesUndone');
+      });
       if (data) {
         const groups = data.groups.filter((g) => g !== group);
         data = { ...data, groups, count: data.count - group.ids.length };
@@ -108,18 +109,10 @@
     return t(lang, key, { name, category: translateCategory(lang, category.name), count });
   }
 
-  function undoLast(): void {
-    void runAction(async () => {
-      if (last) {
-        await undoReview(last.undo);
-        last = null;
-        await load();
-      }
-    });
-  }
-
-  onMount(() => {
-    void load();
+  // Load at first, and again after an Undo.
+  $effect(() => {
+    void toasts.undoCount;
+    untrack(() => void load());
   });
 </script>
 
@@ -145,8 +138,7 @@
 {#if loading}
   <ListSkeleton {lang} variant="cards" />
 {:else if data}
-  <!-- The space at the end keeps the message with Undo from covering the last row. -->
-  <div class="motion-fade" class:pb-24={last !== null}>
+  <div class="motion-fade">
     {#if data.groups.length === 0}
       <div class="card bg-base-100 shadow-sm p-4 py-12 text-center text-base-content/60 text-sm">
         {t(lang, 'review.empty')}
@@ -192,17 +184,6 @@
         {/each}
       </ul>
     {/if}
-  </div>
-{/if}
-
-{#if last}
-  <div class="fixed inset-x-4 bottom-4 z-20 mx-auto max-w-lg">
-    <div class="alert bg-neutral text-neutral-content shadow-lg flex justify-between py-3" role="status">
-      <span class="text-sm">{last.message}</span>
-      <button type="button" class="btn btn-sm btn-ghost text-neutral-content hover:text-base-content" disabled={busy} onclick={undoLast}>
-        {t(lang, 'notes.undo')}
-      </button>
-    </div>
   </div>
 {/if}
 

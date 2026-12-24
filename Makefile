@@ -1,4 +1,4 @@
-.PHONY: up down backend-run backend-migrate backend-seed backend-richmenu backend-richmenu-relink backend-reindex frontend-dev frontend-check frontend-test frontend-build test-unit test-integration backup backup-restore
+.PHONY: up down backend-run backend-migrate backend-seed backend-richmenu backend-richmenu-relink backend-reindex frontend-dev frontend-check frontend-test frontend-build test-unit test-integration backup backup-restore backup-restore-photos
 
 up:
 	docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis meilisearch
@@ -55,3 +55,12 @@ backup-restore:
 		exit 1; \
 	fi
 	gunzip -c "$(FILE)" | docker compose exec -T postgres psql -U $${DB_USER:-postgres} -d $${DB_NAME:-money_manager}
+
+# FILE is a photos_*.tar.gz from `make backup`, or the backups/photos folder of the backup service.
+backup-restore-photos:
+	@if [ ! -e "$(FILE)" ]; then \
+		echo "Usage: make backup-restore-photos FILE=backups/photos_YYYYMMDD_HHMMSS.tar.gz" >&2; \
+		exit 1; \
+	fi
+	@if [ -d "$(FILE)" ]; then tar -C "$(FILE)" -czf - .; else cat "$(FILE)"; fi \
+		| docker compose run --rm --no-deps -T --entrypoint tar app -C /data/photos -xzf -

@@ -2,16 +2,18 @@
   import { personKey } from '../../lib/debts';
   import { formatNumber } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import { addPeople, type SplitEntry } from '../../lib/splitBill';
+  import { addPeople, type ReadSplit, type SplitEntry } from '../../lib/splitBill';
 
   interface Props {
     lang: string;
     symbol: string;
     decimals: number;
-    /** What a person without an amount pays, shown as the hint in their empty amount box. */
-    equalShare: number | null;
+    /** What everyone pays, shown as the hint in an empty amount box; null while it is unknown. */
+    split: ReadSplit | null;
     /** Names from earlier IOUs, to add with one tap. */
     suggestions: string[];
+    /** The user's own amount as typed. Empty means they share the rest equally. */
+    ownAmount: string;
     people: SplitEntry[];
     /** A name that is typed but not added yet, so that saving can still include it. */
     draft: string;
@@ -21,8 +23,9 @@
     lang,
     symbol,
     decimals,
-    equalShare,
+    split,
     suggestions,
+    ownAmount = $bindable(),
     people = $bindable(),
     draft = $bindable(),
   }: Props = $props();
@@ -47,38 +50,46 @@
   }
 </script>
 
+{#snippet amountBox(person: string, share: number | undefined, get: () => string, set: (value: string) => void)}
+  <label class="input input-sm w-32 shrink-0">
+    <span class="text-base-content/60">{symbol}</span>
+    <input
+      type="text"
+      inputmode="decimal"
+      class="amount min-w-0"
+      autocomplete="off"
+      maxlength="20"
+      aria-label={t(lang, 'split.amountFor', { person })}
+      placeholder={share === undefined ? '' : formatNumber(share, decimals)}
+      bind:value={get, set}
+    />
+  </label>
+{/snippet}
+
 <div class="mb-4">
   <label for="split-person" class="block text-sm font-medium mb-1.5">{t(lang, 'split.people')}</label>
-  {#if people.length > 0}
-    <ul class="flex flex-col gap-2 mb-2">
-      {#each people as person (personKey(person.name))}
-        <li class="flex items-center gap-2">
-          <span class="flex-1 min-w-0 text-sm font-medium break-words">{person.name}</span>
-          <label class="input input-sm w-32 shrink-0">
-            <span class="text-base-content/60">{symbol}</span>
-            <input
-              type="text"
-              inputmode="decimal"
-              class="amount min-w-0"
-              autocomplete="off"
-              maxlength="20"
-              aria-label={t(lang, 'split.amountFor', { person: person.name })}
-              placeholder={equalShare === null ? '' : formatNumber(equalShare, decimals)}
-              bind:value={person.amount}
-            />
-          </label>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm btn-square"
-            aria-label={t(lang, 'split.removePerson', { person: person.name })}
-            onclick={() => (people = people.filter((other) => other !== person))}
-          >
-            <span aria-hidden="true">✕</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+  <ul class="flex flex-col gap-2 mb-2">
+    <li class="flex items-center gap-2">
+      <span class="flex-1 min-w-0 text-sm font-medium">{t(lang, 'split.me')}</span>
+      {@render amountBox(t(lang, 'split.me'), split?.own, () => ownAmount, (value) => (ownAmount = value))}
+      <!-- As wide as the remove buttons, so the amounts line up. -->
+      <span class="size-8 shrink-0"></span>
+    </li>
+    {#each people as person, i (personKey(person.name))}
+      <li class="flex items-center gap-2">
+        <span class="flex-1 min-w-0 text-sm font-medium break-words">{person.name}</span>
+        {@render amountBox(person.name, split?.shares[i], () => person.amount, (value) => (person.amount = value))}
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm btn-square"
+          aria-label={t(lang, 'split.removePerson', { person: person.name })}
+          onclick={() => (people = people.filter((other) => other !== person))}
+        >
+          <span aria-hidden="true">✕</span>
+        </button>
+      </li>
+    {/each}
+  </ul>
   <div class="flex gap-2">
     <input
       id="split-person"

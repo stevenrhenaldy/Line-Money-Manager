@@ -13,6 +13,7 @@
     { titleKey: 'notes.tabArchive', right: [], left: ['notes.unarchive', 'notes.delete'] },
     { titleKey: 'notes.tabTrash', right: [], left: ['notes.restore', 'notes.deleteForever'] },
     { titleKey: 'nav.debts', right: ['debts.swipeSettle'], left: ['debts.swipeExpense'] },
+    { titleKey: 'debts.filterSettled', right: ['debts.reopen'], left: [] },
   ];
 
   const ARROW = { right: 'M5 12h14M13 6l6 6-6 6', left: 'M19 12H5M11 6l-6 6 6 6' } as const;

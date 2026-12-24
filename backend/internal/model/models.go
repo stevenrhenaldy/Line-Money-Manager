@@ -158,9 +158,11 @@ type User struct {
 	// ChatMenuAppTheme is the web app theme last reported (light or dark), used when ChatMenuTheme is auto.
 	ChatMenuAppTheme string `gorm:"size:8;not null;default:''" json:"-"`
 	// RichMenuID is the rich menu last linked to the user in LINE, to skip relinking the same menu.
-	RichMenuID string    `gorm:"size:64;not null;default:''" json:"-"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	RichMenuID string `gorm:"size:64;not null;default:''" json:"-"`
+	// KeepReceiptPhotos keeps the photo of a scanned receipt with its transaction.
+	KeepReceiptPhotos bool      `gorm:"not null;default:true" json:"keep_receipt_photos"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // LedgerID returns the active ledger's ID, or uuid.Nil if the user has none yet.
@@ -266,6 +268,8 @@ type Transaction struct {
 	Step      int16     `gorm:"type:smallint;not null;default:0" json:"step"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// DeletedAt is set while the transaction is in Trash (GORM soft delete, so default queries skip it).
+	DeletedAt gorm.DeletedAt `json:"-"`
 }
 
 func (t *Transaction) TagList() []string {
@@ -277,6 +281,17 @@ func (t *Transaction) TagList() []string {
 		return []string{}
 	}
 	return out
+}
+
+// TransactionPhoto is a photo kept with a transaction. The image is a file; see photostore.
+type TransactionPhoto struct {
+	ID            uuid.UUID `gorm:"primaryKey"`
+	UserID        uuid.UUID `gorm:"not null;index"`
+	TransactionID uuid.UUID `gorm:"not null;index"`
+	SizeBytes     int       `gorm:"not null"`
+	Width         int       `gorm:"not null"`
+	Height        int       `gorm:"not null"`
+	CreatedAt     time.Time
 }
 
 type Budget struct {
@@ -372,16 +387,20 @@ type Debt struct {
 	Payments           []DebtPayment `gorm:"foreignKey:DebtID" json:"payments,omitempty"`
 	CreatedAt          time.Time     `json:"created_at"`
 	UpdatedAt          time.Time     `json:"updated_at"`
+	// DeletedAt is set while the IOU is in Trash together with the expense it was split from.
+	DeletedAt gorm.DeletedAt `json:"-"`
 }
 
 type DebtPayment struct {
-	ID        uuid.UUID `gorm:"primaryKey" json:"id"`
-	DebtID    uuid.UUID `gorm:"not null;index" json:"debt_id"`
-	UserID    uuid.UUID `gorm:"not null;index" json:"user_id"`
-	Amount    float64   `gorm:"type:numeric(14,2);not null" json:"amount"`
-	Date      time.Time `gorm:"type:date;not null" json:"date"`
-	Note      string    `gorm:"type:text;not null;default:''" json:"note"`
-	CreatedAt time.Time `json:"created_at"`
+	ID     uuid.UUID `gorm:"primaryKey" json:"id"`
+	DebtID uuid.UUID `gorm:"not null;index" json:"debt_id"`
+	UserID uuid.UUID `gorm:"not null;index" json:"user_id"`
+	Amount float64   `gorm:"type:numeric(14,2);not null" json:"amount"`
+	Date   time.Time `gorm:"type:date;not null" json:"date"`
+	Note   string    `gorm:"type:text;not null;default:''" json:"note"`
+	// ExpenseID is the expense recorded with this payment by "Count as expense", if any.
+	ExpenseID *uuid.UUID `json:"-"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 const (
@@ -465,3 +484,6 @@ func (m *DebtPayment) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
 
 // BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
 func (m *Note) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *TransactionPhoto) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }

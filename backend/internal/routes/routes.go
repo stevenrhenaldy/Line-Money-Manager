@@ -43,6 +43,9 @@ type Dependencies struct {
 	LedgerCtrl       *controller.LedgerController
 	NoteCtrl         *controller.NoteController
 	ReviewCtrl       *controller.ReviewController
+	TxTrashCtrl      *controller.TransactionTrashController
+	// PhotoCtrl is nil when photos are switched off.
+	PhotoCtrl *controller.PhotoController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -106,6 +109,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				jsonProtected.PUT("/auth/me", deps.AuthCtrl.UpdatePreferences)
 				jsonProtected.PUT("/auth/me/carrier-code", deps.AuthCtrl.UpdateCarrierCode)
 				jsonProtected.PUT("/auth/me/chat-menu", deps.AuthCtrl.UpdateChatMenu)
+				jsonProtected.PUT("/auth/me/receipt-photos", deps.AuthCtrl.UpdateReceiptPhotos)
 				jsonProtected.DELETE(
 					"/auth/me",
 					middleware.RateLimit(deps.Cache, "auth_delete_me", 5, 15*time.Minute, middleware.KeyByUserOrIP),
@@ -147,6 +151,11 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					deps.TxCtrl.BulkRecategorize,
 				)
 				jsonProtected.POST(
+					"/transactions/bulk-recategorize/undo",
+					middleware.RateLimit(deps.Cache, "transactions_undo_recategorize", 20, time.Minute, middleware.KeyByUserOrIP),
+					deps.TxCtrl.UndoRecategorize,
+				)
+				jsonProtected.POST(
 					"/transactions/bulk-delete",
 					middleware.RateLimit(deps.Cache, "transactions_bulk_delete", 20, time.Minute, middleware.KeyByUserOrIP),
 					deps.TxCtrl.BulkDelete,
@@ -157,9 +166,22 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					jsonProtected.POST("/transactions/review", reviewLimit, deps.ReviewCtrl.Apply)
 					jsonProtected.POST("/transactions/review/undo", reviewLimit, deps.ReviewCtrl.Undo)
 				}
+				if deps.TxTrashCtrl != nil {
+					trashLimit := middleware.RateLimit(deps.Cache, "transactions_trash", 60, time.Minute, middleware.KeyByUserOrIP)
+					jsonProtected.GET("/transactions/trash", deps.TxTrashCtrl.List)
+					jsonProtected.DELETE("/transactions/trash", trashLimit, deps.TxTrashCtrl.Empty)
+					jsonProtected.POST("/transactions/trash/restore", trashLimit, deps.TxTrashCtrl.Restore)
+					jsonProtected.DELETE("/transactions/trash/:id", trashLimit, deps.TxTrashCtrl.DeleteForever)
+				}
 				jsonProtected.GET("/transactions/:id", deps.TxCtrl.Show)
 				jsonProtected.PUT("/transactions/:id", deps.TxCtrl.Update)
 				jsonProtected.DELETE("/transactions/:id", deps.TxCtrl.Delete)
+
+				if deps.PhotoCtrl != nil {
+					jsonProtected.GET("/transactions/:id/photos", deps.PhotoCtrl.List)
+					jsonProtected.GET("/photos/:id", deps.PhotoCtrl.Image)
+					jsonProtected.DELETE("/photos/:id", deps.PhotoCtrl.Delete)
+				}
 
 				jsonProtected.GET("/categories", deps.CatCtrl.List)
 				jsonProtected.POST("/categories", deps.CatCtrl.Create)
@@ -223,9 +245,13 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					jsonProtected.POST("/debts", deps.DebtCtrl.Create)
 					jsonProtected.POST("/debts/split", deps.DebtCtrl.SplitBill)
 					jsonProtected.DELETE("/debts/split/:id", deps.DebtCtrl.UndoSplit)
+					jsonProtected.POST("/debts/split/lookup", deps.DebtCtrl.SplitDebts)
+					jsonProtected.POST("/transactions/:id/split", deps.DebtCtrl.SplitTransaction)
+					jsonProtected.DELETE("/transactions/:id/split", deps.DebtCtrl.MergeTransaction)
 					jsonProtected.GET("/debts/:id", deps.DebtCtrl.Get)
 					jsonProtected.PUT("/debts/:id", deps.DebtCtrl.Update)
 					jsonProtected.POST("/debts/:id/payments", deps.DebtCtrl.RecordPayment)
+					jsonProtected.DELETE("/debts/:id/payments/:paymentId", deps.DebtCtrl.UndoPayment)
 					jsonProtected.POST("/debts/:id/write-off", deps.DebtCtrl.WriteOff)
 					jsonProtected.DELETE("/debts/:id", deps.DebtCtrl.Delete)
 				}
@@ -244,6 +270,15 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				middleware.RateLimit(deps.Cache, "transactions_scan_receipt", 10, time.Minute, middleware.KeyByUserOrIP),
 				deps.TxCtrl.ScanReceipt,
 			)
+
+			if deps.PhotoCtrl != nil {
+				protected.POST(
+					"/transactions/:id/photos",
+					middleware.MaxBodyBytes(maxReceiptUploadBodyBytes),
+					middleware.RateLimit(deps.Cache, "transactions_photos", 30, time.Minute, middleware.KeyByUserOrIP),
+					deps.PhotoCtrl.Add,
+				)
+			}
 
 			if deps.InvoiceCtrl != nil {
 				protected.POST(

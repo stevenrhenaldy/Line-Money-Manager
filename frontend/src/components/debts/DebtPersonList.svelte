@@ -3,6 +3,7 @@
   import { describeDue, type DebtPersonGroup } from '../../lib/debts';
   import { formatNumber } from '../../lib/format';
   import { t } from '../../lib/i18n';
+  import { ICON as SHARED_ICON } from '../../lib/icons';
   import { motionMs } from '../../lib/motion';
   import type { SwipeAction } from '../../lib/swipe';
   import type { DebtItem } from '../../lib/types';
@@ -18,9 +19,11 @@
     onSettle: (debt: DebtItem) => void;
     /** Marks the rest of an IOU as paid and records it as an expense. */
     onCountAsExpense: (debt: DebtItem) => void;
+    /** Takes back the latest payment of a settled IOU. */
+    onReopen: (debt: DebtItem) => void;
   }
 
-  let { groups, lang, symbol, decimals, today, onSettle, onCountAsExpense }: Props = $props();
+  let { groups, lang, symbol, decimals, today, onSettle, onCountAsExpense, onReopen }: Props = $props();
 
   /** 24 by 24 stroke icon paths for the swipe buttons. */
   const ICON = {
@@ -30,7 +33,17 @@
 
   function settleActions(debt: DebtItem): SwipeAction[] {
     if (debt.status === 'settled') {
-      return [];
+      return debt.payments.length === 0
+        ? []
+        : [
+            {
+              id: 'reopen',
+              label: t(lang, 'debts.reopen'),
+              tone: 'primary',
+              icon: SHARED_ICON.restore,
+              onSelect: () => onReopen(debt),
+            },
+          ];
     }
     return [
       {
@@ -85,10 +98,10 @@
               rightActions={expenseActions(debt)}
               moreLabel={t(lang, 'notes.moreActions')}
             >
-              <!-- Open rows are tall enough for the swipe buttons and leave room for the ⋯ button shown with a mouse. -->
+              <!-- Rows are tall enough for the swipe buttons and leave room for the ⋯ button shown with a mouse. -->
               <a
                 href={`#/debts/${debt.id}`}
-                class="flex items-center justify-between gap-2 rounded-box px-4 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {isSettled ? '' : 'min-h-20 pointer-fine:pe-12'}"
+                class="flex items-center justify-between gap-2 rounded-box px-4 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary min-h-20 pointer-fine:pe-12"
               >
                 <div class="min-w-0 grow overflow-hidden">
                   <div class="flex flex-wrap items-center gap-1">

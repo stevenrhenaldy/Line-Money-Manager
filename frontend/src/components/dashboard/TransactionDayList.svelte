@@ -5,6 +5,7 @@
     TRANSACTION_TYPE_INCOME,
     type DailyTransactionGroup,
   } from '../../lib/types';
+  import PhotoIcon from '../photos/PhotoIcon.svelte';
 
   interface Props {
     days: DailyTransactionGroup[];
@@ -118,8 +119,13 @@
                   {/each}
                 {/if}
               </div>
-              {#if item.note}
-                <div class="text-sm text-base-content/60 truncate mt-1">{item.note}</div>
+              {#if item.note || item.has_photo}
+                <div class="flex items-center gap-1 text-sm text-base-content/60 mt-1">
+                  {#if item.has_photo}
+                    <PhotoIcon label={t(lang, 'photos.has')} />
+                  {/if}
+                  <span class="min-w-0 truncate">{item.note}</span>
+                </div>
               {/if}
             </div>
 

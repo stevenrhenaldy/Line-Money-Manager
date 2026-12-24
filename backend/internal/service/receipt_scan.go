@@ -33,6 +33,7 @@ type invoiceDuplicateFinder interface {
 type merchantRuleStore interface {
 	ListLookups(ctx context.Context, userID uuid.UUID) ([]match.MerchantRuleLookup, error)
 	LearnBestEffort(ctx context.Context, userID uuid.UUID, rawPattern string, categoryID uuid.UUID)
+	Forget(ctx context.Context, userID uuid.UUID, rawPattern string) error
 }
 
 // ScanReceipt extracts expense details from an uploaded receipt image, matches an expense category,

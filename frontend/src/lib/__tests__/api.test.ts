@@ -239,13 +239,13 @@ describe('bulk transaction actions', () => {
 
     const recat = await bulkRecategorizeTransactions([uuid(1), uuid(2)], uuid(5));
     assert.equal(recat.affected, 2);
-    const del = await bulkDeleteTransactions([uuid(1), uuid(2)]);
+    const del = await bulkDeleteTransactions([uuid(1), uuid(2)], [uuid(3)]);
     assert.equal(del.affected, 2);
 
     assert.equal(calls[0].url, '/api/v1/transactions/bulk-recategorize');
     assert.deepEqual(calls[0].body, { ids: [uuid(1), uuid(2)], category_id: uuid(5) });
     assert.equal(calls[1].url, '/api/v1/transactions/bulk-delete');
-    assert.deepEqual(calls[1].body, { ids: [uuid(1), uuid(2)] });
+    assert.deepEqual(calls[1].body, { ids: [uuid(1), uuid(2)], debt_ids: [uuid(3)] });
   });
 });
 

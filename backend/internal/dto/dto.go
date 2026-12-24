@@ -28,25 +28,31 @@ type AuthUserResponse struct {
 	ActiveLedgerID uuid.UUID `json:"active_ledger_id"`
 	// ActiveLedgerName is the ledger's name or currency code; "" means "use a localized default".
 	ActiveLedgerName string `json:"active_ledger_name"`
+	// PhotosEnabled is false when the server has no place to keep photos.
+	PhotosEnabled bool `json:"photos_enabled"`
+	// KeepReceiptPhotos is the user's choice to keep the photos of scanned receipts.
+	KeepReceiptPhotos bool `json:"keep_receipt_photos"`
 }
 
 // NewAuthUserResponse builds the profile returned by login and /me.
-func NewAuthUserResponse(user *model.User) AuthUserResponse {
+func NewAuthUserResponse(user *model.User, photosEnabled bool) AuthUserResponse {
 	return AuthUserResponse{
-		ID:               user.ID,
-		LineUserID:       user.LineUserID,
-		DisplayName:      user.DisplayName,
-		PictureURL:       user.PictureURL,
-		CurrencyCode:     user.CurrencyCode(),
-		CurrencySymbol:   user.CurrencySymbol(),
-		CurrencyDecimals: user.CurrencyDecimals(),
-		LanguageCode:     user.LanguageCode(),
-		Timezone:         user.Timezone,
-		CarrierCode:      user.CarrierCode,
-		Email:            user.Email,
-		ChatMenuTheme:    user.ChatMenuTheme,
-		ActiveLedgerID:   user.LedgerID(),
-		ActiveLedgerName: user.ActiveLedger.DisplayName(),
+		ID:                user.ID,
+		LineUserID:        user.LineUserID,
+		DisplayName:       user.DisplayName,
+		PictureURL:        user.PictureURL,
+		CurrencyCode:      user.CurrencyCode(),
+		CurrencySymbol:    user.CurrencySymbol(),
+		CurrencyDecimals:  user.CurrencyDecimals(),
+		LanguageCode:      user.LanguageCode(),
+		Timezone:          user.Timezone,
+		CarrierCode:       user.CarrierCode,
+		Email:             user.Email,
+		ChatMenuTheme:     user.ChatMenuTheme,
+		ActiveLedgerID:    user.LedgerID(),
+		ActiveLedgerName:  user.ActiveLedger.DisplayName(),
+		PhotosEnabled:     photosEnabled,
+		KeepReceiptPhotos: user.KeepReceiptPhotos,
 	}
 }
 
@@ -103,6 +109,8 @@ type TransactionItem struct {
 	CurrencyDecimals int                   `json:"currency_decimals"`
 	Tags             []string              `json:"tags"`
 	LedgerID         uuid.UUID             `json:"ledger_id"`
+	// HasPhoto is set in the monthly list and in search results.
+	HasPhoto bool `json:"has_photo"`
 }
 
 type DailyTransactionGroup struct {
@@ -281,8 +289,55 @@ type ApplyReviewResponse struct {
 	Undo     ReviewUndo `json:"undo"`
 }
 
+// PreviousCategory is the category some transactions had before a bulk change; null means none.
+type PreviousCategory struct {
+	CategoryID *uuid.UUID  `json:"category_id"`
+	Reviewed   bool        `json:"reviewed"`
+	IDs        []uuid.UUID `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
+}
+
+// LearnedStore is a store whose category was learned from a bulk change.
+type LearnedStore struct {
+	Merchant string `json:"merchant" binding:"required,max=500"`
+	// PreviousCategoryID is the category learned for the store before, if any.
+	PreviousCategoryID *uuid.UUID `json:"previous_category_id"`
+}
+
+// RecategorizeUndo is what the app needs to take back one bulk category change.
+type RecategorizeUndo struct {
+	Type       model.TransactionType `json:"type" binding:"required,oneof=1 2"`
+	Categories []PreviousCategory    `json:"categories" binding:"required,min=1,max=200,dive"`
+	Stores     []LearnedStore        `json:"stores" binding:"max=200,dive"`
+}
+
+type BulkRecategorizeResponse struct {
+	Affected int64             `json:"affected"`
+	Undo     *RecategorizeUndo `json:"undo"`
+}
+
+// TrashedTransaction is a transaction in Trash, which is removed for good at PurgeAt.
+type TrashedTransaction struct {
+	TransactionItem
+	DeletedAt string `json:"deleted_at"`
+	PurgeAt   string `json:"purge_at"`
+	// DebtCount is how many IOUs of its split are in Trash with it.
+	DebtCount int `json:"debt_count"`
+}
+
+type TransactionTrashResponse struct {
+	Items []TrashedTransaction `json:"items"`
+	// Total can be higher than the number of items, which is capped.
+	Total int64 `json:"total"`
+}
+
+type RestoreTransactionsRequest struct {
+	IDs []uuid.UUID `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
+}
+
 type BulkDeleteRequest struct {
 	IDs []uuid.UUID `json:"ids" binding:"required,min=1,max=200,dive,gt=0"`
+	// DebtIDs are IOUs split from these transactions that should go to Trash too. The others stay.
+	DebtIDs []uuid.UUID `json:"debt_ids" binding:"max=4000,dive,gt=0"`
 }
 
 type BulkActionResponse struct {
@@ -331,6 +386,20 @@ type UpdatePreferencesRequest struct {
 
 type UpdateCarrierCodeRequest struct {
 	CarrierCode string `json:"carrier_code" binding:"max=16"`
+}
+
+type UpdateReceiptPhotosRequest struct {
+	Keep *bool `json:"keep" binding:"required"`
+}
+
+type PhotoItem struct {
+	ID     uuid.UUID `json:"id"`
+	Width  int       `json:"width"`
+	Height int       `json:"height"`
+}
+
+type PhotoListResponse struct {
+	Photos []PhotoItem `json:"photos"`
 }
 
 // UpdateChatMenuRequest changes the LINE chat menu choice and/or reports the web app theme.
@@ -505,6 +574,15 @@ type DebtPaymentItem struct {
 	Amount float64   `json:"amount"`
 	Date   string    `json:"date"`
 	Note   string    `json:"note"`
+	// CountedAsExpense is true for a payment that was also recorded as an expense.
+	CountedAsExpense bool `json:"counted_as_expense"`
+}
+
+type UndoDebtPaymentResponse struct {
+	Debt DebtItem `json:"debt"`
+	// ExpenseTrashed is true when the expense recorded with the payment moved to Trash. It is
+	// false for payments made before that link was stored; their expense stays.
+	ExpenseTrashed bool `json:"expense_trashed"`
 }
 
 type DebtItem struct {
@@ -519,6 +597,8 @@ type DebtItem struct {
 	Note         string            `json:"note"`
 	Status       string            `json:"status"`
 	Payments     []DebtPaymentItem `json:"payments"`
+	// TransactionID is the expense this IOU was split from, if any.
+	TransactionID *uuid.UUID `json:"transaction_id"`
 }
 
 type DebtPersonSummary struct {
@@ -577,6 +657,20 @@ type SplitBillRequest struct {
 	// GuessedCategory is true when the app picked CategoryID, so the expense can still show up
 	// for review. Set by the LINE bot only.
 	GuessedCategory bool `json:"-"`
+}
+
+// SplitTransactionRequest splits a saved expense. Its amount, date, category and note stay the bill's.
+type SplitTransactionRequest struct {
+	People []SplitPerson `json:"people" binding:"required,min=1,max=20,dive"`
+}
+
+// SplitDebtsRequest asks for the IOUs that were split from some transactions.
+type SplitDebtsRequest struct {
+	TransactionIDs []uuid.UUID `json:"transaction_ids" binding:"required,min=1,max=200,dive,gt=0"`
+}
+
+type SplitDebtsResponse struct {
+	Debts []DebtItem `json:"debts"`
 }
 
 // SplitBillResponse is the saved split: the user's share as an expense, the rest as IOUs.

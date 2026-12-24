@@ -17,7 +17,9 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/database/seeders"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/controller"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/imagetool"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/logger"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/photostore"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/routes"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/safe"
@@ -25,6 +27,7 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/bot"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/receipt"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/service/richmenu"
+	"gorm.io/gorm"
 )
 
 func main() {
@@ -89,7 +92,11 @@ func main() {
 		} else {
 			lineAPI = api
 		}
-		bAPI, err := messaging_api.NewMessagingApiBlobAPI(cfg.LineChannelAccessToken)
+		bAPI, err := messaging_api.NewMessagingApiBlobAPI(
+			cfg.LineChannelAccessToken,
+			// The default client waits forever, and a reply can only be sent for a short time.
+			messaging_api.WithBlobHTTPClient(&http.Client{Timeout: 15 * time.Second}),
+		)
 		if err != nil {
 			slog.Warn("failed to initialize LINE Messaging Blob API", "error", err)
 		} else {
@@ -137,6 +144,7 @@ func main() {
 		richMenuLinker = richmenu.NewLinker(lineAPI, userRepo, cfg.LineRichMenuID, cfg.LineRichMenuDarkID)
 	}
 	txSvc.SetSearchService(searchSvc)
+	txTrashSvc := service.NewTransactionTrashService(txRepo, userRepo, searchSvc)
 	mailer := service.NewMailer(cfg)
 	emailSvc := service.NewEmailService(userRepo, repository.NewEmailCodeRepository(cache), mailer, cfg.JWTSecret, cfg.AppBaseURL)
 	exportSvc := service.NewExportService(mailer, txRepo, userRepo)
@@ -157,7 +165,17 @@ func main() {
 	ledgerSvc := service.NewLedgerService(ledgerRepo, userRepo, refRepo)
 	invoiceSyncer := service.NewInvoiceDrawSyncer(invoiceDrawRepo, service.DefaultMOFFeedURL)
 
-	receiptScanner := receipt.NewScanner(cfg.GeminiAPIKey, cfg.GeminiModel)
+	imageTools := imagetool.NewRunner()
+	photoSvc := newPhotoService(cfg, db, imageTools)
+	var photoCtrl *controller.PhotoController
+	if photoSvc != nil {
+		photoCtrl = controller.NewPhotoController(photoSvc)
+		authSvc.SetPhotoRemover(photoSvc.DeleteUserFiles)
+		txTrashSvc.SetPhotoRemover(photoSvc.DeleteFiles)
+		txSvc.SetPhotoFinder(repository.NewPhotoRepository(db))
+	}
+
+	receiptScanner := receipt.NewScanner(imageTools, cfg.GeminiAPIKey, cfg.GeminiModel)
 	txSvc.SetReceiptScanner(receiptScanner)
 	txSvc.SetCategoryLister(refRepo)
 	botSvc := bot.NewService(cfg, lineAPI, userRepo, txRepo, refRepo, richMenuLinker)
@@ -165,6 +183,9 @@ func main() {
 	botSvc.SetBlobAPI(blobAPI)
 	botSvc.SetCache(cache)
 	botSvc.SetReceiptScanner(receiptScanner)
+	if photoSvc != nil {
+		botSvc.SetPhotoKeeper(photoSvc)
+	}
 	botSvc.SetBudgetChecker(budgetSvc)
 	botSvc.SetMerchantRuleService(merchantRuleSvc)
 	botSvc.SetDebtService(debtSvc)
@@ -177,7 +198,7 @@ func main() {
 	catCtrl := controller.NewCategoryController(catSvc)
 	reviewCtrl := controller.NewReviewController(service.NewReviewService(txRepo, userRepo, refRepo, merchantRuleSvc, searchSvc))
 	exportCtrl := controller.NewExportController(exportSvc)
-	emailCtrl := controller.NewEmailController(emailSvc)
+	emailCtrl := controller.NewEmailController(cfg, emailSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
 	budgetCtrl := controller.NewBudgetController(budgetSvc)
 	recurringCtrl := controller.NewRecurringController(recurringSvc)
@@ -206,7 +227,9 @@ func main() {
 		DebtCtrl:         debtCtrl,
 		NoteCtrl:         noteCtrl,
 		ReviewCtrl:       reviewCtrl,
+		TxTrashCtrl:      controller.NewTransactionTrashController(txTrashSvc),
 		LedgerCtrl:       ledgerCtrl,
+		PhotoCtrl:        photoCtrl,
 	})
 
 	srv := &http.Server{
@@ -261,13 +284,26 @@ func main() {
 		defer wg.Done()
 		runPurge := func() {
 			// Contain a panic to this run so the ticker loop keeps running.
-			defer safe.Recover("expired notes purge")
+			defer safe.Recover("expired trash purge")
 			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 			if n, err := noteSvc.PurgeExpired(runCtx, time.Now()); err != nil {
 				slog.Warn("expired notes cleanup failed", "error", err)
 			} else if n > 0 {
 				slog.Info("purged expired notes from trash", "count", n)
+			}
+			if n, err := txTrashSvc.PurgeExpired(runCtx, time.Now()); err != nil {
+				slog.Warn("expired transactions cleanup failed", "error", err)
+			} else if n > 0 {
+				slog.Info("purged expired transactions from trash", "count", n)
+			}
+			if photoSvc == nil {
+				return
+			}
+			if n, err := photoSvc.CleanUp(runCtx, time.Now(), false); err != nil {
+				slog.Error("photo cleanup failed", "error", err)
+			} else if n > 0 {
+				slog.Info("removed photo files without a transaction", "count", n)
 			}
 		}
 
@@ -333,4 +369,19 @@ func main() {
 	}
 
 	slog.Info("server stopped")
+}
+
+// newPhotoService returns nil when photos are switched off. A folder that cannot be written to also
+// switches them off instead of stopping the server, because production updates by itself.
+func newPhotoService(cfg *config.Config, db *gorm.DB, tools *imagetool.Runner) *service.PhotoService {
+	if !cfg.PhotosEnabled() {
+		return nil
+	}
+	store, err := photostore.Open(cfg.PhotoDir)
+	if err != nil {
+		slog.Error("photos are switched off: PHOTO_DIR cannot be used", "error", err)
+		cfg.PhotoDir = ""
+		return nil
+	}
+	return service.NewPhotoService(repository.NewPhotoRepository(db), store, tools)
 }

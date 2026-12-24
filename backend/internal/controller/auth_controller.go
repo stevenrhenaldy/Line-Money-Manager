@@ -109,7 +109,7 @@ func (ctrl *AuthController) Me(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, toAuthUserResponse(user))
+	c.JSON(http.StatusOK, ctrl.toUserResponse(user))
 }
 
 func (ctrl *AuthController) SettingsOptions(c *gin.Context) {
@@ -204,7 +204,7 @@ func (ctrl *AuthController) UpdatePreferences(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, toAuthUserResponse(updated))
+	c.JSON(http.StatusOK, ctrl.toUserResponse(updated))
 }
 
 func (ctrl *AuthController) UpdateCarrierCode(c *gin.Context) {
@@ -252,7 +252,30 @@ func (ctrl *AuthController) UpdateCarrierCode(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, toAuthUserResponse(updated))
+	c.JSON(http.StatusOK, ctrl.toUserResponse(updated))
+}
+
+// UpdateReceiptPhotos switches keeping the photos of scanned receipts on or off.
+func (ctrl *AuthController) UpdateReceiptPhotos(c *gin.Context) {
+	var req dto.UpdateReceiptPhotosRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	ctx := c.Request.Context()
+	userID := middleware.GetAuthUserID(c)
+	user, err := ctrl.userRepo.FindByID(ctx, userID)
+	if err == nil {
+		err = ctrl.userRepo.UpdateFields(ctx, user.LineUserID, map[string]any{"keep_receipt_photos": *req.Keep})
+	}
+	if err == nil {
+		user, err = ctrl.userRepo.FindByID(ctx, userID)
+	}
+	if err != nil {
+		logError(c, "auth", "update receipt photos", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update receipt photos"})
+		return
+	}
+	c.JSON(http.StatusOK, ctrl.toUserResponse(user))
 }
 
 func (ctrl *AuthController) UpdateChatMenu(c *gin.Context) {
@@ -307,7 +330,7 @@ func (ctrl *AuthController) UpdateChatMenu(c *gin.Context) {
 		slog.Warn("rich menu link failed", "user_id", userID, "error", err)
 	}
 
-	c.JSON(http.StatusOK, toAuthUserResponse(updated))
+	c.JSON(http.StatusOK, ctrl.toUserResponse(updated))
 }
 
 func (ctrl *AuthController) DeleteAccount(c *gin.Context) {
@@ -324,6 +347,6 @@ func (ctrl *AuthController) DeleteAccount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
-func toAuthUserResponse(user *model.User) dto.AuthUserResponse {
-	return dto.NewAuthUserResponse(user)
+func (ctrl *AuthController) toUserResponse(user *model.User) dto.AuthUserResponse {
+	return dto.NewAuthUserResponse(user, ctrl.cfg.PhotosEnabled())
 }

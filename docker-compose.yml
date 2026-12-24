@@ -72,6 +72,11 @@ services:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      # Photos are switched off when this is empty. Never set it without the volume below: every
+      # update replaces the container, and photos kept inside it would be lost.
+      PHOTO_DIR: /data/photos
+    volumes:
+      - photo_data:/data/photos
     ports:
       # This machine only by default: ports published by Docker bypass most host firewalls.
       # Set APP_BIND_ADDRESS when the reverse proxy reaches the app through another address.
@@ -103,6 +108,7 @@ services:
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
     volumes:
       - ./backups:/backups
+      - photo_data:/photos:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,6 +123,26 @@ services:
           if pg_dump --no-owner --no-acl | gzip > "$$OUT.part" && mv "$$OUT.part" "$$OUT"; then
             find /backups -maxdepth 1 -type f -name 'money_manager_*.sql.gz' -mtime +"$${BACKUP_RETENTION_DAYS:-14}" -delete
             echo "Backup created: $$OUT"
+            # Photos come after the dump, so every photo in the dump has its file. A photo never
+            # changes, so there is one copy, whose date says when the app last had it: photos
+            # deleted in the app leave the backup after the same number of days.
+            mkdir -p /backups/photos
+            if (cd /photos && find . -type f -name '*.jpg') | while read -r PHOTO; do
+              COPY="/backups/photos/$$PHOTO"
+              if [ -f "$$COPY" ]; then
+                touch "$$COPY" || exit 1
+              elif [ -f "/photos/$$PHOTO" ]; then
+                { mkdir -p "$$(dirname "$$COPY")" && cp "/photos/$$PHOTO" "$$COPY.part" && mv "$$COPY.part" "$$COPY"; } || exit 1
+              fi
+            done; then
+              # An empty folder more likely means a missing volume than that everyone deleted everything.
+              if [ -n "$$(find /photos -type f -name '*.jpg' | head -n 1)" ]; then
+                find /backups/photos -type f -mtime +"$${BACKUP_RETENTION_DAYS:-14}" -delete
+              fi
+              echo "Photos backed up"
+            else
+              echo "Photo backup failed" >&2
+            fi
           else
             rm -f "$$OUT.part"
             echo "Backup failed" >&2
@@ -128,3 +154,4 @@ volumes:
   postgres_data:
   redis_data:
   meili_data:
+  photo_data:

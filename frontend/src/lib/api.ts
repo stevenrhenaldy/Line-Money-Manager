@@ -6,6 +6,7 @@ import type {
   ChatMenuTheme,
   ApplyReviewResponse,
   BulkActionResponse,
+  BulkRecategorizeResponse,
   Category,
   CheckLotteryPayload,
   CheckLotteryResponse,
@@ -27,6 +28,7 @@ import type {
   MerchantRuleItem,
   MonthlyTransactionsResponse,
   MonthlyTrendsResponse,
+  PhotoItem,
   CreateNotePayload,
   Note,
   NoteListResponse,
@@ -35,15 +37,19 @@ import type {
   ReceiptScanResult,
   ReviewResponse,
   ReviewUndo,
+  RecategorizeUndo,
   RecordDebtPaymentPayload,
   SplitBillPayload,
   SplitBillResponse,
+  SplitPerson,
+  UndoDebtPaymentResponse,
   UpdateDebtPayload,
   UpdateLedgerPayload,
   RecurringTransactionItem,
   SearchTransactionsResponse,
   SettingsOptions,
   TransactionItem,
+  TransactionTrashResponse,
   TransactionType,
   UpdatePreferencesPayload,
   UpdateTransactionPayload,
@@ -199,6 +205,13 @@ export function updateChatMenu(body: {
   });
 }
 
+export function updateReceiptPhotos(keep: boolean): Promise<AuthUser> {
+  return request<AuthUser>('/api/v1/auth/me/receipt-photos', {
+    method: 'PUT',
+    body: JSON.stringify({ keep }),
+  });
+}
+
 export async function deleteMyAccount(): Promise<void> {
   await request<{ status: string }>('/api/v1/auth/me', {
     method: 'DELETE',
@@ -273,20 +286,43 @@ export function updateTransaction(
   });
 }
 
-export function deleteTransaction(id: string): Promise<void> {
-  return request<void>(`/api/v1/transactions/${id}`, {
-    method: 'DELETE',
-  });
-}
-
 export function bulkRecategorizeTransactions(
   ids: string[],
   categoryId: string,
-): Promise<BulkActionResponse> {
-  return request<BulkActionResponse>('/api/v1/transactions/bulk-recategorize', {
+): Promise<BulkRecategorizeResponse> {
+  return request<BulkRecategorizeResponse>('/api/v1/transactions/bulk-recategorize', {
     method: 'POST',
     body: JSON.stringify({ ids, category_id: categoryId }),
   });
+}
+
+export function undoRecategorize(undo: RecategorizeUndo): Promise<BulkActionResponse> {
+  return request<BulkActionResponse>('/api/v1/transactions/bulk-recategorize/undo', {
+    method: 'POST',
+    body: JSON.stringify(undo),
+  });
+}
+
+/** Deleted transactions of the active ledger, newest first. */
+export function getTransactionTrash(): Promise<TransactionTrashResponse> {
+  return request<TransactionTrashResponse>('/api/v1/transactions/trash');
+}
+
+export function restoreTransactions(ids: string[]): Promise<BulkActionResponse> {
+  return request<BulkActionResponse>('/api/v1/transactions/trash/restore', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
+/** Removes a transaction in Trash for good. */
+export function deleteTransactionForever(id: string): Promise<void> {
+  return request<void>(`/api/v1/transactions/trash/${id}`, { method: 'DELETE' });
+}
+
+/** Removes everything in the Trash of the active ledger for good. */
+export function emptyTransactionTrash(): Promise<BulkActionResponse> {
+  return request<BulkActionResponse>('/api/v1/transactions/trash', { method: 'DELETE' });
 }
 
 /** Expenses of the active ledger that the app could not categorize, grouped by store. */
@@ -309,10 +345,11 @@ export function undoReview(undo: ReviewUndo): Promise<BulkActionResponse> {
   });
 }
 
-export function bulkDeleteTransactions(ids: string[]): Promise<BulkActionResponse> {
+/** Moves transactions to Trash, and with them the chosen IOUs that were split from them. */
+export function bulkDeleteTransactions(ids: string[], debtIds: string[] = []): Promise<BulkActionResponse> {
   return request<BulkActionResponse>('/api/v1/transactions/bulk-delete', {
     method: 'POST',
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ ids, debt_ids: debtIds }),
   });
 }
 
@@ -567,6 +604,34 @@ export function scanReceipt(file: File): Promise<ReceiptScanResult> {
   return uploadMultipart<ReceiptScanResult>('/api/v1/transactions/scan-receipt', file);
 }
 
+export async function getPhotos(transactionId: string): Promise<PhotoItem[]> {
+  const data = await request<{ photos: PhotoItem[] }>(`/api/v1/transactions/${transactionId}/photos`);
+  return data.photos;
+}
+
+export function addPhoto(transactionId: string, file: File): Promise<PhotoItem> {
+  return uploadMultipart<PhotoItem>(`/api/v1/transactions/${transactionId}/photos`, file);
+}
+
+export function deletePhoto(id: string): Promise<void> {
+  return request<void>(`/api/v1/photos/${id}`, { method: 'DELETE' });
+}
+
+/** Loads the image itself. An <img> cannot send the sign-in token, so its address is no use there. */
+export async function getPhotoImage(id: string): Promise<Blob> {
+  const token = getAuthToken();
+  const response = await fetch(`/api/v1/photos/${id}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (response.status === 401) {
+    clearAuthToken();
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, await parseErrorMessage(response));
+  }
+  return response.blob();
+}
+
 export function getMerchantRules(): Promise<MerchantRuleItem[]> {
   return request<MerchantRuleItem[]>('/api/v1/merchant-rules');
 }
@@ -610,6 +675,28 @@ export async function undoSplit(transactionId: string): Promise<void> {
   await request<unknown>(`/api/v1/debts/split/${transactionId}`, { method: 'DELETE' });
 }
 
+/** Splits a saved expense: it keeps the user's share, and everyone else gets an IOU. */
+export function splitTransaction(id: string, people: SplitPerson[]): Promise<SplitBillResponse> {
+  return request<SplitBillResponse>(`/api/v1/transactions/${id}/split`, {
+    method: 'POST',
+    body: JSON.stringify({ people }),
+  });
+}
+
+/** Takes a split back but keeps the expense, with its full amount. Refused once someone has paid. */
+export async function mergeTransaction(id: string): Promise<void> {
+  await request<unknown>(`/api/v1/transactions/${id}/split`, { method: 'DELETE' });
+}
+
+/** The IOUs that were split from these transactions. */
+export async function getSplitDebts(transactionIds: string[]): Promise<DebtItem[]> {
+  const res = await request<{ debts: DebtItem[] }>('/api/v1/debts/split/lookup', {
+    method: 'POST',
+    body: JSON.stringify({ transaction_ids: transactionIds }),
+  });
+  return res.debts;
+}
+
 export function getDebt(id: string): Promise<DebtItem> {
   return request<DebtItem>(`/api/v1/debts/${id}`);
 }
@@ -628,6 +715,13 @@ export function recordDebtPayment(
   return request<DebtItem>(`/api/v1/debts/${id}/payments`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+/** Takes back one payment, which reopens a settled IOU. */
+export function undoDebtPayment(id: string, paymentId: string): Promise<UndoDebtPaymentResponse> {
+  return request<UndoDebtPaymentResponse>(`/api/v1/debts/${id}/payments/${paymentId}`, {
+    method: 'DELETE',
   });
 }
 

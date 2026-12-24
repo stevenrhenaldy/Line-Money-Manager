@@ -3,9 +3,9 @@
   import PlusIcon from './PlusIcon.svelte';
   import { categoryColor } from '../lib/chartColors';
   import { untrack } from 'svelte';
+  import { slide } from 'svelte/transition';
   import {
     ApiError,
-    bulkDeleteTransactions,
     bulkRecategorizeTransactions,
     getBudgets,
     getCategories,
@@ -19,7 +19,10 @@
     todayISO,
   } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
-  import { canShareInLine, isInLiffClient, sendTextToChat, shareTextMessage } from '../lib/liff';
+  import { isInLiffClient, sendTextToChat } from '../lib/liff';
+  import { motionMs } from '../lib/motion';
+  import { toasts } from '../lib/toast.svelte';
+  import { toastRecategorized } from '../lib/transactionUndo';
   import {
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
@@ -36,6 +39,7 @@
   import BudgetStatusCard from './BudgetStatusCard.svelte';
   import CarrierBarcodeCard from './CarrierBarcodeCard.svelte';
   import BulkActionBar from './dashboard/BulkActionBar.svelte';
+  import DeleteTransactions from './split/DeleteTransactions.svelte';
   import DashboardFilterBar from './dashboard/DashboardFilterBar.svelte';
   import ReviewBanner from './dashboard/ReviewBanner.svelte';
   import MonthNav from './MonthNav.svelte';
@@ -328,56 +332,45 @@
     selectedIds = ids;
   }
 
-  async function handleBulkRecategorize(categoryId: string): Promise<void> {
+  let deleter = $state<DeleteTransactions>();
+
+  /**
+   * Runs an action on the selected transactions, which shows its own message, then reloads.
+   * An action that returns false was cancelled, and the selection stays.
+   */
+  async function runBulkAction(action: (ids: string[]) => Promise<boolean>): Promise<void> {
     if (selectedIds.length === 0 || bulkBusy) {
       return;
     }
     bulkBusy = true;
-    liffFeedback = null;
     try {
-      const res = await bulkRecategorizeTransactions(selectedIds, categoryId);
-      liffFeedback = { type: 'success', message: t(lang, 'bulk.recategorized', { count: res.affected }) };
+      if (!(await action(selectedIds))) {
+        return;
+      }
       selectMode = false;
       selectedIds = [];
-      await loadTransactions(year, month);
+      await reload();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
         return;
       }
-      liffFeedback = {
-        type: 'danger',
-        message: err instanceof Error ? err.message : t(lang, 'bulk.actionError'),
-      };
+      toasts.showError(err instanceof Error ? err.message : t(lang, 'bulk.actionError'));
     } finally {
       bulkBusy = false;
     }
   }
 
-  async function handleBulkDelete(): Promise<void> {
-    if (selectedIds.length === 0 || bulkBusy) {
-      return;
-    }
-    bulkBusy = true;
-    liffFeedback = null;
-    try {
-      const res = await bulkDeleteTransactions(selectedIds);
-      liffFeedback = { type: 'success', message: t(lang, 'bulk.deleted', { count: res.affected }) };
-      selectMode = false;
-      selectedIds = [];
-      await loadTransactions(year, month);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      liffFeedback = {
-        type: 'danger',
-        message: err instanceof Error ? err.message : t(lang, 'bulk.actionError'),
-      };
-    } finally {
-      bulkBusy = false;
-    }
+  function handleBulkRecategorize(categoryId: string): Promise<void> {
+    return runBulkAction(async (ids) => {
+      const res = await bulkRecategorizeTransactions(ids, categoryId);
+      toastRecategorized(lang, res.affected, res.undo);
+      return true;
+    });
+  }
+
+  function handleBulkDelete(): Promise<void> {
+    return runBulkAction(async (ids) => (await deleter?.run(ids)) ?? false);
   }
 
   let requestSeq = 0;
@@ -440,6 +433,20 @@
 
   $effect(() => {
     void loadTransactions(year, month);
+  });
+
+  /** Loads the month again, and the search results when a search is open. */
+  async function reload(): Promise<void> {
+    retrySearch();
+    await loadTransactions(year, month);
+  }
+
+  let seenUndos = toasts.undoCount;
+  $effect(() => {
+    if (toasts.undoCount !== seenUndos) {
+      seenUndos = toasts.undoCount;
+      untrack(() => void reload());
+    }
   });
 
   async function runSearch(
@@ -536,28 +543,6 @@
     }
 
     return lines.join('\n');
-  }
-
-  async function handleShareSummary(): Promise<void> {
-    if (!data || liffActionBusy) {
-      return;
-    }
-    liffActionBusy = true;
-    liffFeedback = null;
-    try {
-      const outcome = await shareTextMessage(buildMonthlySummaryText());
-      if (outcome === 'shared') {
-        liffFeedback = { type: 'success', message: t(lang, 'liff.sharedSuccess') };
-      } else if (outcome === 'copied') {
-        liffFeedback = { type: 'success', message: t(lang, 'liff.copiedSummary') };
-      } else {
-        liffFeedback = { type: 'danger', message: t(lang, 'liff.actionFailed') };
-      }
-    } catch {
-      liffFeedback = { type: 'danger', message: t(lang, 'liff.actionFailed') };
-    } finally {
-      liffActionBusy = false;
-    }
   }
 
   async function handleSendToChat(): Promise<void> {
@@ -663,7 +648,7 @@
   </div>
 </div>
 
-{#if user.currency_code === 'TWD' || data}
+{#if user.currency_code === 'TWD' || (data && isInLiffClient())}
   <div class="flex flex-wrap items-center justify-end gap-2 mb-4">
     {#if user.currency_code === 'TWD'}
       <button
@@ -689,35 +674,24 @@
         <span>{t(lang, 'carrier.dashboardBtn')}</span>
       </button>
     {/if}
-    {#if data}
-      {#if canShareInLine()}
-        <button
-          id="share-summary-btn"
-          type="button"
-          class="btn btn-xs btn-ghost"
-          disabled={liffActionBusy || loading}
-          onclick={handleShareSummary}
-        >
-          {t(lang, 'liff.shareSummary')}
-        </button>
-      {/if}
-      {#if isInLiffClient()}
-        <button
-          id="send-chat-btn"
-          type="button"
-          class="btn btn-xs btn-soft btn-success"
-          disabled={liffActionBusy || loading}
-          onclick={handleSendToChat}
-        >
-          {t(lang, 'liff.sendToChat')}
-        </button>
-      {/if}
+    {#if data && isInLiffClient()}
+      <button
+        id="send-chat-btn"
+        type="button"
+        class="btn btn-xs btn-soft btn-success"
+        disabled={liffActionBusy || loading}
+        onclick={handleSendToChat}
+      >
+        {t(lang, 'liff.sendToChat')}
+      </button>
     {/if}
   </div>
 {/if}
 
 {#if showCarrierWidget && user.currency_code === 'TWD'}
-  <CarrierBarcodeCard {user} compact {onUserUpdated} {onUnauthorized} />
+  <div transition:slide={{ duration: motionMs() }}>
+    <CarrierBarcodeCard {user} compact {onUserUpdated} {onUnauthorized} />
+  </div>
 {/if}
 
 {#if !loading && data && liffFeedback}
@@ -873,5 +847,13 @@
         />
       {/if}
     {/if}
+
+    <div class="text-center mt-4">
+      <a href="#/transactions/trash" class="btn btn-ghost btn-sm font-normal text-base-content/60">
+        {t(lang, 'trash.title')}
+      </a>
+    </div>
   </div>
 {/if}
+
+<DeleteTransactions bind:this={deleter} {lang} symbol={user.currency_symbol || '$'} decimals={user.currency_decimals ?? 2} />

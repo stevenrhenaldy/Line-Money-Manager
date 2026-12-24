@@ -15,6 +15,7 @@
     updateNote,
   } from '../lib/api';
   import { t } from '../lib/i18n';
+  import { ICON as SHARED_ICON } from '../lib/icons';
   import { motionMs } from '../lib/motion';
   import { noteViewOf, takeNoteNotice, TRASH_RETENTION_DAYS, uniqueTags } from '../lib/notes';
   import type { AuthUser, Note, NoteView } from '../lib/types';
@@ -68,8 +69,7 @@
     pin: 'M8 3h8l-1.5 6 2.5 3.5h-14L9.5 9zM12 12.5V21',
     archive: 'M3 7h18v4H3zM5 11v9h14v-9M10 15h4',
     unarchive: 'M3 7h18v4H3zM5 11v9h14v-9M12 16v-5M9.5 13.5 12 11l2.5 2.5',
-    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
-    restore: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+    ...SHARED_ICON,
   } as const;
 
   const hasFilters = $derived(searchText.trim() !== '' || tag !== '');

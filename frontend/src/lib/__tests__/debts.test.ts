@@ -2,14 +2,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  addedPayment,
   daysBetween,
   expenseTextKeys,
   groupDebtsByPerson,
   parseDebtPrefill,
   recentPeople,
   sumAmounts,
+  undoneTextKey,
 } from '../debts';
-import type { DebtItem } from '../types';
+import type { DebtItem, DebtPaymentItem } from '../types';
 import { uuid } from './uuids';
 
 function debt(partial: Partial<DebtItem> & Pick<DebtItem, 'id' | 'counterparty'>): DebtItem {
@@ -22,6 +24,7 @@ function debt(partial: Partial<DebtItem> & Pick<DebtItem, 'id' | 'counterparty'>
     note: '',
     status: 'open',
     payments: [],
+    transaction_id: null,
     ...partial,
   };
 }
@@ -136,5 +139,36 @@ describe('parseDebtPrefill', () => {
     );
     assert.equal(Array.from(prefill.counterparty ?? '').length, 128);
     assert.equal(prefill.note?.length, 500);
+  });
+});
+
+describe('undoing a payment', () => {
+  const payment = (n: number, expense = false): DebtPaymentItem => ({
+    id: uuid(n),
+    amount: 50,
+    date: '2026-12-01',
+    note: '',
+    counted_as_expense: expense,
+  });
+  const base = { id: uuid(1), counterparty: 'Alex' };
+
+  it('finds the payment that was just added', () => {
+    const before = debt({ ...base, payments: [payment(2)] });
+    const after = debt({ ...base, payments: [payment(3), payment(2)] });
+    assert.equal(addedPayment(before, after)?.id, uuid(3));
+    assert.equal(addedPayment(after, after), undefined);
+  });
+
+  it('says what happened to the IOU and its expense', () => {
+    const settled = debt({ ...base, status: 'settled' });
+    const partial = debt({ ...base, status: 'partial' });
+    const kept = { debt: partial, expense_trashed: false };
+    assert.equal(undoneTextKey(settled, payment(2), kept), 'debts.reopened');
+    assert.equal(undoneTextKey(partial, payment(2), kept), 'debts.paymentUndone');
+    assert.equal(undoneTextKey(settled, payment(2, true), kept), 'debts.undoneExpenseStays');
+    assert.equal(
+      undoneTextKey(settled, payment(2, true), { ...kept, expense_trashed: true }),
+      'debts.undoneExpenseTrashed',
+    );
   });
 });

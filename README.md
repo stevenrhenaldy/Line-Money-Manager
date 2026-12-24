@@ -28,8 +28,10 @@
 - **Analytics & Shareable Summary Card:** 3M/6M/12M trend charts, category breakdown, cumulative cashflow, daily activity heatmap, day-of-week averages, top expenses, and a summary card you can share to a LINE chat from inside LINE.
 - **Monthly Budgets & Silent Recurring Rules:** Overall and per-category monthly budgets with inline reply alerts (zero push messages) and timezone-aware recurring transactions.
 - **Taiwan e-Invoice Lottery & 載具 CSV Import:** Automatic MOF draw number syncing, countdown to the next draw when unpublished, and carrier CSV import (supports official `M|`/`D|` format and standard itemized CSVs) with duplicate skipping.
+- **Trash & Undo:** Deleted transactions stay in **Trash** for 30 days. Adding, editing, deleting and bulk changes show a message with **Undo**, and settled IOUs can be reopened.
 - **Lending & Borrowing (IOU):** Log money you lent or borrowed from chat (`lent Alex 500 dinner`, `借出`, `pinjamkan`) or the **Debts** page, grouped by person, with partial payments, due dates, write-offs, swipe actions (right to settle, left to count it as an expense) and a **Remind** button that shares a reminder in LINE.
-- **Split a Bill:** Send `split 1200 dinner with Alex Budi` in chat, or use **Split Bill** on the Debts page. Shares are equal unless you set an amount for someone. Your share becomes an expense, everyone else gets an IOU, and one **Undo** removes it all.
+- **Split a Bill:** Send `split 1200 dinner with Alex Budi` in chat, or use **Split Bill** on the Debts page. Shares are equal unless you set an amount for someone. Your share becomes an expense, everyone else gets an IOU, and one **Undo** moves it all to Trash. An expense you already saved can be split from its edit page.
+- **Photos on Transactions:** Keep up to 3 photos with a transaction. Scanned receipts are kept automatically, from chat too, unless you turn that off in Settings. Photos are shrunk, lose their location data, and only their owner can open them in the app.
 - **Amount Calculator:** Type sums like `120+35*2`, with brackets and `%`, straight into the amount field of a transaction or IOU. Phones get an on-screen keypad and PCs a plain field by default; a toggle next to the field switches between them.
 - **Smooth on Phones:** Short motions, placeholder rows while lists load, and lists that stretch and spring back at their edges without showing LINE's white backdrop. All motion turns off when the phone asks for reduced motion.
 - **Safe to Spend:** The dashboard shows how much you can still spend a day this month: what is left of the overall budget, minus the recurring bills still to come. The dashboard keeps its summary cards closed to a line or a bar; tap one for the details, or see them all in Analytics.
@@ -213,6 +215,9 @@ patungan 120000 makan dengan Alex Budi
 ```
 
 - Your share is saved as an expense, and each person gets an IOU. The card's **Undo** removes them together, unless someone has already paid back.
+- To split an expense you already saved, open it in the app and choose **Split Bill**. The same transaction keeps your share, so nothing is counted twice. **Undo Split** puts the full amount back.
+- In the app you can also set your own share in the **Me** row. The others then share the rest.
+- When you delete a split transaction, a checklist asks which of its IOUs to delete too.
 - Separate names with spaces, or with commas when a name has spaces in it.
 - `with` (`dengan`, `bareng`, `跟`) can be left out when the bill's purpose is a category name or alias, as in `split 1200 dinner Alex Budi`. If the message is unclear, the bot asks instead of guessing.
 
@@ -260,6 +265,7 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `PUT` | `/api/v1/auth/me` | Bearer JWT | Update language, currency, or timezone |
 | `PUT` | `/api/v1/auth/me/carrier-code` | Bearer JWT | Save or clear the Taiwan mobile barcode carrier |
 | `PUT` | `/api/v1/auth/me/chat-menu` | Bearer JWT | Choose the LINE rich menu theme (follow app, light, dark) |
+| `PUT` | `/api/v1/auth/me/receipt-photos` | Bearer JWT | Keep the photos of scanned receipts, or not |
 | `POST` | `/api/v1/auth/me/email` | Bearer JWT | Email a verification link and code to an address |
 | `POST` | `/api/v1/auth/me/email/verify` | Bearer JWT | Verify the address with the 6-digit code |
 | `POST` | `/api/v1/auth/email/confirm` | Key from the link | Verify the address with the link; works in any browser |
@@ -272,11 +278,22 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `GET` | `/api/v1/transactions/search` | Bearer JWT | Search completed transactions (`?q=&type=&category_id=&limit=`) |
 | `POST` | `/api/v1/transactions` | Bearer JWT | Create transaction |
 | `POST` | `/api/v1/transactions/bulk-recategorize` | Bearer JWT | Change the category of up to 200 transactions |
-| `POST` | `/api/v1/transactions/bulk-delete` | Bearer JWT | Delete up to 200 transactions |
+| `POST` | `/api/v1/transactions/bulk-recategorize/undo` | Bearer JWT | Undo a bulk category change |
+| `POST` | `/api/v1/transactions/bulk-delete` | Bearer JWT | Move up to 200 transactions to Trash |
+| `GET` | `/api/v1/transactions/trash` | Bearer JWT | List deleted transactions (kept 30 days) |
+| `POST` | `/api/v1/transactions/trash/restore` | Bearer JWT | Restore deleted transactions |
+| `DELETE` | `/api/v1/transactions/trash/:id` | Bearer JWT | Delete one for good |
+| `DELETE` | `/api/v1/transactions/trash` | Bearer JWT | Empty Trash |
 | `POST` | `/api/v1/transactions/scan-receipt` | Bearer JWT | Scan uploaded receipt image (`zbar` QR / Gemini OCR) |
 | `GET` | `/api/v1/transactions/:id` | Bearer JWT | Get owned transaction |
+| `POST` | `/api/v1/transactions/:id/split` | Bearer JWT | Split a saved expense: it keeps your share, the others get IOUs |
+| `DELETE` | `/api/v1/transactions/:id/split` | Bearer JWT | Undo that split and restore the full amount |
+| `GET` | `/api/v1/transactions/:id/photos` | Bearer JWT | List a transaction's photos, without the images |
+| `POST` | `/api/v1/transactions/:id/photos` | Bearer JWT | Add a photo (JPEG, PNG or WebP, up to 8 MiB) |
+| `GET` | `/api/v1/photos/:id` | Bearer JWT | The photo itself |
+| `DELETE` | `/api/v1/photos/:id` | Bearer JWT | Delete a photo |
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |
-| `DELETE` | `/api/v1/transactions/:id` | Bearer JWT | Delete owned transaction |
+| `DELETE` | `/api/v1/transactions/:id` | Bearer JWT | Move owned transaction to Trash |
 | `GET` | `/api/v1/categories` | Bearer JWT | List categories (`?type=1\|2`) |
 | `POST` | `/api/v1/categories` | Bearer JWT | Create custom category |
 | `DELETE` | `/api/v1/categories/:id` | Bearer JWT | Delete custom category |
@@ -304,11 +321,13 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `POST` | `/api/v1/ledgers/:id/line-default` | Bearer JWT | Choose the ledger LINE chat entries go to |
 | `GET` | `/api/v1/debts` | Bearer JWT | List IOUs with totals |
 | `POST` | `/api/v1/debts` | Bearer JWT | Create IOU |
+| `POST` | `/api/v1/debts/split/lookup` | Bearer JWT | List the IOUs of split transactions |
 | `POST` | `/api/v1/debts/split` | Bearer JWT | Split a bill into an expense and IOUs |
-| `DELETE` | `/api/v1/debts/split/:id` | Bearer JWT | Undo a split by its expense ID |
+| `DELETE` | `/api/v1/debts/split/:id` | Bearer JWT | Undo a split by its expense ID: the expense and its IOUs move to Trash |
 | `GET` | `/api/v1/debts/:id` | Bearer JWT | Get IOU with payments |
 | `PUT` | `/api/v1/debts/:id` | Bearer JWT | Update IOU |
 | `POST` | `/api/v1/debts/:id/payments` | Bearer JWT | Record a payment |
+| `DELETE` | `/api/v1/debts/:id/payments/:paymentId` | Bearer JWT | Undo a payment (reopens a settled IOU) |
 | `POST` | `/api/v1/debts/:id/write-off` | Bearer JWT | Settle the rest and record it as an expense |
 | `DELETE` | `/api/v1/debts/:id` | Bearer JWT | Delete IOU |
 | `GET` | `/api/v1/notes` | Bearer JWT | List notes (`?view=active\|archived\|trash&q=&tag=&cursor=&limit=`) |
@@ -332,7 +351,8 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 - **Network isolation:** `docker-compose.yml` keeps PostgreSQL, Redis, and Meilisearch on the internal Docker network with no published host ports.
 - **Structured logging:** Uses Go `log/slog` with JSON logs in production and quiet probe filtering for healthy `/health` and `/metrics` checks.
 - **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), exports by email (`3/15min` and `10/day`), verification emails (`5/15min` and `10/day`), and all signed-in requests together (`300/min` per user).
-- **Per-user limits:** 20 ledgers, 100 custom categories (20 aliases each), 100 recurring transactions, and 500 merchant rules.
+- **Per-user limits:** 20 ledgers, 100 custom categories (20 aliases each), 100 recurring transactions, 500 merchant rules, and 500 photos (3 per transaction).
+- **Photos:** Rewritten by the server with memory, size and time limits before they are stored, so the location and other hidden details are gone. They are not encrypted: whoever runs the server can open the files.
 
 ---
 
@@ -349,6 +369,33 @@ All `:id` values are UUIDs; a malformed one returns `404`.
   docker compose --profile backup up -d
   ```
   A failed dump is logged as `Backup failed` and never replaces or prunes older backups. Backup files are readable by their owner only and are not encrypted, so keep a copy somewhere safe off the server.
+
+### Photos
+
+Photos are files in `PHOTO_DIR`. While that is empty, photos are switched off. `docker-compose.yml` sets it to a volume. **If you run your own stack file (e.g. in Portainer), add both parts yourself:**
+
+```yaml
+  app:
+    environment:
+      PHOTO_DIR: /data/photos
+    volumes:
+      - photo_data:/data/photos
+
+volumes:
+  photo_data:
+```
+
+Never set `PHOTO_DIR` without the volume: every update replaces the container, and the photos inside it would be lost.
+
+- **Backups:** the `backup` service also copies photos to `backups/photos`, which needs the volume on that service too (`photo_data:/photos:ro`). Photos deleted in the app leave the backup after `BACKUP_RETENTION_DAYS`. `make backup` writes a `photos_*.tar.gz` next to the database dump.
+- **Restore:** stop the app, restore the photos, restore the database, then start the app.
+  ```bash
+  docker compose stop app
+  make backup-restore-photos FILE=backups/photos
+  make backup-restore FILE=backups/money_manager_YYYYMMDD_HHMMSS.sql.gz
+  docker compose start app
+  ```
+- **Cleanup:** deleting a transaction for good deletes its photos. Every hour the server also removes files that were left behind. If that would be most of the files, as after restoring an old database, it removes nothing and logs `photo cleanup failed`. Check that the right database is running, then run `docker compose exec app /app/cli photos:cleanup --force`.
 
 ### Upgrading Meilisearch
 

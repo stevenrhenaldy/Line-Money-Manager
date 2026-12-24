@@ -6,10 +6,12 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/imagetool"
 )
 
 // MaxReceiptBytes is the maximum supported receipt image payload size (8 MiB).
-const MaxReceiptBytes = 8 * 1024 * 1024
+const MaxReceiptBytes = imagetool.MaxBytes
 
 const (
 	// SourceTaiwanQR indicates the receipt was parsed from a Taiwan e-Invoice QR pair.
@@ -46,10 +48,10 @@ type Scanner struct {
 }
 
 // NewScanner creates a Scanner backed by zbarimg (when available) and Gemini OCR (when apiKey is set).
-func NewScanner(apiKey, model string) *Scanner {
+func NewScanner(tools *imagetool.Runner, apiKey, model string) *Scanner {
 	var qr QRDecoder
 	if _, err := exec.LookPath("zbarimg"); err == nil {
-		qr = NewZBarDecoder()
+		qr = NewZBarDecoder(tools)
 	}
 
 	var ocr VisionOCRClient

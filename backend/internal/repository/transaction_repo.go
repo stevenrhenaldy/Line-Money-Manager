@@ -139,22 +139,34 @@ func (r *TransactionRepository) bulkSetCategory(ctx context.Context, userID uuid
 	return affected, updated, err
 }
 
-// BulkDeleteByUserAndIDs deletes the user's completed transactions among ids and returns the ids actually deleted.
-func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
-	var deleted []model.Transaction
+// BulkDeleteByUserAndIDs moves the user's completed transactions among ids to Trash and returns the
+// ids actually moved. The IOUs among debtIDs that were split from them go to Trash as well.
+func (r *TransactionRepository) BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids, debtIDs []uuid.UUID) ([]uuid.UUID, error) {
+	var deletedIDs []uuid.UUID
 	err := r.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		return dbTx.Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}}}).
+		var deleted []model.Transaction
+		if err := dbTx.Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}}}).
 			Where("user_id = ? AND id IN ? AND step >= ?", userID, ids, model.StepCompleteGuided).
-			Delete(&deleted).Error
+			Delete(&deleted).Error; err != nil {
+			return err
+		}
+		deletedIDs = transactionIDs(deleted)
+		if len(deletedIDs) == 0 || len(debtIDs) == 0 {
+			return nil
+		}
+		return dbTx.
+			Where("user_id = ? AND id IN ? AND split_transaction_id IN ?", userID, debtIDs, deletedIDs).
+			Delete(&model.Debt{}).Error
 	})
-	if err != nil {
-		return nil, err
+	return deletedIDs, err
+}
+
+func transactionIDs(txs []model.Transaction) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(txs))
+	for _, tx := range txs {
+		ids = append(ids, tx.ID)
 	}
-	deletedIDs := make([]uuid.UUID, 0, len(deleted))
-	for _, tx := range deleted {
-		deletedIDs = append(deletedIDs, tx.ID)
-	}
-	return deletedIDs, nil
+	return ids
 }
 
 func (r *TransactionRepository) FindRunning(ctx context.Context, userID uuid.UUID) (*model.Transaction, error) {
@@ -174,13 +186,15 @@ func (r *TransactionRepository) UpdateFields(ctx context.Context, id uuid.UUID, 
 	return r.db.WithContext(ctx).Model(&model.Transaction{}).Where("id = ?", id).Updates(fields).Error
 }
 
+// DeleteRunning removes the user's unfinished step-by-step entry. It never goes to Trash.
 func (r *TransactionRepository) DeleteRunning(ctx context.Context, userID uuid.UUID) (int64, error) {
-	res := r.db.WithContext(ctx).
+	res := r.db.WithContext(ctx).Unscoped().
 		Where("user_id = ? AND step < ?", userID, model.StepCompleteGuided).
 		Delete(&model.Transaction{})
 	return res.RowsAffected, res.Error
 }
 
+// DeleteByID moves a transaction to Trash.
 func (r *TransactionRepository) DeleteByID(ctx context.Context, id uuid.UUID) (int64, error) {
 	res := r.db.WithContext(ctx).Delete(&model.Transaction{}, id)
 	return res.RowsAffected, res.Error
@@ -292,7 +306,7 @@ func (r *TransactionRepository) FindByUserAndInvoiceNumber(ctx context.Context, 
 func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]MonthlyAggregateRow, error) {
 	var rows []MonthlyAggregateRow
 	err := r.db.WithContext(ctx).Raw(
-		`SELECT EXTRACT(YEAR FROM date)::int AS year, EXTRACT(MONTH FROM date)::int AS month, type, COALESCE(SUM(amount), 0)::float8 AS total FROM transactions WHERE user_id = ? AND ledger_id = ? AND step >= ? AND date >= ? AND date < ? GROUP BY year, month, type ORDER BY year ASC, month ASC`,
+		`SELECT EXTRACT(YEAR FROM date)::int AS year, EXTRACT(MONTH FROM date)::int AS month, type, COALESCE(SUM(amount), 0)::float8 AS total FROM transactions WHERE deleted_at IS NULL AND user_id = ? AND ledger_id = ? AND step >= ? AND date >= ? AND date < ? GROUP BY year, month, type ORDER BY year ASC, month ASC`,
 		userID, ledgerID, model.StepCompleteGuided, start, end,
 	).Scan(&rows).Error
 	return rows, err
@@ -301,7 +315,7 @@ func (r *TransactionRepository) GetMonthlyAggregates(ctx context.Context, userID
 func (r *TransactionRepository) GetCategoryExpenseAggregates(ctx context.Context, userID, ledgerID uuid.UUID, start, end time.Time) ([]CategoryAggregateRow, error) {
 	var rows []CategoryAggregateRow
 	err := r.db.WithContext(ctx).Raw(
-		`SELECT COALESCE(c.name, 'other expense') AS category_name, COALESCE(SUM(transactions.amount), 0)::float8 AS total FROM transactions LEFT JOIN categories c ON c.id = transactions.category_id WHERE transactions.user_id = ? AND transactions.ledger_id = ? AND transactions.step >= ? AND transactions.type = ? AND transactions.date >= ? AND transactions.date < ? GROUP BY COALESCE(c.name, 'other expense') ORDER BY total DESC`,
+		`SELECT COALESCE(c.name, 'other expense') AS category_name, COALESCE(SUM(transactions.amount), 0)::float8 AS total FROM transactions LEFT JOIN categories c ON c.id = transactions.category_id WHERE transactions.deleted_at IS NULL AND transactions.user_id = ? AND transactions.ledger_id = ? AND transactions.step >= ? AND transactions.type = ? AND transactions.date >= ? AND transactions.date < ? GROUP BY COALESCE(c.name, 'other expense') ORDER BY total DESC`,
 		userID, ledgerID, model.StepCompleteGuided, model.TypeExpense, start, end,
 	).Scan(&rows).Error
 	return rows, err

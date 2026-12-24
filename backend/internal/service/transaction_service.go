@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/google/uuid"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -67,6 +68,12 @@ type TransactionService struct {
 	merchantRules  merchantRuleStore
 	ledgerFinder   ownedLedgerFinder
 	searchSvc      *SearchService
+	photoFinder    photoFinder
+}
+
+// photoFinder tells which of a user's transactions have a photo.
+type photoFinder interface {
+	TransactionsWithPhotos(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]bool, error)
 }
 
 func NewTransactionService(txRepo *repository.TransactionRepository, userRepo *repository.UserRepository) *TransactionService {
@@ -98,6 +105,25 @@ func (s *TransactionService) SetCategoryFinder(cf categoryFinder) {
 // SetCategoryLister wires category listing for receipt auto-categorization.
 func (s *TransactionService) SetCategoryLister(cl userCategoryLister) {
 	s.catLister = cl
+}
+
+// SetPhotoFinder wires the photo icon in transaction lists.
+func (s *TransactionService) SetPhotoFinder(pf photoFinder) {
+	s.photoFinder = pf
+}
+
+// photoLookup returns the user's transactions with a photo. The icon is only a hint, so when it
+// cannot be loaded the list still works without it.
+func (s *TransactionService) photoLookup(ctx context.Context, userID uuid.UUID) map[uuid.UUID]bool {
+	if s.photoFinder == nil {
+		return nil
+	}
+	withPhotos, err := s.photoFinder.TransactionsWithPhotos(ctx, userID)
+	if err != nil {
+		slog.Warn("photo lookup failed", "user_id", userID, "error", err)
+		return nil
+	}
+	return withPhotos
 }
 
 // SetReceiptScanner wires the receipt OCR/QR scanner for LIFF receipt uploads.
@@ -149,6 +175,7 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uuid.UUID, 
 		return nil, err
 	}
 
+	withPhotos := s.photoLookup(ctx, userID)
 	var totalIncome, totalExpense money.Cents
 	dayIndex := make(map[string]int)
 	dayTotals := make([][2]money.Cents, 0)
@@ -156,6 +183,7 @@ func (s *TransactionService) ListMonthly(ctx context.Context, userID uuid.UUID, 
 
 	for _, tx := range items {
 		item := toTransactionItem(tx, symbol, decimals)
+		item.HasPhoto = withPhotos[tx.ID]
 
 		idx, exists := dayIndex[item.Date]
 		if !exists {
@@ -780,6 +808,7 @@ func (s *TransactionService) checkMoveTarget(ctx context.Context, userID, ledger
 	return nil
 }
 
+// DeleteOwned moves a transaction to Trash.
 func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uuid.UUID) error {
 	tx, err := s.txRepo.FindByID(ctx, txID)
 	if err != nil {
@@ -797,61 +826,14 @@ func (s *TransactionService) DeleteOwned(ctx context.Context, userID, txID uuid.
 	return nil
 }
 
-type bulkTxRepository interface {
-	BulkUpdateCategory(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, categoryID uuid.UUID, txType model.TransactionType) (int64, []model.Transaction, error)
-	BulkDeleteByUserAndIDs(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)
-}
-
-func (s *TransactionService) BulkRecategorize(ctx context.Context, userID uuid.UUID, req dto.BulkRecategorizeRequest) (int64, error) {
-	if s.catFinder == nil {
-		return 0, errors.New("category lookup unavailable")
-	}
-	cat, err := s.catFinder.FindCategoryByID(ctx, req.CategoryID)
-	if err != nil {
-		return 0, err
-	}
-	if cat.UserID != nil && *cat.UserID != userID {
-		return 0, ErrForbidden
-	}
-
-	bulkRepo, ok := s.txRepo.(bulkTxRepository)
-	if !ok {
-		return 0, errors.New("bulk update unsupported")
-	}
-	affected, updated, err := bulkRepo.BulkUpdateCategory(ctx, userID, req.IDs, req.CategoryID, cat.Type)
-	if err != nil {
-		return 0, err
-	}
-	if cat.Type == model.TypeExpense && s.merchantRules != nil && len(updated) > 0 {
-		seenMerchants := make(map[string]struct{})
-		for _, tx := range updated {
-			merchant := textutil.ExtractMerchantFromNote(tx.Note)
-			if merchant == "" {
-				continue
-			}
-			key, _ := textutil.NormalizeMerchantKey(merchant)
-			if key == "" {
-				continue
-			}
-			if _, dup := seenMerchants[key]; dup {
-				continue
-			}
-			seenMerchants[key] = struct{}{}
-			s.merchantRules.LearnBestEffort(ctx, userID, merchant, req.CategoryID)
-		}
-	}
-	if s.searchSvc != nil && len(updated) > 0 {
-		s.searchSvc.IndexBatchAsync(updated)
-	}
-	return affected, nil
-}
-
+// BulkDelete moves the selected transactions to Trash, with the chosen IOUs that were split from
+// them, and returns how many transactions were moved.
 func (s *TransactionService) BulkDelete(ctx context.Context, userID uuid.UUID, req dto.BulkDeleteRequest) (int64, error) {
 	bulkRepo, ok := s.txRepo.(bulkTxRepository)
 	if !ok {
 		return 0, errors.New("bulk delete unsupported")
 	}
-	deletedIDs, err := bulkRepo.BulkDeleteByUserAndIDs(ctx, userID, req.IDs)
+	deletedIDs, err := bulkRepo.BulkDeleteByUserAndIDs(ctx, userID, req.IDs, req.DebtIDs)
 	if err != nil {
 		return 0, err
 	}
@@ -863,8 +845,28 @@ func (s *TransactionService) BulkDelete(ctx context.Context, userID uuid.UUID, r
 	return int64(len(deletedIDs)), nil
 }
 
-// Search searches a user's completed transactions via Meilisearch when configured or PostgreSQL otherwise.
+// Search finds a user's completed transactions and marks the ones with a photo.
 func (s *TransactionService) Search(
+	ctx context.Context,
+	userID uuid.UUID,
+	query string,
+	txType *model.TransactionType,
+	categoryID *uuid.UUID,
+	limit int,
+) (*dto.SearchTransactionsResponse, error) {
+	resp, err := s.search(ctx, userID, query, txType, categoryID, limit)
+	if err != nil {
+		return nil, err
+	}
+	withPhotos := s.photoLookup(ctx, userID)
+	for i := range resp.Items {
+		resp.Items[i].HasPhoto = withPhotos[resp.Items[i].ID]
+	}
+	return resp, nil
+}
+
+// search searches a user's completed transactions via Meilisearch when configured or PostgreSQL otherwise.
+func (s *TransactionService) search(
 	ctx context.Context,
 	userID uuid.UUID,
 	query string,

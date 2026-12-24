@@ -6,7 +6,7 @@
   interface Props {
     lang: string;
     onUnauthorized: () => void;
-    onScanned: (result: ReceiptScanResult) => void;
+    onScanned: (result: ReceiptScanResult, photo: File) => void;
   }
 
   let { lang, onUnauthorized, onScanned }: Props = $props();
@@ -36,7 +36,7 @@
     try {
       const result = await scanReceipt(file);
       lastResult = result;
-      onScanned(result);
+      onScanned(result, file);
     } catch (err) {
       lastResult = null;
       if (err instanceof ApiError && err.status === 401) {

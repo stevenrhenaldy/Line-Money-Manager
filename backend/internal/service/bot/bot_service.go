@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
-	"io"
 	"log/slog"
 	"math"
 	"sort"
@@ -84,7 +83,9 @@ type ReceiptDraft struct {
 	Merchant        string    `json:"merchant,omitempty"`
 	SellerTaxID     string    `json:"seller_tax_id,omitempty"`
 	CategoryChanged bool      `json:"category_changed,omitempty"`
-	CreatedAt       time.Time `json:"created_at"`
+	// MessageID is the LINE message with the photo, to download it again when it is kept.
+	MessageID string    `json:"message_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // MerchantRuleStore provides learned merchant-to-category rules for receipt matching and auto-learning.
@@ -125,6 +126,7 @@ type Service struct {
 	debtStore      DebtStore
 	ledgerStore    LedgerStore
 	noteStore      NoteStore
+	photoKeeper    PhotoKeeper
 	richMenu       *richmenu.Linker
 	draftMu        sync.Mutex
 	receiptDrafts  map[string]ReceiptDraft
@@ -927,21 +929,7 @@ func (s *Service) handleImageMessage(
 		})
 	}
 
-	resp, err := s.blobAPI.GetMessageContent(imgMsg.Id)
-	if err != nil {
-		_ = s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
-		return err
-	}
-	if resp == nil || resp.Body == nil {
-		return s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		_ = s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
-		return fmt.Errorf("line blob get content status %d", resp.StatusCode)
-	}
-
-	data, err := io.ReadAll(io.LimitReader(resp.Body, receipt.MaxReceiptBytes+1))
+	data, err := s.downloadImage(imgMsg.Id)
 	if err != nil {
 		_ = s.reply(replyToken, &messaging_api.TextMessage{Text: i18n.T(langCode, "receipt_scan_failed")})
 		return err
@@ -1068,6 +1056,7 @@ func (s *Service) handleImageMessage(
 		DuplicateOfDate: dupDate,
 		Merchant:        strings.TrimSpace(res.Merchant),
 		SellerTaxID:     strings.TrimSpace(res.SellerTaxID),
+		MessageID:       imgMsg.Id,
 		CreatedAt:       time.Now().UTC(),
 	}
 	if err := s.saveReceiptDraft(ctx, draft); err != nil {
@@ -1167,9 +1156,13 @@ func (s *Service) handleReceiptConfirm(ctx context.Context, replyToken string, u
 	}
 
 	warning := s.expenseBudgetWarning(ctx, user, tx, langCode)
+	saved := s.savedMessage(ctx, user)
+	if line := s.keepReceiptPhoto(ctx, user, tx.ID, draft.MessageID); line != "" {
+		saved.Text += "\n" + line
+	}
 	return s.reply(
 		replyToken,
-		s.savedMessage(ctx, user),
+		saved,
 		buildReceiptFlex(langCode, tx, user.CurrencySymbol(), user.CurrencyDecimals(), s.liffURL(), warning),
 	)
 }

@@ -7,15 +7,18 @@
     getDebt,
     getDebts,
     recordDebtPayment,
+    undoDebtPayment,
     updateDebt,
     writeOffDebt,
   } from '../lib/api';
   import { parseAmountField } from '../lib/amountMath';
-  import { expenseTextKeys, parseDebtPrefill, recentPeople } from '../lib/debts';
-  import { formatNumber, todayISO } from '../lib/format';
+  import { toastPaid } from '../lib/debtUndo';
+  import { expenseTextKeys, parseDebtPrefill, recentPeople, undoneTextKey } from '../lib/debts';
+  import { formatDayHeader, formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
   import { canShareInLine, shareTextMessage } from '../lib/liff';
-  import type { AuthUser, DebtDirection, DebtItem } from '../lib/types';
+  import { toasts } from '../lib/toast.svelte';
+  import type { AuthUser, DebtDirection, DebtItem, DebtPaymentItem } from '../lib/types';
   import AmountField from './amount/AmountField.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
   import DebtPaymentsCard from './debts/DebtPaymentsCard.svelte';
@@ -50,6 +53,8 @@
   let errorMessage = $state('');
   let successMessage = $state('');
   let confirmAction = $state<'delete' | 'writeOff' | null>(null);
+  /** The payment waiting for the "undo" confirmation. */
+  let pendingUndo = $state<DebtPaymentItem | null>(null);
 
   /** From the saved IOU, not the form: unsaved edits to the type do not change what is written off. */
   const expenseKeys = $derived(expenseTextKeys(debt?.direction ?? 'lent'));
@@ -133,6 +138,21 @@
     }
   });
 
+  // An Undo in the message at the bottom changed this IOU's payments: refresh the balances only,
+  // and keep unsaved edits in the details form.
+  let seenUndos = toasts.undoCount;
+  $effect(() => {
+    const id = debtId;
+    if (toasts.undoCount === seenUndos || id === undefined) {
+      return;
+    }
+    seenUndos = toasts.undoCount;
+    getDebt(id).then(
+      (item) => (debt = item),
+      (err) => handleError(err, 'debts.loadError'),
+    );
+  });
+
   function validateForm(): number | null {
     if (!counterparty.trim()) {
       errorMessage = t(lang, 'debts.valPerson');
@@ -195,12 +215,37 @@
     successMessage = '';
     try {
       // Refresh balances only; keep any unsaved edits in the details form.
-      debt = await action();
-      successMessage = t(lang, successKey);
+      const before = debt;
+      const after = await action();
+      debt = after;
+      if (before) {
+        toastPaid(lang, t(lang, successKey), before, after);
+      }
     } catch (err) {
       handleError(err, 'debts.actionError');
     } finally {
       busy = false;
+    }
+  }
+
+  async function confirmUndoPayment(): Promise<void> {
+    const before = debt;
+    const payment = pendingUndo;
+    if (!before || !payment) {
+      return;
+    }
+    busy = true;
+    errorMessage = '';
+    successMessage = '';
+    try {
+      const result = await undoDebtPayment(before.id, payment.id);
+      debt = result.debt;
+      toasts.show(t(lang, undoneTextKey(before, payment, result)));
+    } catch (err) {
+      handleError(err, 'debts.actionError');
+    } finally {
+      busy = false;
+      pendingUndo = null;
     }
   }
 
@@ -299,6 +344,7 @@
       {decimals}
       {busy}
       onRecordPayment={handleRecordPayment}
+      onUndoPayment={(payment) => (pendingUndo = payment)}
       onRemind={canShareInLine() ? handleRemind : undefined}
       onWriteOff={() => (confirmAction = 'writeOff')}
     />
@@ -432,4 +478,21 @@
   {busy}
   onCancel={() => (confirmAction = null)}
   onConfirm={handleConfirm}
+/>
+
+<ConfirmModal
+  open={pendingUndo !== null}
+  {lang}
+  title={t(lang, 'debts.undoPaymentTitle')}
+  body={pendingUndo
+    ? t(lang, 'debts.undoPaymentConfirm', {
+        amount: `${symbol}${formatNumber(pendingUndo.amount, decimals)}`,
+        date: formatDayHeader(pendingUndo.date, lang),
+      })
+    : ''}
+  confirmLabel={t(lang, 'notes.undo')}
+  variant="primary"
+  {busy}
+  onCancel={() => (pendingUndo = null)}
+  onConfirm={confirmUndoPayment}
 />

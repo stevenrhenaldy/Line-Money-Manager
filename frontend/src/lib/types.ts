@@ -29,6 +29,10 @@ export interface AuthUser {
   active_ledger_name: string;
   /** LINE chat menu: follow the app's theme, or always light/dark. */
   chat_menu_theme?: ChatMenuTheme;
+  /** False when the server has no place to keep photos. */
+  photos_enabled?: boolean;
+  /** Keep the photo of a scanned receipt with its transaction. */
+  keep_receipt_photos?: boolean;
 }
 
 export interface LiffAuthResponse {
@@ -48,6 +52,15 @@ export interface TransactionItem {
   currency_decimals: number;
   tags?: string[];
   ledger_id?: string;
+  /** Set in the monthly list and in search results. */
+  has_photo?: boolean;
+}
+
+/** A photo kept with a transaction; the image is loaded on its own. */
+export interface PhotoItem {
+  id: string;
+  width: number;
+  height: number;
 }
 
 export interface DailyTransactionGroup {
@@ -154,6 +167,37 @@ export interface CreateTransactionPayload {
 
 export interface BulkActionResponse {
   affected: number;
+}
+
+/** What the server needs to take back one bulk category change. */
+export interface RecategorizeUndo {
+  type: TransactionType;
+  categories: { category_id: string | null; reviewed: boolean; ids: string[] }[];
+  stores: { merchant: string; previous_category_id: string | null }[];
+}
+
+export interface BulkRecategorizeResponse {
+  affected: number;
+  /** Null when nothing was changed. */
+  undo: RecategorizeUndo | null;
+}
+
+/** Days a deleted transaction stays in Trash; TransactionTrashRetention in the backend. */
+export const TRANSACTION_TRASH_DAYS = 30;
+
+export interface TrashedTransaction extends TransactionItem {
+  /** RFC3339. */
+  deleted_at: string;
+  /** RFC3339; when it is removed for good. */
+  purge_at: string;
+  /** How many IOUs of its split are in Trash with it. */
+  debt_count: number;
+}
+
+export interface TransactionTrashResponse {
+  items: TrashedTransaction[];
+  /** Can be higher than the number of items, which is capped. */
+  total: number;
 }
 
 export interface ReceiptScanResult {
@@ -439,6 +483,14 @@ export interface DebtPaymentItem {
   amount: number;
   date: string;
   note: string;
+  /** The payment was also recorded as an expense. */
+  counted_as_expense: boolean;
+}
+
+export interface UndoDebtPaymentResponse {
+  debt: DebtItem;
+  /** The expense recorded with the payment moved to Trash. */
+  expense_trashed: boolean;
 }
 
 export interface DebtItem {
@@ -453,6 +505,8 @@ export interface DebtItem {
   note: string;
   status: DebtStatus;
   payments: DebtPaymentItem[];
+  /** The expense this IOU was split from, if any. */
+  transaction_id: string | null;
 }
 
 export interface DebtPersonSummary {

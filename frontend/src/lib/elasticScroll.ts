@@ -41,12 +41,21 @@ function atBottom(): boolean {
   return window.scrollY >= document.documentElement.scrollHeight - window.innerHeight - 1;
 }
 
+/** Whether the touched element, or one around it inside the page, scrolls by itself. */
+function scrollsItself(target: Element, page: HTMLElement): boolean {
+  for (let el: Element | null = target; el && el !== page; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Use on the page's content. Pass false to switch it off: a moving element carries its
- * fixed children along, so pages with a fixed panel (the amount keypad) must not use it.
+ * Use on the page's content. A moving element carries its fixed children along, so the page
+ * stays still while a panel marked data-fixed-panel (the amount keypad) is open in it.
  */
-export const elasticScroll: Action<HTMLElement, boolean> = (node, initiallyEnabled) => {
-  let enabled = initiallyEnabled;
+export const elasticScroll: Action<HTMLElement> = (node) => {
   /** The finger being followed; null when there is none, or it is not scrolling the page. */
   let touch: { startX: number; startY: number; lastY: number; vertical: boolean } | null = null;
   /** Finger travel past the edge: positive at the top, negative at the bottom. */
@@ -71,8 +80,14 @@ export const elasticScroll: Action<HTMLElement, boolean> = (node, initiallyEnabl
     flick = null;
     release();
     touch = null;
-    const onPage = !(e.target as Element).closest?.('nav, .modal');
-    if (!enabled || !onPage || e.touches.length !== 1 || prefersReducedMotion.current) {
+    const target = e.target as Element;
+    if (
+      e.touches.length !== 1 ||
+      prefersReducedMotion.current ||
+      target.closest('nav, .modal') ||
+      node.querySelector('[data-fixed-panel]') ||
+      scrollsItself(target, node)
+    ) {
       return;
     }
     const { clientX, clientY } = e.touches[0];
@@ -161,16 +176,6 @@ export const elasticScroll: Action<HTMLElement, boolean> = (node, initiallyEnabl
   window.addEventListener('scroll', onScroll, passive);
 
   return {
-    update(next) {
-      enabled = next;
-      if (!enabled) {
-        touch = null;
-        flick = null;
-        pull = 0;
-        node.style.transform = '';
-        animation?.cancel();
-      }
-    },
     destroy() {
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);

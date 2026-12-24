@@ -5,11 +5,14 @@
   import { settingsHref } from '../lib/settingsSections';
   import { TRASH_RETENTION_DAYS } from '../lib/notes';
   import {
+    TRANSACTION_TRASH_DAYS,
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,
     type AuthUser,
     type Category,
   } from '../lib/types';
+  import PhotosHelpCard from './help/PhotosHelpCard.svelte';
+  import SplitHelpCard from './help/SplitHelpCard.svelte';
   import SwipeHelpCard from './help/SwipeHelpCard.svelte';
 
   interface Props {
@@ -211,13 +214,6 @@
 
       <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
         <div class="mb-1">
-          <code class="badge badge-ghost font-mono h-auto">{t(lang, 'help.cmdSplitExample')}</code>
-        </div>
-        <div class="text-sm text-base-content/60">{t(lang, 'help.cmdSplitDesc')}</div>
-      </div>
-
-      <div class="px-0 py-2 border-b border-base-300 last:border-b-0">
-        <div class="mb-1">
           <code class="badge badge-ghost font-mono">help</code>
         </div>
         <div class="text-sm text-base-content/60">{t(lang, 'help.cmdHelpDesc')}</div>
@@ -228,10 +224,17 @@
           <span class="badge badge-outline gap-1"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>{t(lang, 'help.cmdUndoTitle')}</span>
         </div>
         <div class="text-sm text-base-content/60">{t(lang, 'help.cmdUndoDesc')}</div>
+        <div class="text-sm text-base-content/60 mt-1">{t(lang, 'help.txTrashHint', { days: TRANSACTION_TRASH_DAYS })}</div>
       </div>
     </div>
   </div>
 </div>
+
+<SplitHelpCard {lang} />
+
+{#if user.photos_enabled}
+  <PhotosHelpCard {lang} />
+{/if}
 
 <div class="card bg-base-100 shadow-sm mb-4">
   <div class="p-4 sm:p-6">

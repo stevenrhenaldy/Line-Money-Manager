@@ -156,7 +156,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.WithContext(ctx).Exec(
-		"DROP TABLE IF EXISTS schema_migrations, notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, budgets, ledgers, users, categories, currencies, languages CASCADE",
+		"DROP TABLE IF EXISTS schema_migrations, transaction_photos, notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, budgets, ledgers, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("drop tables: %v", err)
 	}
@@ -171,6 +171,9 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"002_user_email.sql",
 		"003_transaction_reviewed.sql",
 		"004_debt_split.sql",
+		"005_transaction_trash.sql",
+		"006_debt_trash.sql",
+		"007_transaction_photos.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)
@@ -276,8 +279,8 @@ func TestUserRepoAndRedisCacheInvalidation(t *testing.T) {
 		t.Fatalf("expected DisplayName Alice, got %q", found.DisplayName)
 	}
 
-	const cacheKey = "user:v5:line:U_int_1"
-	idCacheKey := fmt.Sprintf("user:v5:id:%s", u.ID)
+	const cacheKey = "user:v6:line:U_int_1"
+	idCacheKey := fmt.Sprintf("user:v6:id:%s", u.ID)
 	exists, err := cache.Client.Exists(ctx, cacheKey).Result()
 	if err != nil {
 		t.Fatalf("redis EXISTS: %v", err)
@@ -511,7 +514,7 @@ func TestHTTPHandlersEndToEnd(t *testing.T) {
 	txCtrl := controller.NewTransactionController(txSvc)
 	catCtrl := controller.NewCategoryController(catSvc)
 	exportCtrl := controller.NewExportController(exportSvc)
-	emailCtrl := controller.NewEmailController(emailSvc)
+	emailCtrl := controller.NewEmailController(cfg, emailSvc)
 	webhookCtrl := controller.NewWebhookController(cfg, botSvc)
 	budgetCtrl := controller.NewBudgetController(budgetSvc)
 	recurringCtrl := controller.NewRecurringController(recurringSvc)

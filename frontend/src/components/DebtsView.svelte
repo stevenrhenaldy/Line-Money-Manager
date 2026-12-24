@@ -1,12 +1,14 @@
 <script lang="ts">
   import ListSkeleton from './ListSkeleton.svelte';
   import PlusIcon from './PlusIcon.svelte';
-  import { onMount } from 'svelte';
-  import { ApiError, getDebts, recordDebtPayment, writeOffDebt } from '../lib/api';
-  import { expenseTextKeys, groupDebtsByPerson } from '../lib/debts';
+  import { untrack } from 'svelte';
+  import { ApiError, getDebts, recordDebtPayment, undoDebtPayment, writeOffDebt } from '../lib/api';
+  import { toastPaid } from '../lib/debtUndo';
+  import { expenseTextKeys, groupDebtsByPerson, undoneTextKey } from '../lib/debts';
   import { fitText } from '../lib/fitText';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
+  import { toasts } from '../lib/toast.svelte';
   import type { AuthUser, DebtItem, DebtListResponse } from '../lib/types';
   import ConfirmModal from './ConfirmModal.svelte';
   import DebtPersonList from './debts/DebtPersonList.svelte';
@@ -26,7 +28,6 @@
   let data = $state<DebtListResponse | null>(null);
   let statusFilter = $state<'open' | 'settled'>('open');
   let actionError = $state('');
-  let successMessage = $state('');
   /** True while a swipe action is being saved, so it cannot be sent twice. */
   let busy = $state(false);
   /** The IOU waiting for the "count as expense" confirmation. */
@@ -77,17 +78,15 @@
     return `${symbol}${formatNumber(debt.remaining, decimals)}`;
   }
 
-  /** Runs a swipe action, then reloads the list so the totals match. */
-  async function runAction(action: () => Promise<unknown>, doneMessage: string): Promise<void> {
+  /** Runs a swipe action, which shows its own message, then reloads the list so the totals match. */
+  async function runAction(action: () => Promise<void>): Promise<void> {
     if (busy) {
       return;
     }
     busy = true;
     actionError = '';
-    successMessage = '';
     try {
       await action();
-      successMessage = doneMessage;
       await loadDebts();
     } catch (err) {
       actionError = handleError(err, 'debts.actionError');
@@ -97,22 +96,36 @@
   }
 
   function settle(debt: DebtItem): void {
-    void runAction(
-      () => recordDebtPayment(debt.id, { settle_all: true }),
-      t(lang, 'debts.settledWith', { amount: remainingText(debt), person: debt.counterparty }),
-    );
+    void runAction(async () => {
+      const after = await recordDebtPayment(debt.id, { settle_all: true });
+      const message = t(lang, 'debts.settledWith', { amount: remainingText(debt), person: debt.counterparty });
+      toastPaid(lang, message, debt, after);
+    });
+  }
+
+  function reopen(debt: DebtItem): void {
+    const latest = debt.payments[0];
+    void runAction(async () => {
+      const result = await undoDebtPayment(debt.id, latest.id);
+      toasts.show(t(lang, undoneTextKey(debt, latest, result)));
+    });
   }
 
   async function confirmExpense(): Promise<void> {
     const debt = pendingExpense;
     if (debt) {
-      await runAction(() => writeOffDebt(debt.id), t(lang, expenseTextKeys(debt.direction).done));
+      await runAction(async () => {
+        const after = await writeOffDebt(debt.id);
+        toastPaid(lang, t(lang, expenseTextKeys(debt.direction).done), debt, after);
+      });
       pendingExpense = null;
     }
   }
 
-  onMount(() => {
-    void loadDebts();
+  // Load at first, and again after an Undo.
+  $effect(() => {
+    void toasts.undoCount;
+    untrack(() => void loadDebts());
   });
 </script>
 
@@ -122,17 +135,13 @@
     <p class="text-sm text-base-content/60 mb-0">{t(lang, 'debts.subtitle')}</p>
   </div>
   <div class="flex shrink-0 gap-2">
-    <a href="#/debts/split" class="btn btn-sm font-semibold px-3 whitespace-nowrap">{t(lang, 'split.title')}</a>
+    <a href="#/debts/split" class="btn btn-sm btn-outline border-base-300 bg-base-100 font-semibold px-3 whitespace-nowrap">{t(lang, 'split.title')}</a>
     <a href="#/debts/new" class="btn btn-primary btn-sm font-semibold px-3 whitespace-nowrap">
       <PlusIcon />
       {t(lang, 'debts.addBtn')}
     </a>
   </div>
 </div>
-
-{#if successMessage}
-  <div class="alert alert-success alert-soft text-sm py-2 mb-4" role="status">{successMessage}</div>
-{/if}
 
 {#if actionError}
   <div class="alert alert-error alert-soft flex items-center justify-between gap-2 mb-4" role="alert">
@@ -227,6 +236,7 @@
         {today}
         onSettle={settle}
         onCountAsExpense={(debt) => (pendingExpense = debt)}
+        onReopen={reopen}
       />
     {/if}
   </div>

@@ -143,8 +143,24 @@ func (f *fakeDebtRepo) CreateSplit(ctx context.Context, expense *model.Transacti
 	return nil
 }
 
+func (f *fakeDebtRepo) SplitExisting(context.Context, uuid.UUID, uuid.UUID, func(*model.Transaction) (float64, []model.Debt, error)) (*model.Transaction, []model.Debt, error) {
+	return nil, nil, gorm.ErrRecordNotFound
+}
+
+func (f *fakeDebtRepo) MergeSplit(context.Context, uuid.UUID, uuid.UUID) (*model.Transaction, error) {
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (f *fakeDebtRepo) ListSplitDebts(context.Context, uuid.UUID, []uuid.UUID) ([]model.Debt, error) {
+	return nil, nil
+}
+
 func (f *fakeDebtRepo) DeleteSplit(context.Context, uuid.UUID, uuid.UUID) error {
 	return gorm.ErrRecordNotFound
+}
+
+func (f *fakeDebtRepo) UndoPayment(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*model.Debt, *uuid.UUID, error) {
+	return nil, nil, gorm.ErrRecordNotFound
 }
 
 func (f *fakeDebtRepo) SettleAsExpense(

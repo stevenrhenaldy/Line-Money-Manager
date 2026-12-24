@@ -5,11 +5,12 @@
   import { recentPeople } from '../lib/debts';
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
-  import { addPeople, MAX_SPLIT_PEOPLE, splitShares, type SplitEntry } from '../lib/splitBill';
+  import { addPeople, peopleError, readSplit, type SplitEntry } from '../lib/splitBill';
   import { TRANSACTION_TYPE_EXPENSE } from '../lib/types';
-  import type { AuthUser, Category, SplitBillResponse, SplitPerson } from '../lib/types';
+  import type { AuthUser, Category, SplitBillResponse } from '../lib/types';
   import AmountField from './amount/AmountField.svelte';
   import PeopleField from './split/PeopleField.svelte';
+  import SplitPreview from './split/SplitPreview.svelte';
   import SummaryCard from './SummaryCard.svelte';
 
   interface Props {
@@ -24,6 +25,7 @@
   const symbol = $derived(user.currency_symbol || '$');
 
   let total = $state('');
+  let ownAmount = $state('');
   let people = $state<SplitEntry[]>([]);
   let personDraft = $state('');
   let categoryId = $state('');
@@ -38,7 +40,6 @@
   let successMessage = $state('');
 
   const allPeople = $derived(addPeople(people, personDraft));
-  const hasSetAmounts = $derived(allPeople.some((person) => person.amount.trim() !== ''));
   const bill = $derived(readBill());
   const preview = $derived(bill.error === null && allPeople.length > 0 ? bill : null);
 
@@ -48,20 +49,8 @@
     if (parsedTotal.error !== null) {
       return { error: parsedTotal.error };
     }
-    const sharers: SplitPerson[] = [];
-    for (const { name, amount } of allPeople) {
-      if (amount.trim() === '') {
-        sharers.push({ name });
-        continue;
-      }
-      const parsed = parseAmountField(amount, decimals);
-      if (parsed.error !== null) {
-        return { error: parsed.error };
-      }
-      sharers.push({ name, amount: parsed.value });
-    }
-    const shares = splitShares(parsedTotal.value, sharers, decimals);
-    return shares.error === null ? { ...shares, total: parsedTotal.value, people: sharers } : shares;
+    const split = readSplit(parsedTotal.value, ownAmount, allPeople, decimals);
+    return split.error === null ? { ...split, total: parsedTotal.value } : split;
   }
 
   function money(value: number): string {
@@ -92,12 +81,11 @@
 
   /** Returns the bill, or null after showing what is wrong. */
   function validate() {
+    const wrongPeople = peopleError(allPeople);
     if (bill.error !== null) {
       errorMessage = t(lang, bill.error);
-    } else if (allPeople.length === 0) {
-      errorMessage = t(lang, 'split.valPeople');
-    } else if (allPeople.length > MAX_SPLIT_PEOPLE) {
-      errorMessage = t(lang, 'split.valTooMany', { max: MAX_SPLIT_PEOPLE });
+    } else if (wrongPeople !== null) {
+      errorMessage = t(lang, wrongPeople.key, wrongPeople.params);
     } else if (!date) {
       errorMessage = t(lang, 'tx.valDate');
     } else {
@@ -153,6 +141,7 @@
     saved = null;
     successMessage = '';
     total = '';
+    ownAmount = '';
     people = [];
     personDraft = '';
     note = '';
@@ -208,24 +197,15 @@
       {lang}
       {symbol}
       {decimals}
-      equalShare={preview?.each ?? null}
+      split={preview}
       {suggestions}
+      bind:ownAmount
       bind:people
       bind:draft={personDraft}
     />
 
     {#if preview}
-      <div class="flex flex-col gap-2 rounded-box bg-base-200 p-3 mb-4" aria-live="polite">
-        {@render shareRow(t(lang, 'split.yourShare'), preview.own)}
-        {#if preview.each !== null}
-          {@render shareRow(
-            allPeople.length === 1
-              ? t(lang, 'split.owesYou', { person: allPeople[0].name })
-              : t(lang, hasSetAmounts ? 'split.eachOther' : 'split.each'),
-            preview.each,
-          )}
-        {/if}
-      </div>
+      <SplitPreview {lang} {symbol} {decimals} split={preview} />
     {/if}
 
     <div class="mb-4">

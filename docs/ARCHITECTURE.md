@@ -46,7 +46,7 @@ flowchart LR
     Svc -->|"Tier 2 OCR"| Gemini
     Svc -->|"Export Email"| SMTP
     Workers -->|"Recurring 15m Ticker"| Svc
-    Workers -->|"Hourly Notes Trash Purge"| Svc
+    Workers -->|"Hourly Trash Purge & Photo Cleanup"| Svc
     Workers -->|"MOF Draw Syncer"| MOF
     Workers --> PG
 ```
@@ -162,8 +162,18 @@ erDiagram
     debt_payments {
         uuid id PK
         uuid debt_id FK
+        uuid expense_id FK "expense recorded with it, ON DELETE SET NULL"
         numeric amount
         date date
+    }
+
+    transaction_photos {
+        uuid id PK "also the file name in PHOTO_DIR"
+        uuid user_id FK
+        uuid transaction_id FK
+        integer size_bytes
+        integer width
+        integer height
     }
 
     notes {
@@ -201,6 +211,9 @@ Key constraints:
 - GIN index on `categories.aliases` and `transactions.tags`; `(user_id, date DESC)` and `(user_id, step)` on `transactions`.
 - `categories`: partial unique indexes on `(type, name) WHERE user_id IS NULL` (shared) and `(user_id, type, name) WHERE user_id IS NOT NULL` (custom).
 - `transactions.invoice_number` with a partial index `WHERE invoice_number IS NOT NULL` for e-Invoice deduplication.
+- `transactions.deleted_at` marks a row in Trash (purged after 30 days). GORM skips these rows; raw SQL must filter them itself.
+- `debts.deleted_at` marks an IOU in Trash together with its split transaction; it is restored and purged with it. IOUs deleted on their own are removed at once.
+- `transaction_photos` holds no images. A file is written before its row and removed after it, so a row always had its file. Rows go with their transaction, the files right after it, and an hourly cleanup removes files that were left without a row (`internal/service/photo_service.go`).
 - `budgets`: unique per ledger, overall (`WHERE category_id IS NULL`) and per category.
 - `invoice_draws` unique on `(year, start_month)`; `merchant_category_rules` unique on `(user_id, merchant_key)`.
 - `debts`, `debt_payments`, `ledgers`, `notes` with the indexes used by their list queries.
@@ -279,12 +292,26 @@ flowchart TD
 | `POST /api/v1/transactions` | Create transaction (`#tags` merged from `tags` + `note`; optional receipt merchant/tax ID learning) |
 | `GET /api/v1/transactions/:id` | Get owned transaction |
 | `PUT /api/v1/transactions/:id` | Update owned transaction (auto-learns merchant rule when expense category changes) |
-| `DELETE /api/v1/transactions/:id` | Delete owned transaction |
+| `DELETE /api/v1/transactions/:id` | Move an owned transaction to Trash |
 | `GET / POST /api/v1/transactions/review` | List expenses without a clear category by store; file one store under a category and learn it |
 | `POST /api/v1/transactions/review/undo` | Take back one review choice |
-| `POST /api/v1/transactions/bulk-recategorize` | Bulk update category for up to 200 owned transactions + auto-learn merchant rules |
-| `POST /api/v1/transactions/bulk-delete` | Bulk delete up to 200 owned transactions |
+| `POST /api/v1/transactions/bulk-recategorize` | Bulk update category for up to 200 owned transactions + auto-learn merchant rules; returns what undo needs |
+| `POST /api/v1/transactions/bulk-recategorize/undo` | Take back one bulk category change, including what was learned from it |
+| `POST /api/v1/transactions/bulk-delete` | Move up to 200 owned transactions to Trash, with the IOUs of split ones listed in `debt_ids` |
+| `GET / DELETE /api/v1/transactions/trash` | List (newest 500) or empty the Trash of the active ledger |
+| `POST /api/v1/transactions/trash/restore`, `DELETE /api/v1/transactions/trash/:id` | Restore transactions, or remove one for good |
 | `POST /api/v1/transactions/scan-receipt` | Upload receipt photo (`<= 8 MiB`) → Taiwan QR / Gemini OCR + duplicate invoice check |
+
+### Photos
+Present only when `PHOTO_DIR` is set.
+
+| Method & Path | Description |
+| :--- | :--- |
+| `GET / POST /api/v1/transactions/:id/photos` | List a transaction's photos, or add one (`<= 8 MiB`, 3 per transaction, 500 per user) |
+| `GET / DELETE /api/v1/photos/:id` | The image itself (`private, no-store`), or delete it |
+| `PUT /api/v1/auth/me/receipt-photos` | Keep the photos of scanned receipts, or not |
+
+Everything that opens a user's image goes through `internal/imagetool`: a named input format, memory and time limits, two at once, and no access to the app's secrets.
 
 ### Ledgers, IOUs & Notes
 | Method & Path | Description |
@@ -293,8 +320,11 @@ flowchart TD
 | `POST /api/v1/ledgers/:id/activate` | Switch the ledger shown in the web app |
 | `POST /api/v1/ledgers/:id/line-default` | Choose the ledger LINE chat entries go to |
 | `GET / POST /api/v1/debts`, `GET / PUT / DELETE /api/v1/debts/:id` | IOU ledger grouped by person, with owed/owing totals |
-| `POST /api/v1/debts/split`, `DELETE /api/v1/debts/split/:id` | Split a paid bill into an expense and IOUs (at most 20 people), and undo it by the expense's ID |
+| `POST /api/v1/debts/split`, `DELETE /api/v1/debts/split/:id` | Split a paid bill into an expense and IOUs (at most 20 people), and move both to Trash by the expense's ID |
+| `POST / DELETE /api/v1/transactions/:id/split` | Split a saved expense in place (it keeps the user's share), and put the full amount back unless someone has paid |
+| `POST /api/v1/debts/split/lookup` | The IOUs of split transactions, for the checklist shown before deleting them |
 | `POST /api/v1/debts/:id/payments`, `POST /api/v1/debts/:id/write-off` | Record a (partial) payment, or settle the rest and record it as an expense in one database transaction (lent: write-off, borrowed: repaid) |
+| `DELETE /api/v1/debts/:id/payments/:paymentId` | Undo one payment, which reopens a settled IOU; an expense recorded with it moves to Trash |
 | `GET / POST /api/v1/notes`, `GET / PUT / DELETE /api/v1/notes/:id` | Notes with `view=active\|archived\|trash`, search, tag filter and cursor paging; delete moves to Trash |
 | `POST /api/v1/notes/:id/archive \| unarchive \| restore`, `DELETE /api/v1/notes/:id/permanent`, `DELETE /api/v1/notes/trash` | Archive, restore and permanent delete |
 
@@ -327,9 +357,10 @@ flowchart TD
 Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 4** with **daisyUI 5** (LINE-green `lmm-light`/`lmm-dark` themes with light/dark/auto support and 3-locale parity across `en`, `zh-TW`, `id`).
 
 - **Hash Routing (`frontend/src/App.svelte`):** Record routes match UUIDs with the shared pattern in `lib/ids.ts`.
-  - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Share / Send to Chat (inside LINE only), `SafeToSpendCard` (current month), Budget & Spending Breakdown (these and `SafeToSpendCard` are `compact` here: closed until tapped, with full versions in Analytics), `ReviewBanner` (when there is something to review), `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
+  - `#/` — `Dashboard.svelte`: Month switcher, privacy amount mask, Mobile Barcode Carrier toggle (`TWD`), summary cards, Send to Chat (inside LINE only), `SafeToSpendCard` (current month), Budget & Spending Breakdown (these and `SafeToSpendCard` are `compact` here: closed until tapped, with full versions in Analytics), `ReviewBanner` (when there is something to review), `DashboardFilterBar` (collapsible search, type and category filters below `lg`, with `#tag` pills always visible and a `Select` toggle), `BulkActionBar`, and `TransactionDayList`.
   - `#/transactions/new` & `#/transactions/:id` — `TransactionForm.svelte` + `ReceiptScannerCard.svelte` + `#tag` chips. Amounts use `amount/AmountField.svelte`, which works out sums (`+ - * /`, brackets, `%`) with `lib/amountMath.ts` and offers `AmountKeypad.svelte` on phones.
-  - `#/debts`, `#/debts/new`, `#/debts/split`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe right to settle, left to settle and count it as an expense, via `SwipeRow.svelte`) and `DebtForm.svelte` (payments, write-off, and a LINE-only **Remind** share). `SplitBillForm.svelte` splits a bill.
+  - `#/transactions/trash` — `TransactionTrashView.svelte`: deleted transactions of the active ledger, restored or removed for good by swiping.
+  - `#/debts`, `#/debts/new`, `#/debts/split`, `#/debts/:id` — `DebtsView.svelte` (IOUs grouped by person, Open/Settled tabs, swipe right to settle, left to settle and count it as an expense, right on a settled one to reopen it, via `SwipeRow.svelte`) and `DebtForm.svelte` (payments and undoing them, write-off, and a LINE-only **Remind** share). `SplitBillForm.svelte` splits a bill.
   - `#/notes`, `#/notes/new`, `#/notes/:id` — `NotesView.svelte` (Notes/Archive/Trash tabs, search, tag filter, LINE-style swipe actions via `SwipeRow.svelte`) and `NoteForm.svelte`.
   - `#/analytics` — `AnalyticsView.svelte`: KPI cards, daily/cumulative/weekday SVG charts, activity heatmap, and a shareable summary card (`ShareAnalyticsModal`, inside LINE only).
   - `#/invoices` — `InvoicesView.svelte`: `CarrierBarcodeCard` (zero-dependency **Code 39 SVG** on pure `#ffffff` scanning surface + tap-to-enlarge modal), Carrier CSV import, official MOF draw auto-fetch + countdown, and prize checker.
@@ -337,12 +368,13 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
   - `#/review` — `ReviewView.svelte`: One card per store with quick category buttons, single rows for expenses without a store name, and Undo for the last choice.
   - `#/settings` — `SettingsView.svelte`: Antigravity-style 2-pane desktop sidebar + mobile horizontal pill tabs (`General`, `Ledgers`, `Categories`, `Auto-Category Rules`, `Budgets`, `Recurring`, `Account` with GitHub-style `DELETE` account modal).
   - `#/help` — `HelpView.svelte`: quick entry guide, bot commands, notes and swipe actions (`help/SwipeHelpCard.svelte`).
-  - List pages (Dashboard, Notes, Debts, Invoices) show `ListSkeleton.svelte` while loading and bounce at their edges on touch (`lib/elasticScroll.ts`). Pages with a fixed panel must not use the bounce.
+  - List pages show `ListSkeleton.svelte` while loading. Every page bounces at its edges on touch (`lib/elasticScroll.ts`), except while a panel marked `data-fixed-panel` is open in it.
+  - Short messages, most with **Undo**, go through `lib/toast.svelte.ts` and are shown by `ToastHost.svelte`. Pages reload when `toasts.undoCount` changes.
 - **Motion:** Short CSS motions live under *Motion* in `app.css` inside `prefers-reduced-motion: no-preference`; script timings go through `lib/motion.ts`. Row swipes (`SwipeRow.svelte`) show a ⋯ menu only with a mouse (`pointer: fine`).
 - **Navbar:** Ledger switcher, theme toggle and account menu; the app title stays visible on phones.
 - **LINE-only actions:** `lib/liff.ts` exposes `isInLiffClient()` and `canShareInLine()`. Share, Send to Chat, IOU Remind and the Close window button render only inside the LINE app, so the same build works as a plain web app. The export page does the opposite: it hides the download there, because LINE's browser cannot save files.
 - **Caching (`backend/internal/routes/spa.go`):** Files under `/assets` have a content hash in their name and are cached for a year; `index.html` and everything else is checked with the server on each load, so a new release shows the next time the app is opened. If the server is updated while the app is open, `lib/staleBuild.ts` reloads once when a page's old file is gone.
-- **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll; list pages get their own bounce from `lib/elasticScroll.ts` instead.
+- **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll; pages get their own bounce from `lib/elasticScroll.ts` instead.
 
 ---
 

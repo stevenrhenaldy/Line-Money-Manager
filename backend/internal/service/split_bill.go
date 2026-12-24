@@ -10,6 +10,7 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/money"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/textutil"
 	"gorm.io/datatypes"
 )
@@ -20,7 +21,9 @@ const maxSplitPeople = 20
 var (
 	ErrSplitTooSmall = errors.New("amount is too small to split between that many people")
 	ErrSplitAmounts  = errors.New("the amounts must add up to less than the bill, with each person listed once")
-	ErrTooManyPeople = errors.New("a bill can be split with at most 20 people")
+	// ErrSplitOtherLedger is returned when the expense is not in the ledger that is open.
+	ErrSplitOtherLedger = errors.New("open the ledger of this transaction first")
+	ErrTooManyPeople    = errors.New("a bill can be split with at most 20 people")
 )
 
 // splitShares works out what everyone pays. People with an amount pay that; the rest of the bill
@@ -77,15 +80,9 @@ func (s *DebtService) SplitBill(ctx context.Context, userID uuid.UUID, req dto.S
 // every other person gets an IOU for theirs. It uses the user's active ledger (the LINE ledger
 // for the LINE view).
 func (s *DebtService) SplitBillFor(ctx context.Context, user *model.User, req dto.SplitBillRequest) (*dto.SplitBillResponse, error) {
-	people, err := uniquePeople(req.People)
+	people, err := checkSplitPeople(req.People)
 	if err != nil {
 		return nil, err
-	}
-	if len(people) == 0 {
-		return nil, ErrInvalidCounterparty
-	}
-	if len(people) > maxSplitPeople {
-		return nil, ErrTooManyPeople
 	}
 	if money.FromFloat(req.Total) <= 0 {
 		return nil, ErrInvalidDebtAmount
@@ -105,17 +102,7 @@ func (s *DebtService) SplitBillFor(ctx context.Context, user *model.User, req dt
 		if err != nil {
 			return nil, err
 		}
-		debts = append(debts, model.Debt{
-			UserID:          user.ID,
-			LedgerID:        user.LedgerID(),
-			Direction:       fields.Direction,
-			Counterparty:    fields.Counterparty,
-			CounterpartyKey: fields.CounterpartyKey,
-			Amount:          fields.Amount,
-			Date:            fields.Date,
-			Note:            fields.Note,
-			Status:          model.DebtStatusOpen,
-		})
+		debts = append(debts, newSplitDebt(user, fields))
 	}
 
 	expense := newSplitExpense(user, category, own, debts[0].Date, debts[0].Note, people)
@@ -130,20 +117,110 @@ func (s *DebtService) SplitBillFor(ctx context.Context, user *model.User, req dt
 		s.searchSvc.IndexTransactionAsync(expense)
 	}
 
-	resp := &dto.SplitBillResponse{
-		TransactionID: expense.ID,
-		Total:         money.Round2(req.Total),
-		YourShare:     expense.Amount,
-		Debts:         make([]dto.DebtItem, 0, len(debts)),
-		Expense:       expense,
-	}
-	for _, d := range debts {
-		resp.Debts = append(resp.Debts, toDebtItem(d))
-	}
-	return resp, nil
+	return newSplitResponse(expense, debts, req.Total), nil
 }
 
-// UndoSplit deletes a split again: the expense and its IOUs.
+// SplitTransaction splits an expense that is already saved: its amount becomes the user's own
+// share, and every other person gets an IOU for theirs.
+func (s *DebtService) SplitTransaction(ctx context.Context, userID, expenseID uuid.UUID, req dto.SplitTransactionRequest) (*dto.SplitBillResponse, error) {
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	people, err := checkSplitPeople(req.People)
+	if err != nil {
+		return nil, err
+	}
+
+	var total float64
+	expense, debts, err := s.repo.SplitExisting(ctx, userID, expenseID, func(expense *model.Transaction) (float64, []model.Debt, error) {
+		// Shares are rounded to the currency of the open ledger, so it must be the expense's own.
+		if expense.LedgerID != user.LedgerID() {
+			return 0, nil, ErrSplitOtherLedger
+		}
+		total = expense.Amount
+		own, shares, err := splitShares(total, people, user.CurrencyDecimals())
+		if err != nil {
+			return 0, nil, err
+		}
+		date := ""
+		if expense.Date != nil {
+			date = expense.Date.Format(time.DateOnly)
+		}
+		debts := make([]model.Debt, 0, len(people))
+		for i, person := range people {
+			fields, err := s.parseDebtFields(ctx, userID, model.DebtDirectionLent, person.Name, shares[i].Float64(), date, "", expense.Note)
+			if err != nil {
+				return 0, nil, err
+			}
+			debts = append(debts, newSplitDebt(user, fields))
+		}
+		return own.Float64(), debts, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if s.searchSvc != nil {
+		s.searchSvc.IndexTransactionAsync(expense)
+	}
+	return newSplitResponse(expense, debts, total), nil
+}
+
+// MergeTransaction takes the split of an expense back: the IOUs go away and the expense gets its
+// full amount again.
+func (s *DebtService) MergeTransaction(ctx context.Context, userID, expenseID uuid.UUID) error {
+	expense, err := s.repo.MergeSplit(ctx, userID, expenseID)
+	if err != nil {
+		return err
+	}
+	if s.searchSvc != nil {
+		s.searchSvc.IndexTransactionAsync(expense)
+	}
+	return nil
+}
+
+// ListSplitDebts returns the IOUs that were split from the user's transactions.
+func (s *DebtService) ListSplitDebts(ctx context.Context, userID uuid.UUID, transactionIDs []uuid.UUID) (*dto.SplitDebtsResponse, error) {
+	debts, err := s.repo.ListSplitDebts(ctx, userID, transactionIDs)
+	if err != nil {
+		return nil, err
+	}
+	return &dto.SplitDebtsResponse{Debts: toDebtItems(debts)}, nil
+}
+
+func newSplitDebt(user *model.User, fields repository.DebtUpdate) model.Debt {
+	return model.Debt{
+		UserID:          user.ID,
+		LedgerID:        user.LedgerID(),
+		Direction:       fields.Direction,
+		Counterparty:    fields.Counterparty,
+		CounterpartyKey: fields.CounterpartyKey,
+		Amount:          fields.Amount,
+		Date:            fields.Date,
+		Note:            fields.Note,
+		Status:          model.DebtStatusOpen,
+	}
+}
+
+func newSplitResponse(expense *model.Transaction, debts []model.Debt, total float64) *dto.SplitBillResponse {
+	return &dto.SplitBillResponse{
+		TransactionID: expense.ID,
+		Total:         money.Round2(total),
+		YourShare:     expense.Amount,
+		Debts:         toDebtItems(debts),
+		Expense:       expense,
+	}
+}
+
+func toDebtItems(debts []model.Debt) []dto.DebtItem {
+	items := make([]dto.DebtItem, 0, len(debts))
+	for _, debt := range debts {
+		items = append(items, toDebtItem(debt))
+	}
+	return items
+}
+
+// UndoSplit moves a split to Trash: the expense and its IOUs.
 func (s *DebtService) UndoSplit(ctx context.Context, userID, expenseID uuid.UUID) error {
 	if err := s.repo.DeleteSplit(ctx, userID, expenseID); err != nil {
 		return err
@@ -199,6 +276,20 @@ func (s *DebtService) splitCategory(ctx context.Context, userID uuid.UUID, categ
 		}
 	}
 	return nil, ErrInvalidCategoryType
+}
+
+// checkSplitPeople checks who a bill is split with.
+func checkSplitPeople(raw []dto.SplitPerson) ([]dto.SplitPerson, error) {
+	people, err := uniquePeople(raw)
+	switch {
+	case err != nil:
+		return nil, err
+	case len(people) == 0:
+		return nil, ErrInvalidCounterparty
+	case len(people) > maxSplitPeople:
+		return nil, ErrTooManyPeople
+	}
+	return people, nil
 }
 
 // uniquePeople cleans the names and drops empty and repeated ones. A repeated name with an amount

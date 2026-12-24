@@ -59,6 +59,7 @@
 <div
   class="motion-sheet fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md rounded-t-box border border-b-0 border-base-300 bg-base-100 px-3 pt-2 shadow-lg select-none touch-manipulation"
   style:padding-bottom="calc(0.75rem + env(safe-area-inset-bottom))"
+  data-fixed-panel
   role="group"
   aria-label={t(lang, 'amount.keypad')}
   bind:offsetHeight={height}

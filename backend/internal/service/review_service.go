@@ -33,22 +33,17 @@ type reviewCategories interface {
 	userCategoryLister
 }
 
-type reviewRules interface {
-	merchantRuleStore
-	Forget(ctx context.Context, userID uuid.UUID, rawPattern string) error
-}
-
 // ReviewService lists the expenses the app could not categorize, grouped by store, and applies
 // the category the user picks for each store.
 type ReviewService struct {
 	txRepo     reviewRepository
 	userRepo   userFinder
 	categories reviewCategories
-	rules      reviewRules
+	rules      merchantRuleStore
 	searchSvc  *SearchService
 }
 
-func NewReviewService(txRepo reviewRepository, userRepo userFinder, categories reviewCategories, rules reviewRules, searchSvc *SearchService) *ReviewService {
+func NewReviewService(txRepo reviewRepository, userRepo userFinder, categories reviewCategories, rules merchantRuleStore, searchSvc *SearchService) *ReviewService {
 	return &ReviewService{txRepo: txRepo, userRepo: userRepo, categories: categories, rules: rules, searchSvc: searchSvc}
 }
 

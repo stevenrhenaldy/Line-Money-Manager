@@ -3,6 +3,7 @@
   import Dashboard from './components/Dashboard.svelte';
   import ListSkeleton from './components/ListSkeleton.svelte';
   import Navbar from './components/Navbar.svelte';
+  import ToastHost from './components/ToastHost.svelte';
   import TransactionForm from './components/TransactionForm.svelte';
   import { parseNoteTab } from './lib/notes';
   import { UUID_PATTERN } from './lib/ids';
@@ -34,6 +35,8 @@
     | { name: 'noteEdit'; id: string }
     | { name: 'new' }
     | { name: 'edit'; id: string }
+    | { name: 'splitTx'; id: string }
+    | { name: 'trash' }
     | { name: 'export' }
     | { name: 'invoices' }
     | { name: 'review' }
@@ -62,6 +65,9 @@
     }
     if (clean === '/transactions/new') {
       return { name: 'new' };
+    }
+    if (clean === '/transactions/trash') {
+      return { name: 'trash' };
     }
     if (clean === '/export') {
       return { name: 'export' };
@@ -97,6 +103,10 @@
     if (noteEditMatch) {
       return { name: 'noteEdit', id: noteEditMatch[1] };
     }
+    const splitMatch = new RegExp(`^/transactions/(${UUID_PATTERN})/split$`, 'i').exec(clean);
+    if (splitMatch) {
+      return { name: 'splitTx', id: splitMatch[1] };
+    }
     const editMatch = new RegExp(`^/transactions/(${UUID_PATTERN})$`, 'i').exec(clean);
     if (editMatch) {
       return { name: 'edit', id: editMatch[1] };
@@ -105,7 +115,7 @@
   }
 
   /** The navbar item a route belongs to; the add and edit pages stay under their list. */
-  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'debtSplit' | 'noteNew' | 'noteEdit' | 'review'> {
+  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'debtSplit' | 'noteNew' | 'noteEdit' | 'review' | 'trash' | 'splitTx'> {
     switch (current.name) {
       case 'debtNew':
       case 'debtEdit':
@@ -115,6 +125,8 @@
       case 'noteEdit':
         return 'notes';
       case 'review':
+      case 'trash':
+      case 'splitTx':
         return 'dashboard';
       default:
         return current.name;
@@ -130,8 +142,6 @@
 
   let pageEl = $state<HTMLElement | null>(null);
   const routeName = $derived(route.name);
-  /** Pages that are mostly a list; they get the springy pull at their top and bottom. */
-  const isListPage = $derived(['dashboard', 'notes', 'debts', 'invoices', 'review'].includes(route.name));
 
   const uiLang = $derived(user?.language_code || fallbackLang);
 
@@ -271,7 +281,7 @@
     onLogout={handleLogout}
   />
 
-  <main class="app-container py-4" bind:this={pageEl} use:elasticScroll={isListPage}>
+  <main class="app-container py-4" bind:this={pageEl} use:elasticScroll>
     <!-- Re-create the view when the ledger changes so it loads that ledger's data. -->
     {#key user.active_ledger_id}
       {#if route.name === 'dashboard'}
@@ -326,6 +336,16 @@
         {:then { default: SplitBillForm }}
           <SplitBillForm {user} onUnauthorized={handleUnauthorized} />
         {/await}
+      {:else if route.name === 'splitTx'}
+        {#await import('./components/SplitTransactionForm.svelte')}
+          <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
+            <span class="loading loading-spinner loading-sm text-primary" role="status">
+              <span class="sr-only">{t(uiLang, 'dashboard.loading')}</span>
+            </span>
+          </div>
+        {:then { default: SplitTransactionForm }}
+          <SplitTransactionForm {user} transactionId={route.id} onUnauthorized={handleUnauthorized} />
+        {/await}
       {:else if route.name === 'debtNew' || route.name === 'debtEdit'}
         {#await import('./components/DebtForm.svelte')}
           <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
@@ -376,6 +396,12 @@
         {:then { default: ReviewView }}
           <ReviewView {user} onUnauthorized={handleUnauthorized} />
         {/await}
+      {:else if route.name === 'trash'}
+        {#await import('./components/TransactionTrashView.svelte')}
+          <ListSkeleton lang={uiLang} variant="cards" title />
+        {:then { default: TransactionTrashView }}
+          <TransactionTrashView {user} onUnauthorized={handleUnauthorized} />
+        {/await}
       {:else if route.name === 'settings'}
         {#await import('./components/SettingsView.svelte')}
           <div class="py-12 text-center text-base-content/60 flex items-center justify-center">
@@ -416,6 +442,8 @@
       {/if}
     {/key}
   </main>
+
+  <ToastHost lang={uiLang} onUnauthorized={handleUnauthorized} />
 {:else}
   <main class="app-container min-h-screen flex items-center justify-center py-4">
     <div class="card bg-base-100 shadow-sm w-full" style="max-width: 420px;">

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/imagetool"
 	"golang.org/x/text/encoding/traditionalchinese"
 )
 
@@ -350,7 +351,7 @@ func TestScanner_ValidationRejectsOversizedAndInvalidMIME(t *testing.T) {
 	}
 
 	// Also verify ZBarDecoder directly
-	zbar := NewZBarDecoder()
+	zbar := NewZBarDecoder(imagetool.NewRunner())
 	if _, err := zbar.Decode(context.Background(), oversized); !errors.Is(err, ErrReceiptTooLarge) {
 		t.Errorf("oversized ZBarDecoder err = %v, want ErrReceiptTooLarge", err)
 	}
@@ -506,7 +507,7 @@ func TestGeminiClient_InvalidDateDefaultsToTodayAndRejectsZeroAmount(t *testing.
 func TestZBarDecoder_ProcessHandling(t *testing.T) {
 	t.Run("missing zbarimg returns nil, nil", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
-		zbar := NewZBarDecoder()
+		zbar := NewZBarDecoder(imagetool.NewRunner())
 		got, err := zbar.Decode(context.Background(), minimalPNG())
 		if err != nil {
 			t.Fatalf("expected nil error when zbarimg missing, got %v", err)
@@ -524,7 +525,7 @@ func TestZBarDecoder_ProcessHandling(t *testing.T) {
 		}
 		t.Setenv("PATH", binDir)
 
-		zbar := NewZBarDecoder()
+		zbar := NewZBarDecoder(imagetool.NewRunner())
 		got, err := zbar.Decode(context.Background(), minimalPNG())
 		if err != nil {
 			t.Fatalf("expected nil error on exit code 4, got %v", err)
@@ -544,24 +545,12 @@ func TestZBarDecoder_ProcessHandling(t *testing.T) {
 		t.Setenv("PATH", binDir)
 		t.Setenv("JWT_SECRET", "top-secret")
 
-		got, err := NewZBarDecoder().Decode(context.Background(), minimalPNG())
+		got, err := NewZBarDecoder(imagetool.NewRunner()).Decode(context.Background(), minimalPNG())
 		if err != nil {
 			t.Fatalf("Decode failed: %v", err)
 		}
 		if want := []string{"mem=512MiB", "secret=", "png"}; !slices.Equal(got, want) {
 			t.Fatalf("got = %#v, want %#v", got, want)
-		}
-	})
-
-	t.Run("waiting for a free slot stops with the request", func(t *testing.T) {
-		zbar := NewZBarDecoder()
-		for range maxConcurrentDecodes {
-			zbar.slots <- struct{}{}
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		if _, err := zbar.Decode(ctx, minimalPNG()); !errors.Is(err, context.Canceled) {
-			t.Fatalf("err = %v, want context.Canceled", err)
 		}
 	})
 
@@ -573,7 +562,7 @@ func TestZBarDecoder_ProcessHandling(t *testing.T) {
 		}
 		t.Setenv("PATH", binDir)
 
-		zbar := NewZBarDecoder()
+		zbar := NewZBarDecoder(imagetool.NewRunner())
 		got, err := zbar.Decode(context.Background(), minimalPNG())
 		if err != nil {
 			t.Fatalf("Decode failed: %v", err)

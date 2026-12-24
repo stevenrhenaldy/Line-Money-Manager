@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { t } from '../lib/i18n';
 
   interface Props {
@@ -7,11 +8,15 @@
     title: string;
     body: string;
     confirmLabel: string;
+    /** "Cancel" when left out. */
+    cancelLabel?: string;
     /** Confirm button colour: 'danger' (error) or 'primary'. */
     variant?: 'danger' | 'primary';
     busy: boolean;
     onCancel: () => void;
     onConfirm: () => void;
+    /** Shown under the text, such as choices to make before confirming. */
+    children?: Snippet;
   }
 
   let {
@@ -20,10 +25,12 @@
     title,
     body,
     confirmLabel,
+    cancelLabel,
     variant = 'danger',
     busy,
     onCancel,
     onConfirm,
+    children,
   }: Props = $props();
 
   function cancel(): void {
@@ -72,9 +79,10 @@
         >✕</button>
       </div>
       <div class="py-3 text-sm">{body}</div>
+      {@render children?.()}
       <div class="modal-action">
         <button type="button" class="btn btn-ghost" disabled={busy} onclick={cancel}>
-          {t(lang, 'tx.cancel')}
+          {cancelLabel ?? t(lang, 'tx.cancel')}
         </button>
         <button
           type="button"

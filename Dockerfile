@@ -35,8 +35,11 @@ WORKDIR /app
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates tzdata font-droid font-droid-nonlatin \
         zbar imagemagick imagemagick-jpeg imagemagick-webp \
-    && addgroup -S appgroup \
-    && adduser -S appuser -G appgroup
+    && addgroup -S -g 10001 appgroup \
+    && adduser -S -u 10001 -G appgroup appuser \
+    && install -d -m 700 -o appuser -g appgroup /data/photos
+# The user has a fixed ID so photos in the volume stay readable after the image is rebuilt.
+# The folder is there for the volume to take its owner from; PHOTO_DIR switches photos on.
 
 COPY --from=backend-builder /out/server /app/server
 COPY --from=backend-builder /out/cli /app/cli

@@ -46,4 +46,20 @@ fi
 
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'money_manager_*.sql.gz' -mtime +"$RETENTION_DAYS" -delete
 
+trap - ERR
 echo "Backup created: $OUT_FILE ($(wc -c < "$OUT_FILE") bytes)"
+
+# Photos come after the dump, so every photo in the dump has its file.
+if [ -z "$(docker compose ps -q app)" ]; then
+  echo "Photos were not backed up, because the app is not running." >&2
+  exit 0
+fi
+PHOTO_FILE="${BACKUP_DIR}/photos_${TIMESTAMP}.tar.gz"
+if ! docker compose exec -T app tar -C /data/photos -czf - . > "$PHOTO_FILE"; then
+  rm -f "$PHOTO_FILE"
+  echo "Error: the photo backup failed" >&2
+  exit 1
+fi
+find "$BACKUP_DIR" -maxdepth 1 -type f -name 'photos_*.tar.gz' -mtime +"$RETENTION_DAYS" -delete
+
+echo "Photo backup created: $PHOTO_FILE ($(wc -c < "$PHOTO_FILE") bytes)"

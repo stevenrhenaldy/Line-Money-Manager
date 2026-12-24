@@ -107,6 +107,8 @@ var requiredKeys = []string{
 	"notes_list_empty",
 	"notes_search_empty",
 	"notes_list_more",
+	"receipt_photo_kept",
+	"receipt_photo_failed",
 }
 
 var seededCategories = []string{

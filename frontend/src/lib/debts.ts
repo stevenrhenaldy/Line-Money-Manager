@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import type { DebtDirection, DebtItem } from './types';
+import type { DebtDirection, DebtItem, DebtPaymentItem, UndoDebtPaymentResponse } from './types';
 
 /** IOUs with one person, plus their outstanding net balance. */
 export interface DebtPersonGroup {
@@ -220,4 +220,23 @@ export function parseDebtPrefill(query: string): DebtPrefill {
   }
 
   return prefill;
+}
+
+/** The payment that `after` has and `before` did not. */
+export function addedPayment(before: DebtItem, after: DebtItem): DebtPaymentItem | undefined {
+  const known = new Set(before.payments.map((p) => p.id));
+  return after.payments.find((p) => !known.has(p.id));
+}
+
+/** Text key that tells what undoing a payment did, and what happened to its expense. */
+export function undoneTextKey(
+  before: DebtItem,
+  payment: DebtPaymentItem,
+  result: UndoDebtPaymentResponse,
+): string {
+  if (payment.counted_as_expense) {
+    // Payments from before Trash existed do not know which expense they created.
+    return result.expense_trashed ? 'debts.undoneExpenseTrashed' : 'debts.undoneExpenseStays';
+  }
+  return before.status === 'settled' ? 'debts.reopened' : 'debts.paymentUndone';
 }

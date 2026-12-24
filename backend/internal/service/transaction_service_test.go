@@ -574,14 +574,11 @@ func TestTransactionService_UpdateOwnedMovesToAnotherLedger(t *testing.T) {
 // fakeBulkDeleteRepo answers BulkDeleteByUserAndIDs like the real repository: only rows owned by userID are deleted.
 type fakeBulkDeleteRepo struct {
 	fakeTxRepo
-	owners map[uuid.UUID]uuid.UUID
+	bulkTxRepository // the other bulk methods are not used
+	owners           map[uuid.UUID]uuid.UUID
 }
 
-func (f *fakeBulkDeleteRepo) BulkUpdateCategory(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ uuid.UUID, _ model.TransactionType) (int64, []model.Transaction, error) {
-	return 0, nil, nil
-}
-
-func (f *fakeBulkDeleteRepo) BulkDeleteByUserAndIDs(_ context.Context, userID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
+func (f *fakeBulkDeleteRepo) BulkDeleteByUserAndIDs(_ context.Context, userID uuid.UUID, ids, _ []uuid.UUID) ([]uuid.UUID, error) {
 	var deleted []uuid.UUID
 	for _, id := range ids {
 		if owner, ok := f.owners[id]; ok && owner == userID {

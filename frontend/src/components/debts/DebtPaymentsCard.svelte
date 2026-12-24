@@ -2,7 +2,7 @@
   import { expenseTextKeys } from '../../lib/debts';
   import { formatDayHeader, formatNumber } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import type { DebtItem } from '../../lib/types';
+  import type { DebtItem, DebtPaymentItem } from '../../lib/types';
 
   interface Props {
     debt: DebtItem;
@@ -12,12 +12,14 @@
     busy: boolean;
     /** amount === null settles the remaining balance in full. */
     onRecordPayment: (amount: number | null) => void;
+    /** Takes a payment back, which reopens a settled IOU. */
+    onUndoPayment: (payment: DebtPaymentItem) => void;
     /** Omitted outside the LINE app, where a reminder can't be shared; the button is then hidden. */
     onRemind?: () => void;
     onWriteOff: () => void;
   }
 
-  let { debt, lang, symbol, decimals, busy, onRecordPayment, onRemind, onWriteOff }: Props = $props();
+  let { debt, lang, symbol, decimals, busy, onRecordPayment, onUndoPayment, onRemind, onWriteOff }: Props = $props();
 
   let paymentAmount = $state('');
 
@@ -65,7 +67,14 @@
     </span>
 
     {#if isSettled}
-      <div class="alert alert-success alert-soft text-sm py-2 mb-0" role="status">{t(lang, 'debts.settledNotice')}</div>
+      <div class="alert alert-success alert-soft text-sm py-2 mb-0 flex items-center justify-between gap-2" role="status">
+        <span>{t(lang, 'debts.settledNotice')}</span>
+        {#if debt.payments.length > 0}
+          <button type="button" class="btn btn-sm" disabled={busy} onclick={() => onUndoPayment(debt.payments[0])}>
+            {t(lang, 'debts.reopen')}
+          </button>
+        {/if}
+      </div>
     {:else}
       <form onsubmit={submitPartial} novalidate>
         <label for="debt-payment" class="block text-sm font-medium mb-1.5">{t(lang, 'debts.recordPayment')}</label>
@@ -119,9 +128,12 @@
         <div class="text-sm font-medium mb-2 flex items-center gap-2">{t(lang, 'debts.paymentHistory')} <span class="badge badge-sm badge-ghost">{debt.payments.length}</span></div>
         <div class="flex flex-col gap-1 text-sm text-base-content/60">
           {#each debt.payments as p (p.id)}
-            <div class="flex justify-between gap-2">
-              <span class="truncate">{formatDayHeader(p.date, lang)}{p.note ? ` · ${p.note}` : ''}</span>
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate grow">{formatDayHeader(p.date, lang)}{p.note ? ` · ${p.note}` : ''}</span>
               <span class="font-medium whitespace-nowrap amount">{symbol}{formatNumber(p.amount, decimals)}</span>
+              <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={() => onUndoPayment(p)}>
+                {t(lang, 'notes.undo')}
+              </button>
             </div>
           {/each}
         </div>
