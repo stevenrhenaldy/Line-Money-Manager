@@ -11,7 +11,7 @@
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
   import { showLedgerSwitcher } from '../lib/ledgers';
-  import { isInLiffClient, sendTextToChat } from '../lib/liff';
+  import { isInLiffClient, sendTextToChat } from '../lib/liff.svelte';
   import {
     TRANSACTION_TYPE_EXPENSE,
     TRANSACTION_TYPE_INCOME,

@@ -88,6 +88,7 @@ func (ctrl *AuthController) LiffLogin(c *gin.Context) {
 		return
 	}
 
+	ctrl.startSession(c, resp.User.ID)
 	c.JSON(http.StatusOK, resp)
 }
 
@@ -344,6 +345,7 @@ func (ctrl *AuthController) DeleteAccount(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete account"})
 		return
 	}
+	ctrl.clearSessionCookie(c)
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 

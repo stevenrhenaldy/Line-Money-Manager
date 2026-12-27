@@ -10,17 +10,26 @@
   import {
     activateLedger,
     ApiError,
-    clearAuthToken,
-    getAuthToken,
     getLedgers,
     getMe,
     loginWithLiff,
+    logout,
+    restoreUser,
   } from './lib/api';
   import { detectBrowserLang, t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
   import { elasticScroll } from './lib/elasticScroll';
   import { fadeIn } from './lib/motion';
-  import { closeLiffWindow, getLiffIdToken, isInLiffClient } from './lib/liff';
+  import {
+    closeLiffWindow,
+    getLiffIdToken,
+    getLineAppUserId,
+    initLiff,
+    isInLiffClient,
+    isLineAppBrowser,
+  } from './lib/liff.svelte';
+  import { hasLiffParams } from './lib/liffLogin';
+  import { toasts } from './lib/toast.svelte';
   import type { AuthUser, LedgerItem, NoteView } from './lib/types';
 
   type ParsedRoute =
@@ -202,56 +211,97 @@
     authError = '';
 
     try {
-      const existingToken = getAuthToken();
-      if (existingToken) {
-        try {
-          user = await getMe();
-          authStatus = 'authenticated';
-          syncChatMenuTheme(user);
-          return;
-        } catch {
-          clearAuthToken();
-        }
+      if (hasLiffParams(window.location)) {
+        // If this fails, a saved session can still sign the user in.
+        await initLiff().catch(() => undefined);
       }
 
-      const idToken = await getLiffIdToken();
-      if (!idToken) {
-        // Redirecting to LINE Login
+      const restored = await restoreUser();
+      if (restored && !isOtherLineAccount(restored)) {
+        showApp(restored);
+        if (isLineAppBrowser()) {
+          void startLineFeatures();
+        }
         return;
       }
 
-      const session = await loginWithLiff(idToken);
-      user = session.user;
-      authStatus = 'authenticated';
-      syncChatMenuTheme(user);
+      const signedIn = await loginWithLine();
+      if (signedIn) {
+        showApp(signedIn);
+      }
+      // Otherwise the page is leaving for LINE Login.
     } catch (err) {
-      clearAuthToken();
       user = null;
-      authError =
-        err instanceof Error
-          ? err.message
-          : t(uiLang, 'app.signInError');
+      const tokenRefused = err instanceof ApiError && err.status === 401;
+      authError = err instanceof Error && !tokenRefused ? err.message : t(uiLang, 'app.signInError');
       authStatus = 'error';
     }
   }
 
-  function handleLogout(): void {
-    clearAuthToken();
+  function showApp(signedIn: AuthUser): void {
+    user = signedIn;
+    authStatus = 'authenticated';
+    syncChatMenuTheme(signedIn);
+  }
+
+  /** Logs in with LINE's token, once more with a new one if the server refuses it. */
+  async function loginWithLine(): Promise<AuthUser | null> {
+    const idToken = await getLiffIdToken();
+    if (!idToken) {
+      return null;
+    }
+    try {
+      return (await loginWithLiff(idToken)).user;
+    } catch (err) {
+      const refused = err instanceof ApiError && err.status === 401;
+      if (refused && !(await getLiffIdToken(true))) {
+        return null;
+      }
+      throw err;
+    }
+  }
+
+  /** The saved session can belong to another LINE account that used this phone before. */
+  function isOtherLineAccount(signedIn: AuthUser): boolean {
+    const lineUserId = getLineAppUserId();
+    return lineUserId !== null && lineUserId !== signedIn.line_user_id;
+  }
+
+  /** Share and chat buttons need LIFF, which a saved session does not start. */
+  async function startLineFeatures(): Promise<void> {
+    try {
+      await initLiff();
+    } catch {
+      return; // The app works without them.
+    }
+    if (user && isOtherLineAccount(user)) {
+      user = null;
+      void authenticate();
+    }
+  }
+
+  async function handleLogout(): Promise<void> {
+    try {
+      await logout();
+    } catch {
+      toasts.showError(t(uiLang, 'app.signOutError'));
+      return;
+    }
     user = null;
-    closeLiffWindow();
     authStatus = 'logged_out';
+    // Forget the LINE login too, or the next visit would use it.
+    await initLiff().catch(() => undefined);
+    closeLiffWindow();
   }
 
   /**
-   * A 401 means the token is no longer valid (for example after the backend moved to UUID
-   * ids and old tokens were dropped). Sign in again with LINE; several requests can fail at
-   * once, so only the first one starts the sign-in.
+   * The access token ended and could not be renewed, so sign in again. Several requests can fail
+   * at once; only the first one starts the sign-in.
    */
   function handleUnauthorized(): void {
     if (authStatus !== 'authenticated') {
       return;
     }
-    clearAuthToken();
     user = null;
     void authenticate();
   }

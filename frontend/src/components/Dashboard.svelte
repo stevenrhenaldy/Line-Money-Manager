@@ -19,7 +19,7 @@
     todayISO,
   } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
-  import { isInLiffClient, sendTextToChat } from '../lib/liff';
+  import { isInLiffClient, sendTextToChat } from '../lib/liff.svelte';
   import { motionMs } from '../lib/motion';
   import { toasts } from '../lib/toast.svelte';
   import { toastRecategorized } from '../lib/transactionUndo';

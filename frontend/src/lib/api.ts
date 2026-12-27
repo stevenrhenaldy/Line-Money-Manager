@@ -125,24 +125,74 @@ async function parseErrorMessage(response: Response): Promise<string> {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+let renewal: Promise<AuthUser | null> | null = null;
+
+/**
+ * Signs in again with the browser's session cookie. Returns null when there is no session, so
+ * the user has to log in with LINE. Calls at the same time share one request.
+ */
+export function resumeSession(): Promise<AuthUser | null> {
+  renewal ??= requestSession().finally(() => {
+    renewal = null;
+  });
+  return renewal;
+}
+
+async function requestSession(): Promise<AuthUser | null> {
+  const response = await fetch('/api/v1/auth/session', { method: 'POST' });
+  if (response.status === 401) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, await parseErrorMessage(response));
+  }
+  const data = (await response.json()) as LiffAuthResponse;
+  setAuthToken(data.access_token);
+  return data.user;
+}
+
+function fetchWithToken(path: string, init: RequestInit, token: string | null): Promise<Response> {
   const headers = new Headers(init.headers);
-  const token = getAuthToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
+  return fetch(path, { ...init, headers });
+}
+
+/**
+ * Sends a request as the signed-in user. When the access token has expired, it gets a new one
+ * and sends the request again, which is safe because the server did nothing with the first one.
+ */
+async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = getAuthToken();
+  const response = await fetchWithToken(path, init, token);
+  if (response.status !== 401 || !token) {
+    return response;
+  }
+
+  // Another request may have renewed the token already.
+  if (getAuthToken() === token && !(await resumeSession())) {
+    clearAuthToken();
+    return response;
+  }
+  const renewed = getAuthToken();
+  if (!renewed) {
+    return response;
+  }
+  const retried = await fetchWithToken(path, init, renewed);
+  if (retried.status === 401 && getAuthToken() === renewed) {
+    clearAuthToken();
+  }
+  return retried;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(path, {
-    ...init,
-    headers,
-  });
-
-  if (response.status === 401) {
-    clearAuthToken();
-  }
+  const response = await authorizedFetch(path, { ...init, headers });
 
   if (!response.ok) {
     const message = await parseErrorMessage(response);
@@ -175,6 +225,31 @@ export async function loginWithLiff(idToken: string): Promise<LiffAuthResponse> 
 
 export function getMe(): Promise<AuthUser> {
   return request<AuthUser>('/api/v1/auth/me');
+}
+
+/**
+ * The user this browser is still signed in as, or null when a LINE login is needed. Other
+ * problems, such as no connection, are thrown: they must not sign the user out.
+ */
+export async function restoreUser(): Promise<AuthUser | null> {
+  if (!getAuthToken()) {
+    return resumeSession();
+  }
+  try {
+    return await getMe();
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+      clearAuthToken();
+      return null;
+    }
+    throw err;
+  }
+}
+
+/** Ends the session on the server too, so the next visit does not sign in by itself. */
+export async function logout(): Promise<void> {
+  await request<void>('/api/v1/auth/logout', { method: 'POST' });
+  clearAuthToken();
 }
 
 export function getSettingsOptions(): Promise<SettingsOptions> {
@@ -448,20 +523,7 @@ export async function downloadExport(
   const query = params.toString();
   const url = `/api/v1/export/download?${query}`;
 
-  const headers = new Headers();
-  const token = getAuthToken();
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers,
-  });
-
-  if (response.status === 401) {
-    clearAuthToken();
-  }
+  const response = await authorizedFetch(url);
 
   if (!response.ok) {
     const message = await parseErrorMessage(response);
@@ -577,16 +639,7 @@ async function uploadMultipart<T>(path: string, file: File): Promise<T> {
   const formData = new FormData();
   formData.append('file', file);
 
-  const token = getAuthToken();
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: token ? { Authorization: 'Bearer ' + token } : {},
-    body: formData,
-  });
-
-  if (response.status === 401) {
-    clearAuthToken();
-  }
+  const response = await authorizedFetch(path, { method: 'POST', body: formData });
 
   if (!response.ok) {
     const message = await parseErrorMessage(response);
@@ -619,13 +672,7 @@ export function deletePhoto(id: string): Promise<void> {
 
 /** Loads the image itself. An <img> cannot send the sign-in token, so its address is no use there. */
 export async function getPhotoImage(id: string): Promise<Blob> {
-  const token = getAuthToken();
-  const response = await fetch(`/api/v1/photos/${id}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (response.status === 401) {
-    clearAuthToken();
-  }
+  const response = await authorizedFetch(`/api/v1/photos/${id}`);
   if (!response.ok) {
     throw new ApiError(response.status, await parseErrorMessage(response));
   }

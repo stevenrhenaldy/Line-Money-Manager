@@ -270,7 +270,9 @@ flowchart TD
 | Method & Path | Description |
 | :--- | :--- |
 | `GET /api/v1/config` | Public LIFF ID configuration |
-| `POST /api/v1/auth/liff` | Verify LINE ID token, upsert profile, issue HS256 JWT (rate-limited by IP) |
+| `POST /api/v1/auth/liff` | Verify LINE ID token, upsert profile, issue HS256 JWT and a session cookie (rate-limited by IP) |
+| `POST /api/v1/auth/session` | Issue a new JWT for the session cookie (rate-limited by IP) |
+| `POST /api/v1/auth/logout` | End the session and clear the cookie |
 | `GET /api/v1/auth/me` | Current user profile, currency, timezone, language, `carrier_code` |
 | `PUT /api/v1/auth/me` | Update language, currency, and timezone |
 | `PUT /api/v1/auth/me/chat-menu` | Choose the LINE rich menu theme (follow app, light, dark) |
@@ -386,6 +388,8 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
   - **Releases (`v2.*` tags only; `master` pushes just run the checks):** Multi-arch (`linux/amd64` + `linux/arm64`) Docker images published to `ghcr.io` as `:latest`, `:v2-latest`, `:<YYYY-MM-DD>`, plus the tag name (e.g. `:v2.3.0`). The build argument `APP_VERSION` (the tag name) is shown at the bottom of every Settings tab. `docker-compose.yml` uses `APP_IMAGE_TAG` (default `latest`).
 - **Startup guard:** The server and `cli migrate` refuse a database that still has the old integer-key schema (`database.ErrLegacySchema`); copy it with `cli db:import-legacy` first ([UUID_MIGRATION.md](UUID_MIGRATION.md)).
 - **Security Posture:** Strict user-ID scoping from JWT (`0` IDOR), HMAC webhook verification, Redis rate limiting, security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`), and no `{@html}` usage in Svelte components.
+- **Sign-in (`session.go`, `lib/api.ts`, `lib/liff.svelte.ts`):** A LINE login gives a short-lived JWT (`JWT_TTL_HOURS`, kept per tab) and a session of 30 days that use does not extend. The session token is random, sits in an `HttpOnly`, `SameSite=Strict` cookie limited to `/api/v1/auth`, and is stored hashed in Redis, so losing Redis only means logging in with LINE again. When a request gets a 401, the web app renews the JWT with the session and repeats it once.
+- **LINE ID tokens:** They end after about an hour, but LIFF counts as logged in for longer and keeps returning the old one. `lib/liffLogin.ts` decides when to log in again, at most once every 30 seconds. LIFF also starts after a saved session is restored, because the share and chat buttons need it. Inside LINE, a session of another LINE account is dropped.
 - **Abuse limits:** Every signed-in request counts toward a per-user limit (`300/min`), on top of tighter limits on expensive endpoints. Custom categories, recurring transactions, merchant rules and ledgers have per-user caps in their services.
 - **Email (`email_service.go`):** Exports go only to the user's own verified address; `users.email` never holds an unverified one. Verification sends a link and a 6-digit code to the address. Both are stored hashed in Redis for 30 minutes, five wrong codes end them, and using one ends the other. The link opens a page outside the signed-in app (`VerifyEmailPage.svelte`) because it often lands in a browser without a LINE session. Its key follows the `#`, so it is not sent to servers or logged, and a tap is required because mail scanners open links by themselves. Emails contain no user-written text.
 - **Untrusted images:** `zbarimg` opens receipt photos through ImageMagick, so `zbar_decoder.go` caps its memory and image size, runs at most two at once, names the format explicitly, and does not pass the app's environment on.

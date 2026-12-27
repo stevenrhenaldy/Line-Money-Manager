@@ -11,6 +11,7 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'app.signInAgain': 'Sign In Again',
     'app.retrySignIn': 'Retry Sign In',
     'app.signInError': 'Unable to sign in with LINE. Please try again.',
+    'app.signOutError': 'Could not sign you out. Check your connection and try again.',
 
     'nav.toggle': 'Toggle navigation',
     'nav.dashboard': 'Dashboard',
@@ -755,6 +756,7 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'app.signInAgain': '重新登入',
     'app.retrySignIn': '重試登入',
     'app.signInError': '無法使用 LINE 登入，請再試一次。',
+    'app.signOutError': '無法登出，請檢查網路連線後再試一次。',
 
     'nav.toggle': '切換導覽列',
     'nav.dashboard': '總覽',
@@ -1499,6 +1501,7 @@ export const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
     'app.signInAgain': 'Masuk Lagi',
     'app.retrySignIn': 'Coba Masuk Lagi',
     'app.signInError': 'Tidak dapat masuk dengan LINE. Silakan coba lagi.',
+    'app.signOutError': 'Tidak dapat keluar. Periksa koneksi Anda lalu coba lagi.',
 
     'nav.toggle': 'Alihkan navigasi',
     'nav.dashboard': 'Dasbor',

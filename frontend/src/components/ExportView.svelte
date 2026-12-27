@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ApiError, downloadExport, exportTransactions } from '../lib/api';
   import { t } from '../lib/i18n';
-  import { isLineAppBrowser } from '../lib/liff';
+  import { isLineAppBrowser } from '../lib/liff.svelte';
   import { EDIT_EMAIL_HREF } from '../lib/settingsSections';
   import type { AuthUser, ExportFormat, ExportPayload } from '../lib/types';
 

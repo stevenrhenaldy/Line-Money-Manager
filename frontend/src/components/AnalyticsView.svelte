@@ -9,7 +9,7 @@
   } from '../lib/api';
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
-  import { canShareInLine } from '../lib/liff';
+  import { canShareInLine } from '../lib/liff.svelte';
   import type {
     AnalyticsResponse,
     AuthUser,

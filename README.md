@@ -260,7 +260,9 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `GET` | `/metrics` | Optional Bearer (`METRICS_TOKEN`) | Prometheus text exposition metrics |
 | `POST` | `/webhook` | LINE HMAC | LINE Messaging API webhook |
 | `GET` | `/api/v1/config` | Public | Returns `{ liff_id }` |
-| `POST` | `/api/v1/auth/liff` | Public | Verifies LIFF ID token & returns JWT |
+| `POST` | `/api/v1/auth/liff` | Public | Verifies LIFF ID token, returns JWT & starts a 30-day session cookie |
+| `POST` | `/api/v1/auth/session` | Session cookie | Returns a new JWT without a LINE login |
+| `POST` | `/api/v1/auth/logout` | Session cookie | Ends the session |
 | `GET` | `/api/v1/auth/me` | Bearer JWT | Authenticated user profile & preferences |
 | `PUT` | `/api/v1/auth/me` | Bearer JWT | Update language, currency, or timezone |
 | `PUT` | `/api/v1/auth/me/carrier-code` | Bearer JWT | Save or clear the Taiwan mobile barcode carrier |
@@ -348,6 +350,7 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 ## Security & Hardening
 
 - **Production secret & network validation (`APP_ENV=production`):** Startup fails fast unless `JWT_SECRET`, `LINE_CHANNEL_*`, `REDIS_PASSWORD`, `MEILI_MASTER_KEY`, `METRICS_TOKEN`, `CORS_ALLOWED_ORIGINS`, and `TRUSTED_PROXIES` pass strict validation.
+- **Sessions:** A browser stays signed in for 30 days after a LINE login. The session token is in a cookie that scripts cannot read, Redis stores only its hash, and signing out ends it on the server.
 - **Network isolation:** `docker-compose.yml` keeps PostgreSQL, Redis, and Meilisearch on the internal Docker network with no published host ports.
 - **Structured logging:** Uses Go `log/slog` with JSON logs in production and quiet probe filtering for healthy `/health` and `/metrics` checks.
 - **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), exports by email (`3/15min` and `10/day`), verification emails (`5/15min` and `10/day`), and all signed-in requests together (`300/min` per user).

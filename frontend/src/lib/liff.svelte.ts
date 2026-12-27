@@ -1,7 +1,11 @@
 import liff from '@line/liff';
 import { getConfig } from './api';
+import { needsNewLogin } from './liffLogin';
 
-let initialized = false;
+const LAST_LOGIN_KEY = 'lmm_line_login_at';
+
+let initialized = $state(false);
+let starting: Promise<void> | null = null;
 
 async function resolveLiffId(): Promise<string> {
   try {
@@ -21,24 +25,33 @@ async function resolveLiffId(): Promise<string> {
   throw new Error('LIFF ID is not configured. Set LINE_LIFF_ID on the server or VITE_LIFF_ID.');
 }
 
-export async function initLiff(): Promise<void> {
-  if (initialized) {
-    return;
-  }
+async function startLiff(): Promise<void> {
   const liffId = await resolveLiffId();
   await liff.init({ liffId });
   initialized = true;
 }
 
+/** Starts LIFF once. Pages that show LINE buttons update when it is ready. */
+export function initLiff(): Promise<void> {
+  starting ??= startLiff().catch((err: unknown) => {
+    starting = null;
+    throw err;
+  });
+  return starting;
+}
+
 /**
- * Ensures LIFF is initialized and user is logged in, then returns the LINE ID token.
- * Returns null if `liff.login()` triggered a redirect.
+ * Returns the LINE ID token, or null when the page is leaving for LINE Login.
+ * Pass rejected when the server refused the last token.
  */
-export async function getLiffIdToken(): Promise<string | null> {
+export async function getLiffIdToken(rejected = false): Promise<string | null> {
   await initLiff();
 
   if (!liff.isLoggedIn()) {
     liff.login({ redirectUri: window.location.href });
+    return null;
+  }
+  if (startNewLogin(rejected)) {
     return null;
   }
 
@@ -47,6 +60,30 @@ export async function getLiffIdToken(): Promise<string | null> {
     throw new Error('Unable to retrieve LINE ID token. Ensure the openid scope is enabled in LIFF.');
   }
   return idToken;
+}
+
+/** Leaves for LINE Login when the current ID token is no use any more. */
+function startNewLogin(rejected: boolean): boolean {
+  try {
+    const now = Date.now();
+    const tokenExpiry = liff.getDecodedIDToken()?.exp;
+    const lastLoginAt = sessionStorage.getItem(LAST_LOGIN_KEY);
+    if (!needsNewLogin({ tokenExpiry, rejected, lastLoginAt, now })) {
+      return false;
+    }
+    sessionStorage.setItem(LAST_LOGIN_KEY, String(now));
+  } catch {
+    // Without storage, repeated logins can't be stopped, so let the server decide.
+    return false;
+  }
+  liff.logout();
+  liff.login({ redirectUri: window.location.href });
+  return true;
+}
+
+/** The LINE account using the LINE app; null in a browser or until LIFF is ready. */
+export function getLineAppUserId(): string | null {
+  return isInLiffClient() ? (liff.getDecodedIDToken()?.sub ?? null) : null;
 }
 
 export function closeLiffWindow(): void {
@@ -72,8 +109,7 @@ export function isInLiffClient(): boolean {
 }
 
 /**
- * True inside the LINE app, even before LIFF is set up (after a reload the saved session is used
- * and LIFF is not started). Use it to hide what LINE's browser cannot do, such as downloads;
+ * True inside the LINE app, even before LIFF is ready. Use it to hide what LINE's browser cannot do, such as downloads;
  * use isInLiffClient() before calling a LIFF feature.
  */
 export function isLineAppBrowser(): boolean {

@@ -15,6 +15,7 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/config"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/dto"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/middleware"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/model"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
 	"gorm.io/gorm"
 )
@@ -42,6 +43,7 @@ type AuthService struct {
 	catInvalidator CategoryCacheInvalidator
 	unlinkRichMenu func(lineUserID string) error
 	deletePhotos   func(userID uuid.UUID)
+	sessions       sessionStore
 	httpClient     *http.Client
 }
 
@@ -116,7 +118,11 @@ func (s *AuthService) AuthenticateLiff(ctx context.Context, idToken string) (*dt
 		user.DisplayName = verified.Name
 		user.PictureURL = verified.Picture
 	}
+	return s.newAuthResponse(user)
+}
 
+// newAuthResponse issues an access token for the user.
+func (s *AuthService) newAuthResponse(user *model.User) (*dto.LiffAuthResponse, error) {
 	now := time.Now()
 	claims := middleware.JWTClaims{
 		UserID:     user.ID,
@@ -158,6 +164,11 @@ func (s *AuthService) verifyLineIDToken(ctx context.Context, idToken string) (*l
 		return nil, fmt.Errorf("verify line id token: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode >= http.StatusInternalServerError {
+		// LINE has a problem; the token itself may be fine.
+		return nil, fmt.Errorf("verify line id token: LINE returned status %d", resp.StatusCode)
+	}
 
 	var payload lineVerifyResponse
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {

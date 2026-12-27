@@ -86,6 +86,18 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			middleware.RateLimit(deps.Cache, "auth_liff", 20, time.Minute, middleware.KeyByIP),
 			deps.AuthCtrl.LiffLogin,
 		)
+		v1.POST(
+			"/auth/session",
+			middleware.MaxBodyBytes(maxJSONBodyBytes),
+			middleware.RateLimit(deps.Cache, "auth_session", 60, time.Minute, middleware.KeyByIP),
+			deps.AuthCtrl.ResumeSession,
+		)
+		v1.POST(
+			"/auth/logout",
+			middleware.MaxBodyBytes(maxJSONBodyBytes),
+			middleware.RateLimit(deps.Cache, "auth_logout", 60, time.Minute, middleware.KeyByIP),
+			deps.AuthCtrl.Logout,
+		)
 
 		if deps.EmailCtrl != nil {
 			v1.POST(

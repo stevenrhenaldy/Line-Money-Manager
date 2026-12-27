@@ -16,7 +16,7 @@
   import { expenseTextKeys, parseDebtPrefill, recentPeople, undoneTextKey } from '../lib/debts';
   import { formatDayHeader, formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { canShareInLine, shareTextMessage } from '../lib/liff';
+  import { canShareInLine, shareTextMessage } from '../lib/liff.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { AuthUser, DebtDirection, DebtItem, DebtPaymentItem } from '../lib/types';
   import AmountField from './amount/AmountField.svelte';

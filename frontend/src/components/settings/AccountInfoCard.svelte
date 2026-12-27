@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../../lib/i18n';
-  import { closeLiffWindow, getLiffEnvironment } from '../../lib/liff';
+  import { closeLiffWindow, getLiffEnvironment } from '../../lib/liff.svelte';
   import type { AuthUser } from '../../lib/types';
   import EmailAddress from '../email/EmailAddress.svelte';
   import DeleteAccountModal from './DeleteAccountModal.svelte';
@@ -16,7 +16,7 @@
 
   let { lang, user, editEmail, onUserUpdated, onAccountDeleted, onUnauthorized }: Props = $props();
 
-  const liffEnv = getLiffEnvironment();
+  const liffEnv = $derived(getLiffEnvironment());
   let deleteModalOpen = $state(false);
 </script>
 

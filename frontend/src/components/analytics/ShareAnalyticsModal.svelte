@@ -5,7 +5,7 @@
     renderAnalyticsCardDataUrl,
   } from '../../lib/analyticsCard';
   import { t } from '../../lib/i18n';
-  import { canShareTargetPicker, shareFlexMessage } from '../../lib/liff';
+  import { canShareTargetPicker, shareFlexMessage } from '../../lib/liff.svelte';
   import { getResolvedTheme } from '../../lib/theme';
   import type { AnalyticsResponse } from '../../lib/types';
 

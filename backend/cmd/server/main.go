@@ -118,6 +118,7 @@ func main() {
 	merchantRuleSvc := service.NewMerchantRuleService(merchantRuleRepo, refRepo)
 
 	authSvc := service.NewAuthService(cfg, userRepo)
+	authSvc.SetSessionStore(repository.NewSessionRepository(cache))
 	txSvc := service.NewTransactionService(txRepo, userRepo)
 	txSvc.SetCategoryFinder(refRepo)
 	txSvc.SetMerchantRuleService(merchantRuleSvc)
