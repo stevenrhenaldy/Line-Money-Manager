@@ -48,9 +48,13 @@ func newAssistantRouter(cfg *config.Config, db *gorm.DB, cache *database.Cache, 
 		WebhookCtrl: controller.NewWebhookController(cfg, nil),
 	}
 	if enabled {
-		tokens := service.NewAPITokenService(repository.NewAPITokenRepository(db))
+		tokenRepo := repository.NewAPITokenRepository(db)
+		tokens := service.NewAPITokenService(tokenRepo)
+		oauth := service.NewOAuthService(repository.NewOAuthRepository(db), tokenRepo,
+			cfg.JWTSecret, testIssuer, testIssuer+routes.MCPPath, nil)
+		deps.OAuthCtrl = controller.NewOAuthController(oauth)
 		deps.APITokenCtrl = controller.NewAPITokenController(tokens)
-		deps.MCPCtrl = controller.NewMCPController(tokens, mcpserver.New(mcpserver.Services{
+		deps.MCPCtrl = controller.NewMCPController(tokens, oauth, mcpserver.New(mcpserver.Services{
 			Transactions: txSvc,
 			Budgets:      service.NewBudgetService(repository.NewBudgetRepository(db), txRepo, userRepo, refRepo),
 			Recurring:    service.NewRecurringService(recurringRepo, txRepo, userRepo, refRepo),

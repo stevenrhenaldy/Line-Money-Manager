@@ -155,10 +155,30 @@ words before the first token is created.
 - **IOUs and notes**, each chosen when the token is created.
 - **Adding expenses**, with separate write tokens. Deletions would go to Trash.
 - **Choosing a ledger** in the question instead of using the open one.
-- **OAuth** sign-in instead of copying a token. The ChatGPT and Gemini websites need it: they
-  do not accept a token.
+
+## Connecting by sign-in (OAuth)
+
+The ChatGPT and Gemini websites need it, and in Claude it saves copying a token.
+
+- **Known assistants only.** The code goes to the return address, so that address decides who
+  gets access. Claude's, ChatGPT's and addresses on the user's own computer are allowed; others
+  only when listed exactly in `MCP_REDIRECT_URIS`. The name on the Allow page comes from the
+  address and not from what the assistant says.
+- **Registration stores nothing.** Anyone may register, so the client ID holds the registration
+  itself, signed with a key made from `JWT_SECRET`. The server never opens an address that an
+  assistant sends, which is why client ID metadata documents are not offered.
+- **Codes** work once, for one minute, and only with the PKCE verifier (S256).
+- **Access tokens** last an hour. **Refresh tokens** change at every use; an old one used after
+  more than a minute ends the connection. Google asks for one that stays the same and gets it.
+- **Connections** are rows in `api_tokens`, so the limit of 5, the list and Revoke are shared.
+  They end after 90 days. Only hashes are stored.
+- `iss` is in every answer and `resource` is checked, so tokens and answers cannot be mixed up
+  with another server's.
 
 ## Still to check on a real server
+
+- Signing in from Claude's and ChatGPT's websites. Codex and a simulated Claude website have
+  been tried.
 
 - Claude on the web and on a phone, behind NPMplus and Cloudflare. Only Claude Code,
   Codex and the official MCP client have been tried, without a proxy.

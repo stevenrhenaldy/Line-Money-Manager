@@ -23,7 +23,7 @@ const (
 )
 
 // serveSPA serves the built web app. Unknown paths get index.html, except under the API,
-// the webhook, the assistant address and /assets.
+// the webhook, the addresses for assistants and /assets.
 func serveSPA(staticDir string) gin.HandlerFunc {
 	absRoot, err := filepath.Abs(staticDir)
 	if err != nil {
@@ -33,7 +33,8 @@ func serveSPA(staticDir string) gin.HandlerFunc {
 
 	return func(c *gin.Context) {
 		reqPath := c.Request.URL.Path
-		if isUnder(reqPath, "/api") || isUnder(reqPath, "/webhook") || isUnder(reqPath, mcpPath) {
+		if isUnder(reqPath, "/api") || isUnder(reqPath, "/webhook") || isUnder(reqPath, MCPPath) ||
+			isUnder(reqPath, oauthPath) || isUnder(reqPath, wellKnownPath) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 			return
 		}

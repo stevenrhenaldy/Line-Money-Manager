@@ -303,7 +303,28 @@ type APIToken struct {
 	CreatedAt  time.Time
 	ExpiresAt  time.Time `gorm:"not null"`
 	LastUsedAt *time.Time
+
+	// The rest is only set for an assistant that connected by sign-in (OAuth). Its TokenHash
+	// stops working at AccessExpiresAt and is renewed until ExpiresAt.
+	ClientHash          *string `gorm:"size:64"`
+	AccessExpiresAt     *time.Time
+	RefreshHash         *string `gorm:"size:64;uniqueIndex"`
+	PreviousRefreshHash *string `gorm:"size:64;index"`
+	RefreshedAt         *time.Time
 }
+
+// OAuthCode is the one-time code an assistant gets after its user allowed it to connect.
+type OAuthCode struct {
+	CodeHash      string    `gorm:"primaryKey;size:64"`
+	UserID        uuid.UUID `gorm:"not null;index"`
+	ClientHash    string    `gorm:"size:64;not null"`
+	ClientName    string    `gorm:"size:50;not null"`
+	RedirectURI   string    `gorm:"not null"`
+	CodeChallenge string    `gorm:"size:43;not null"`
+	ExpiresAt     time.Time `gorm:"not null;index"`
+}
+
+func (OAuthCode) TableName() string { return "oauth_codes" }
 
 type Budget struct {
 	ID         uuid.UUID  `gorm:"primaryKey" json:"id"`

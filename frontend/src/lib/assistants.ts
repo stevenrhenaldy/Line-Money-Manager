@@ -8,7 +8,7 @@ export const DEFAULT_TOKEN_LIFETIME: TokenLifetime = 90;
 
 /** What the connection is called inside the assistant. */
 const CONNECTION_NAME = 'money';
-const CLAUDE_CONNECTORS_URL = 'https://claude.ai/customize/connectors';
+export const CLAUDE_CONNECTORS_URL = 'https://claude.ai/customize/connectors';
 
 export const ASSISTANT_IDS = ['claude', 'claudeCode', 'chatgpt', 'gemini'] as const;
 export type AssistantId = (typeof ASSISTANT_IDS)[number];

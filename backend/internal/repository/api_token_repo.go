@@ -65,6 +65,7 @@ func (r *APITokenRepository) FindActiveByHash(ctx context.Context, tokenHash str
 	var token model.APIToken
 	if err := r.db.WithContext(ctx).
 		Where("token_hash = ? AND expires_at > ?", tokenHash, now).
+		Where("access_expires_at IS NULL OR access_expires_at > ?", now).
 		Take(&token).Error; err != nil {
 		return nil, err
 	}

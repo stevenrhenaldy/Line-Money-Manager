@@ -6,6 +6,7 @@
   import { t } from '../../lib/i18n';
   import type { ApiTokenItem, CreatedApiToken } from '../../lib/types';
   import ConnectSteps from './ConnectSteps.svelte';
+  import SignInSteps from './SignInSteps.svelte';
   import TokenForm from './TokenForm.svelte';
 
   interface Props {
@@ -97,7 +98,12 @@
       {:else if tokens.length >= MAX_API_TOKENS}
         <p class="text-sm mb-4">{t(lang, 'assistants.limit', { max: MAX_API_TOKENS })}</p>
       {:else}
-        <TokenForm {lang} onCreated={handleCreated} {onUnauthorized} />
+        <SignInSteps {lang} />
+        <details class="mb-6">
+          <summary class="text-sm font-medium cursor-pointer">{t(lang, 'connect.useToken')}</summary>
+          <p class="text-sm text-base-content/60 mt-1 mb-3">{t(lang, 'connect.useTokenHint')}</p>
+          <TokenForm {lang} onCreated={handleCreated} {onUnauthorized} />
+        </details>
       {/if}
 
       <h3 class="text-sm font-semibold mb-1">{t(lang, 'assistants.tokensTitle')}</h3>

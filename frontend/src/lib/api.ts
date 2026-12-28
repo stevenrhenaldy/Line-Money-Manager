@@ -1,5 +1,7 @@
 import type {
   ApiTokenItem,
+  ConnectPreview,
+  ConnectRequest,
   CreatedApiToken,
   AnalyticsResponse,
   AppConfig,
@@ -694,6 +696,19 @@ export function createApiToken(name: string, expiresInDays: number): Promise<Cre
 
 export function revokeApiToken(id: string): Promise<void> {
   return request<void>(`/api/v1/tokens/${id}`, { method: 'DELETE' });
+}
+
+/** Checks an assistant's request to connect and says who is asking. */
+export function previewConnect(connect: ConnectRequest): Promise<ConnectPreview> {
+  return request<ConnectPreview>('/api/v1/oauth/preview', { method: 'POST', body: JSON.stringify(connect) });
+}
+
+/** Returns the address that takes the person back to the assistant with the answer. */
+export function decideConnect(connect: ConnectRequest, allow: boolean): Promise<{ redirect_url: string }> {
+  return request<{ redirect_url: string }>('/api/v1/oauth/decision', {
+    method: 'POST',
+    body: JSON.stringify({ ...connect, allow }),
+  });
 }
 
 export function getMerchantRules(): Promise<MerchantRuleItem[]> {

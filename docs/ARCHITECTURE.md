@@ -331,7 +331,10 @@ Present only when `MCP_ENABLED=true`. Design: [MCP_PLAN.md](MCP_PLAN.md).
 | --- | --- |
 | `GET / POST /api/v1/tokens` | List access tokens, or create one (5 per user; the token is returned only once) |
 | `DELETE /api/v1/tokens/:id` | Revoke a token |
-| `POST /mcp` | Seven read-only tools (`internal/mcpserver`), signed in with an access token only |
+| `POST /mcp` | Seven read-only tools (`internal/mcpserver`), with an access token only |
+| `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` | Tell an assistant where and how to sign in |
+| `POST /oauth/register`, `GET /oauth/authorize`, `POST /oauth/token` | OAuth 2.1 with PKCE (`service.OAuthService`); only known return addresses |
+| `POST /api/v1/oauth/preview`, `POST /api/v1/oauth/decision` | Behind the page `#/connect`, where the signed-in user allows or refuses |
 
 - Each request gets its own MCP server bound to the token's owner, so no tool takes a user or ledger ID.
 - Answers use their own types, so a field added to the web API is never sent to an assistant by accident.

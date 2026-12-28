@@ -11,7 +11,7 @@
     label: string;
     value: string;
     /** Hidden on screen, but part of the copied text. */
-    token: string;
+    token?: string;
   }
 
   let { id, lang, label, value, token }: Props = $props();
@@ -20,7 +20,7 @@
   let status = $state<'idle' | 'copied' | 'failed'>('idle');
 
   // Some in-app browsers do not allow copying; people then need the real text to copy by hand.
-  const shown = $derived(status === 'failed' ? value : maskToken(value, token));
+  const shown = $derived(status === 'failed' || !token ? value : maskToken(value, token));
   const rows = $derived(value.includes('\n') || value.length > 90 ? 5 : 1);
 
   async function copy(): Promise<void> {

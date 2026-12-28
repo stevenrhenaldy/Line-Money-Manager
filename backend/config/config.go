@@ -60,6 +60,9 @@ type Config struct {
 
 	// MCPEnabled switches on /mcp and the access tokens for it.
 	MCPEnabled bool
+	// MCPRedirectURIs are extra addresses an assistant may send people back to after sign-in.
+	// Claude, ChatGPT and apps on the user's own computer are always allowed.
+	MCPRedirectURIs []string
 
 	GeminiAPIKey string
 	GeminiModel  string
@@ -116,7 +119,8 @@ func Load() *Config {
 
 		PhotoDir: getEnv("PHOTO_DIR", ""),
 
-		MCPEnabled: getEnvBool("MCP_ENABLED", false),
+		MCPEnabled:      getEnvBool("MCP_ENABLED", false),
+		MCPRedirectURIs: splitCommaList(getEnv("MCP_REDIRECT_URIS", "")),
 
 		GeminiAPIKey: getEnv("GEMINI_API_KEY", ""),
 		GeminiModel:  getEnv("GEMINI_MODEL", "gemini-3.5-flash-lite"),

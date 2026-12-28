@@ -50,6 +50,23 @@ export interface CreatedApiToken extends ApiTokenItem {
   token: string;
 }
 
+/** What an assistant asks for when it wants to connect, in the names of the OAuth standard. */
+export interface ConnectRequest {
+  response_type: string;
+  client_id: string;
+  redirect_uri: string;
+  state: string;
+  code_challenge: string;
+  code_challenge_method: string;
+  resource: string;
+}
+
+export interface ConnectPreview {
+  name: string;
+  /** An app on the person's own computer, whose name cannot be checked. */
+  local: boolean;
+}
+
 export interface LiffAuthResponse {
   access_token: string;
   user: AuthUser;

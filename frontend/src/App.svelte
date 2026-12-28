@@ -19,6 +19,7 @@
   import { detectBrowserLang, t } from './lib/i18n';
   import { startChatMenuSync, syncChatMenuTheme } from './lib/chatMenu';
   import { elasticScroll } from './lib/elasticScroll';
+  import { savePendingConnect, takePendingConnect } from './lib/connectRequest';
   import { fadeIn } from './lib/motion';
   import {
     closeLiffWindow,
@@ -50,6 +51,7 @@
     | { name: 'invoices' }
     | { name: 'review' }
     | { name: 'settings'; section: string; editEmail: boolean }
+    | { name: 'connect'; query: string }
     | { name: 'help' };
 
   function parseHashRoute(hash: string): ParsedRoute {
@@ -95,6 +97,9 @@
         editEmail: params.get('email') === 'edit',
       };
     }
+    if (clean === '/connect') {
+      return { name: 'connect', query };
+    }
     if (clean === '/help') {
       return { name: 'help' };
     }
@@ -124,7 +129,7 @@
   }
 
   /** The navbar item a route belongs to; the add and edit pages stay under their list. */
-  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'debtSplit' | 'noteNew' | 'noteEdit' | 'review' | 'trash' | 'splitTx'> {
+  function navRouteOf(current: ParsedRoute): Exclude<ParsedRoute['name'], 'debtNew' | 'debtEdit' | 'debtSplit' | 'noteNew' | 'noteEdit' | 'review' | 'trash' | 'splitTx' | 'connect'> {
     switch (current.name) {
       case 'debtNew':
       case 'debtEdit':
@@ -137,6 +142,8 @@
       case 'trash':
       case 'splitTx':
         return 'dashboard';
+      case 'connect':
+        return 'settings';
       default:
         return current.name;
     }
@@ -208,6 +215,10 @@
 
   async function authenticate(): Promise<void> {
     authStatus = 'loading';
+    if (route.name === 'connect' && savePendingConnect(route.query)) {
+      // LINE Login gets this page's address; the request in it is long and none of its business.
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     authError = '';
 
     try {
@@ -242,6 +253,15 @@
     user = signedIn;
     authStatus = 'authenticated';
     syncChatMenuTheme(signedIn);
+    returnToConnect();
+  }
+
+  /** Goes back to the assistant that was waiting while the user signed in. */
+  function returnToConnect(): void {
+    const query = takePendingConnect();
+    if (query) {
+      window.location.hash = `/connect?${query}`;
+    }
   }
 
   /** Logs in with LINE's token, once more with a new one if the server refuses it. */
@@ -478,6 +498,12 @@
             }}
             onUnauthorized={handleUnauthorized}
           />
+        {/await}
+      {:else if route.name === 'connect'}
+        {#await import('./components/assistants/ConnectView.svelte')}
+          <ListSkeleton lang={uiLang} variant="cards" />
+        {:then { default: ConnectView }}
+          <ConnectView {user} query={route.query} onUnauthorized={handleUnauthorized} />
         {/await}
       {:else if route.name === 'help'}
         {#await import('./components/HelpView.svelte')}

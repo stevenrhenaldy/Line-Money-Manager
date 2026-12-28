@@ -82,11 +82,10 @@ func (s *APITokenService) Create(ctx context.Context, userID uuid.UUID, req dto.
 	if !slices.Contains(APITokenLifetimes, req.ExpiresInDays) {
 		return nil, ErrInvalidAPITokenLifetime
 	}
-	raw := make([]byte, apiTokenBytes)
-	if _, err := rand.Read(raw); err != nil {
-		return nil, fmt.Errorf("create api token: %w", err)
+	secret, err := newSecret(APITokenPrefix)
+	if err != nil {
+		return nil, err
 	}
-	secret := APITokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
 
 	now := time.Now().UTC()
 	token := model.APIToken{
@@ -96,7 +95,7 @@ func (s *APITokenService) Create(ctx context.Context, userID uuid.UUID, req dto.
 		CreatedAt: now,
 		ExpiresAt: now.AddDate(0, 0, req.ExpiresInDays),
 	}
-	err := s.tokens.Create(ctx, &token, MaxAPITokensPerUser)
+	err = s.tokens.Create(ctx, &token, MaxAPITokensPerUser)
 	if errors.Is(err, repository.ErrAPITokenLimit) {
 		return nil, ErrAPITokenLimitReached
 	}
@@ -138,6 +137,14 @@ func (s *APITokenService) Authenticate(ctx context.Context, secret string) (uuid
 		}
 	}
 	return token.UserID, nil
+}
+
+func newSecret(prefix string) (string, error) {
+	raw := make([]byte, apiTokenBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("create secret: %w", err)
+	}
+	return prefix + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
 // hashAPIToken needs no slow password hash: 32 random bytes cannot be guessed.

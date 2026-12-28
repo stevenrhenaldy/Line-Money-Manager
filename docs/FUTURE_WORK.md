@@ -7,7 +7,7 @@ Ideas and enhancements queued for future iterations:
 - Once MOF API credentials (`appID`) are approved, add automatic 載具 invoice syncing alongside the existing CSV import.
 
 ## 2. Model Context Protocol (MCP) Server for AI Assistants *(Implemented, read-only)*
-- Users ask Claude or another AI assistant about their own spending. A `/mcp` address on the app, read-only at first, switched off by default, with access tokens that users create and revoke in Settings.
+- Users ask Claude or another AI assistant about their own spending. A `/mcp` address on the app, read-only at first, switched off by default, connected by sign-in (OAuth) or with access tokens, both revocable in Settings.
 - Replaces the earlier idea of a separate local program with direct database access.
 - Setup: [CONNECT_AI.md](CONNECT_AI.md). Design and decisions, and what could come later: [MCP_PLAN.md](MCP_PLAN.md).
 

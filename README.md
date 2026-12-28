@@ -31,7 +31,7 @@
 - **Trash & Undo:** Deleted transactions stay in **Trash** for 30 days. Adding, editing, deleting and bulk changes show a message with **Undo**, and settled IOUs can be reopened.
 - **Lending & Borrowing (IOU):** Log money you lent or borrowed from chat (`lent Alex 500 dinner`, `借出`, `pinjamkan`) or the **Debts** page, grouped by person, with partial payments, due dates, write-offs, swipe actions (right to settle, left to count it as an expense) and a **Remind** button that shares a reminder in LINE.
 - **Split a Bill:** Send `split 1200 dinner with Alex Budi` in chat, or use **Split Bill** on the Debts page. Shares are equal unless you set an amount for someone. Your share becomes an expense, everyone else gets an IOU, and one **Undo** moves it all to Trash. An expense you already saved can be split from its edit page.
-- **AI Assistants (MCP):** Let Claude, ChatGPT or Gemini answer questions about your spending. Read-only, off by default, and only with a token you create in Settings. See [Connect an AI assistant](docs/CONNECT_AI.md).
+- **AI Assistants (MCP):** Let Claude, ChatGPT or Gemini answer questions about your spending. Read-only, off by default, and only after you sign in and allow it. See [Connect an AI assistant](docs/CONNECT_AI.md).
 - **Photos on Transactions:** Keep up to 3 photos with a transaction. Scanned receipts are kept automatically, from chat too, unless you turn that off in Settings. Photos are shrunk, lose their location data, and only their owner can open them in the app.
 - **Amount Calculator:** Type sums like `120+35*2`, with brackets and `%`, straight into the amount field of a transaction or IOU. Phones get an on-screen keypad and PCs a plain field by default; a toggle next to the field switches between them.
 - **Smooth on Phones:** Short motions, placeholder rows while lists load, and lists that stretch and spring back at their edges without showing LINE's white backdrop. All motion turns off when the phone asks for reduced motion.
@@ -298,6 +298,8 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `GET` / `POST` | `/api/v1/tokens` | Bearer JWT | List or create access tokens for AI assistants (when `MCP_ENABLED`) |
 | `DELETE` | `/api/v1/tokens/:id` | Bearer JWT | Revoke an access token |
 | `POST` | `/mcp` | Access token | Read-only MCP server for AI assistants (when `MCP_ENABLED`) |
+| `GET` / `POST` | `/.well-known/oauth-*`, `/oauth/*` | Public | OAuth sign-in for AI assistants (when `MCP_ENABLED`) |
+| `POST` | `/api/v1/oauth/preview`, `/api/v1/oauth/decision` | Bearer JWT | The page where a user allows or refuses an assistant |
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |
 | `DELETE` | `/api/v1/transactions/:id` | Bearer JWT | Move owned transaction to Trash |
 | `GET` | `/api/v1/categories` | Bearer JWT | List categories (`?type=1\|2`) |

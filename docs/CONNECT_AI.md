@@ -35,31 +35,81 @@ app connect from Anthropic's servers and not from your device. In the reverse pr
   and do not write request headers to the logs;
 - if Cloudflare blocks the requests, add an exception for the path `/mcp` only.
 
-## 2. Create a token
+The app must also know its own public address: `APP_BASE_URL`, or the first entry of
+`CORS_ALLOWED_ORIGINS` when that is not set. Do not cache or block `/oauth` and
+`/.well-known`.
 
-Open **Settings > Account > AI Assistants**, read the precautions, tick the box,
-name the token after the assistant and choose how long it works.
+## 2. Choose how to connect
+
+| Assistant | Connect by signing in | Use a token |
+|---|---|---|
+| Claude (website, desktop app) | **Yes, easiest** | Yes |
+| ChatGPT website | **Yes** | No |
+| ChatGPT desktop app, Codex | Yes | Yes |
+| Claude Code | Yes | Yes |
+| Gemini website | Only after the [extra step](#gemini-website-server-owner) | No |
+| Antigravity, Gemini CLI | Not tried | Yes |
+
+Plans matter too. OpenAI's help page lists custom MCP servers only for Business,
+Enterprise and Edu. Google lists custom apps only for adults in the US with a
+personal account, in English.
+
+## 3. Connect by signing in
+
+<img src="screenshots/connect-ai-2-sign-in.png" alt="The address to copy and the list of connected assistants" width="420" />
+
+1. Open **Settings > Account > AI Assistants** and copy the address,
+   `https://<your-domain>/mcp`.
+2. In the assistant, add it:
+   - **Claude:** open [connectors](https://claude.ai/customize/connectors) and add a
+     custom connector.
+   - **ChatGPT:** open [plugins](https://chatgpt.com/plugins), select the plus button
+     and **Add custom MCP server**. Choose **OAuth**, then create and install it.
+   - **Claude Code:** run
+     `claude mcp add --scope user --transport http money https://<your-domain>/mcp`,
+     then `claude mcp login money`.
+   - **Codex and the ChatGPT desktop app:** run
+     `codex mcp add money --url https://<your-domain>/mcp`, then `codex mcp login money`.
+3. Sign in with LINE. Check the name on the page and tap **Allow**.
+
+<img src="screenshots/connect-ai-4-allow.png" alt="The page that asks to allow Claude" width="420" />
+
+Tap **Allow** only if you started this yourself just now. If someone sent you a link to
+this page, tap **Cancel**. For an app on your own computer the page says that its name
+cannot be checked.
+
+Access ends after 90 days; then connect again. In between, the assistant renews its
+access every hour by itself.
+
+### Gemini website (server owner)
+
+Google uses one return address for all its developers, so the app does not trust it
+as a whole. To allow your own:
+
+1. In Gemini, open **Settings > Connected Apps**, add a custom app with the address and
+   try to connect. It fails.
+2. In the app's log, find `assistant refused: redirect address not allowed`. It shows
+   the address.
+3. Check that it starts with `https://oauth-redirect.googleusercontent.com/r/` and that
+   it came from your own attempt. Set it exactly as `MCP_REDIRECT_URIS`, restart the app
+   and try again.
+
+This has not been tried with a real Google account. See
+[Google's guide](https://support.google.com/gemini/answer/17209137).
+
+## 4. Or use a token
+
+Open **Use a token instead**, read the precautions, tick the box, name the token after
+the assistant and choose how long it works.
 
 <img src="screenshots/connect-ai-1-create.png" alt="The precautions and the form to create a token" width="420" />
 
-## 3. Connect your assistant
-
-After you create the token, choose your assistant. The copy symbol in
-each box puts the finished text on your clipboard with your address and token already in it. The token is hidden on
-the screen, but it is in the copied text, so paste that only where a step says.
+Then choose your assistant. The copy symbol in each box puts the finished text on your
+clipboard with your address and token already in it. The token is hidden on the screen,
+but it is in the copied text, so paste that only where a step says.
 
 The steps are shown only once. If you leave too early, revoke the token and create
 another.
-
-| Assistant | Works in | Does not work in |
-|---|---|---|
-| Claude | Website, desktop app, Claude Code | |
-| ChatGPT | Desktop app, Codex | Website and phone app |
-| Gemini | Antigravity (app and `agy` command), Gemini CLI | Website and phone app |
-
-ChatGPT's and Gemini's websites accept only a sign-in method called OAuth, which
-this app does not offer yet. Do not work around this with a service that passes your
-token on: it could read your data.
 
 ### Claude (website or desktop app)
 
@@ -146,13 +196,13 @@ See [Google's own guide](https://antigravity.google/docs/mcp).
 
 ### Where the token is kept
 
-Every method except Claude's website and desktop app saves the token as plain text
+Every token method except Claude's website and desktop app saves it as plain text
 in a settings file on your computer, and commands also stay in the terminal's history.
 Use them only on your own computer, and never share or upload those files.
 
-## 4. Revoke access
+## 5. Revoke access
 
-The same card lists your tokens with their last use and end date. **Revoke** works
+The same card lists connected assistants and tokens with their last use and end date. **Revoke** works
 at once.
 
 <img src="screenshots/connect-ai-3-revoke.png" alt="Revoking a token" width="420" />
@@ -162,7 +212,9 @@ at once.
 | What you see | What to check |
 |---|---|
 | No AI Assistants card in Settings | `MCP_ENABLED` is not `true`, or the app was not restarted |
-| ChatGPT or Gemini asks for OAuth or a sign-in | You are on the website. Use one of the apps in the table above |
+| "This request is not valid" on the Allow page | The request is old or was changed. Start again from the assistant |
+| The assistant stopped working after some time | Access ends after 90 days, or an old key was used twice. Connect again |
+| Sign-in never starts | `/.well-known/oauth-protected-resource/mcp` must open in a browser and show your real domain |
 | Unauthorized (401) | The token was mistyped, revoked or has expired |
 | Forbidden (403) | Often the proxy or Cloudflare. Look at its log |
 | Not found (404) | The address must end in `/mcp`, and `MCP_ENABLED` must be `true` |

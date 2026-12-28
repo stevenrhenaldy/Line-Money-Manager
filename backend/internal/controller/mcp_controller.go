@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -18,10 +19,20 @@ type MCPController struct {
 	tokens         *service.APITokenService
 	server         *mcpserver.Server
 	allowedOrigins []string
+	// challenge tells an assistant without a valid token how to sign in.
+	challenge string
 }
 
-func NewMCPController(tokens *service.APITokenService, server *mcpserver.Server, allowedOrigins []string) *MCPController {
-	return &MCPController{tokens: tokens, server: server, allowedOrigins: allowedOrigins}
+// NewMCPController takes oauth as nil when assistants may not connect by sign-in.
+func NewMCPController(
+	tokens *service.APITokenService, oauth *service.OAuthService, server *mcpserver.Server, allowedOrigins []string,
+) *MCPController {
+	challenge := "Bearer"
+	if oauth != nil {
+		challenge = fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource/mcp", scope="%s"`,
+			oauth.Issuer(), service.OAuthScope)
+	}
+	return &MCPController{tokens: tokens, server: server, allowedOrigins: allowedOrigins, challenge: challenge}
 }
 
 // CheckOrigin refuses requests that another website makes in someone's browser. The router's
@@ -43,7 +54,7 @@ func (ctrl *MCPController) Authenticate(c *gin.Context) {
 	}
 	userID, err := ctrl.tokens.Authenticate(c.Request.Context(), strings.TrimSpace(token))
 	if errors.Is(err, service.ErrInvalidAPIToken) {
-		c.Header("WWW-Authenticate", "Bearer")
+		c.Header("WWW-Authenticate", ctrl.challenge)
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}

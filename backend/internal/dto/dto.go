@@ -748,3 +748,54 @@ type CreatedAPITokenResponse struct {
 	APITokenItem
 	Token string `json:"token"`
 }
+
+// OAuthConnectRequest is what an assistant asks for when someone connects it by sign-in. The
+// names are those of the OAuth standard; the web app passes them on unchanged.
+type OAuthConnectRequest struct {
+	ResponseType        string `json:"response_type"`
+	ClientID            string `json:"client_id"`
+	RedirectURI         string `json:"redirect_uri"`
+	State               string `json:"state"`
+	CodeChallenge       string `json:"code_challenge"`
+	CodeChallengeMethod string `json:"code_challenge_method"`
+	Resource            string `json:"resource"`
+}
+
+type OAuthDecisionRequest struct {
+	OAuthConnectRequest
+	Allow bool `json:"allow"`
+}
+
+// OAuthPreviewResponse tells people who is asking.
+type OAuthPreviewResponse struct {
+	Name string `json:"name"`
+	// Local means an app on the user's own computer, whose name cannot be checked.
+	Local bool `json:"local"`
+}
+
+type OAuthDecisionResponse struct {
+	RedirectURL string `json:"redirect_url"`
+}
+
+type OAuthRegisterRequest struct {
+	ClientName   string   `json:"client_name"`
+	RedirectURIs []string `json:"redirect_uris"`
+}
+
+type OAuthRegisterResponse struct {
+	ClientID                string   `json:"client_id"`
+	ClientName              string   `json:"client_name,omitempty"`
+	RedirectURIs            []string `json:"redirect_uris"`
+	GrantTypes              []string `json:"grant_types"`
+	ResponseTypes           []string `json:"response_types"`
+	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+	Scope                   string   `json:"scope"`
+}
+
+type OAuthTokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int64  `json:"expires_in"`
+	RefreshToken string `json:"refresh_token"`
+	Scope        string `json:"scope"`
+}

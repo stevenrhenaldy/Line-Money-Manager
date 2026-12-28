@@ -23,7 +23,12 @@ const (
 	maxReceiptUploadBodyBytes int64 = 9 << 20  // 9 MiB (allows 8 MiB receipt + multipart overhead)
 	maxMCPBodyBytes           int64 = 64 << 10 // 64 KiB; questions are short
 
-	mcpPath = "/mcp"
+	maxOAuthBodyBytes int64 = 16 << 10 // 16 KiB
+
+	// MCPPath is the address assistants connect to.
+	MCPPath       = "/mcp"
+	oauthPath     = "/oauth"
+	wellKnownPath = "/.well-known"
 )
 
 type Dependencies struct {
@@ -52,6 +57,8 @@ type Dependencies struct {
 	// APITokenCtrl and MCPCtrl are nil when AI assistants may not connect.
 	APITokenCtrl *controller.APITokenController
 	MCPCtrl      *controller.MCPController
+	// OAuthCtrl is nil when assistants may not connect by sign-in.
+	OAuthCtrl *controller.OAuthController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -86,7 +93,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	if deps.MCPCtrl != nil {
 		// Any, so the MCP handler answers other methods itself, as the standard asks.
 		r.Any(
-			mcpPath,
+			MCPPath,
 			deps.MCPCtrl.CheckOrigin,
 			middleware.MaxBodyBytes(maxMCPBodyBytes),
 			// An assistant's users share its few addresses, so this only stops token guessing.
@@ -94,6 +101,26 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			deps.MCPCtrl.Authenticate,
 			middleware.RateLimit(deps.Cache, "mcp_user", 120, time.Minute, middleware.KeyByUserOrIP),
 			deps.MCPCtrl.Handle,
+		)
+	}
+
+	if deps.OAuthCtrl != nil {
+		// Assistants ask with and without the path of the address they connect to.
+		r.GET(wellKnownPath+"/oauth-protected-resource", deps.OAuthCtrl.ResourceMetadata)
+		r.GET(wellKnownPath+"/oauth-protected-resource"+MCPPath, deps.OAuthCtrl.ResourceMetadata)
+		r.GET(wellKnownPath+"/oauth-authorization-server", deps.OAuthCtrl.ServerMetadata)
+
+		oauth := r.Group(oauthPath, middleware.MaxBodyBytes(maxOAuthBodyBytes))
+		oauth.GET("/authorize", deps.OAuthCtrl.Authorize)
+		oauth.POST(
+			"/register",
+			middleware.RateLimit(deps.Cache, "oauth_register", 30, time.Minute, middleware.KeyByIP),
+			deps.OAuthCtrl.Register,
+		)
+		oauth.POST(
+			"/token",
+			middleware.RateLimit(deps.Cache, "oauth_token", 120, time.Minute, middleware.KeyByIP),
+			deps.OAuthCtrl.Token,
 		)
 	}
 
@@ -295,6 +322,11 @@ func NewRouter(deps Dependencies) *gin.Engine {
 						deps.APITokenCtrl.Create,
 					)
 					jsonProtected.DELETE("/tokens/:id", deps.APITokenCtrl.Revoke)
+				}
+				if deps.OAuthCtrl != nil {
+					connectLimit := middleware.RateLimit(deps.Cache, "oauth_connect", 60, 15*time.Minute, middleware.KeyByUserOrIP)
+					jsonProtected.POST("/oauth/preview", connectLimit, deps.OAuthCtrl.Preview)
+					jsonProtected.POST("/oauth/decision", connectLimit, deps.OAuthCtrl.Decide)
 				}
 				if deps.LedgerCtrl != nil {
 					jsonProtected.GET("/ledgers", deps.LedgerCtrl.List)

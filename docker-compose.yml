@@ -76,6 +76,7 @@ services:
       # update replaces the container, and photos kept inside it would be lost.
       PHOTO_DIR: /data/photos
       MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_REDIRECT_URIS: ${MCP_REDIRECT_URIS:-}
     volumes:
       - photo_data:/data/photos
     ports:

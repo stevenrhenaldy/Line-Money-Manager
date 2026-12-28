@@ -213,11 +213,21 @@ func main() {
 	var (
 		apiTokenCtrl *controller.APITokenController
 		mcpCtrl      *controller.MCPController
+		oauthCtrl    *controller.OAuthController
 	)
 	if cfg.AssistantsEnabled() {
-		apiTokenSvc := service.NewAPITokenService(repository.NewAPITokenRepository(db))
+		apiTokenRepo := repository.NewAPITokenRepository(db)
+		apiTokenSvc := service.NewAPITokenService(apiTokenRepo)
+		var oauthSvc *service.OAuthService
+		if cfg.AppBaseURL != "" {
+			oauthSvc = service.NewOAuthService(repository.NewOAuthRepository(db), apiTokenRepo,
+				cfg.JWTSecret, cfg.AppBaseURL, cfg.AppBaseURL+routes.MCPPath, cfg.MCPRedirectURIs)
+			oauthCtrl = controller.NewOAuthController(oauthSvc)
+		} else {
+			slog.Warn("assistants can connect only with a token, because APP_BASE_URL is not set")
+		}
 		apiTokenCtrl = controller.NewAPITokenController(apiTokenSvc)
-		mcpCtrl = controller.NewMCPController(apiTokenSvc, mcpserver.New(mcpserver.Services{
+		mcpCtrl = controller.NewMCPController(apiTokenSvc, oauthSvc, mcpserver.New(mcpserver.Services{
 			Transactions: txSvc,
 			Budgets:      budgetSvc,
 			Recurring:    recurringSvc,
@@ -250,6 +260,7 @@ func main() {
 		PhotoCtrl:        photoCtrl,
 		APITokenCtrl:     apiTokenCtrl,
 		MCPCtrl:          mcpCtrl,
+		OAuthCtrl:        oauthCtrl,
 	})
 
 	srv := &http.Server{
