@@ -144,7 +144,7 @@ func (s *AuthService) newAuthResponse(user *model.User) (*dto.LiffAuthResponse, 
 
 	return &dto.LiffAuthResponse{
 		AccessToken: signed,
-		User:        dto.NewAuthUserResponse(user, s.cfg.PhotosEnabled()),
+		User:        dto.NewAuthUserResponse(user, s.cfg),
 	}, nil
 }
 

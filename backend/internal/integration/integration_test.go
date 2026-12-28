@@ -156,7 +156,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 	ctx := context.Background()
 
 	if err := db.WithContext(ctx).Exec(
-		"DROP TABLE IF EXISTS schema_migrations, transaction_photos, notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, budgets, ledgers, users, categories, currencies, languages CASCADE",
+		"DROP TABLE IF EXISTS schema_migrations, api_tokens, transaction_photos, notes, debt_payments, debts, merchant_category_rules, budgets, recurring_transactions, invoice_draws, transactions, budgets, ledgers, users, categories, currencies, languages CASCADE",
 	).Error; err != nil {
 		t.Fatalf("drop tables: %v", err)
 	}
@@ -174,6 +174,7 @@ func TestMigrationsAndSeeder(t *testing.T) {
 		"005_transaction_trash.sql",
 		"006_debt_trash.sql",
 		"007_transaction_photos.sql",
+		"008_api_tokens.sql",
 	}
 	if len(applied) != len(expected) {
 		t.Fatalf("expected %d migrations applied, got %d (%v)", len(expected), len(applied), applied)

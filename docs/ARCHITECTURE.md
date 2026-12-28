@@ -167,6 +167,14 @@ erDiagram
         date date
     }
 
+    api_tokens {
+        uuid id PK
+        uuid user_id FK
+        varchar name
+        char token_hash UK "SHA-256; the token itself is not kept"
+        timestamptz expires_at
+        timestamptz last_used_at
+    }
     transaction_photos {
         uuid id PK "also the file name in PHOTO_DIR"
         uuid user_id FK
@@ -213,6 +221,7 @@ Key constraints:
 - `transactions.invoice_number` with a partial index `WHERE invoice_number IS NOT NULL` for e-Invoice deduplication.
 - `transactions.deleted_at` marks a row in Trash (purged after 30 days). GORM skips these rows; raw SQL must filter them itself.
 - `debts.deleted_at` marks an IOU in Trash together with its split transaction; it is restored and purged with it. IOUs deleted on their own are removed at once.
+- `api_tokens` holds only the SHA-256 hash of a token. Rows go with their user.
 - `transaction_photos` holds no images. A file is written before its row and removed after it, so a row always had its file. Rows go with their transaction, the files right after it, and an hourly cleanup removes files that were left without a row (`internal/service/photo_service.go`).
 - `budgets`: unique per ledger, overall (`WHERE category_id IS NULL`) and per category.
 - `invoice_draws` unique on `(year, start_month)`; `merchant_category_rules` unique on `(user_id, merchant_key)`.
@@ -314,6 +323,18 @@ Present only when `PHOTO_DIR` is set.
 | `PUT /api/v1/auth/me/receipt-photos` | Keep the photos of scanned receipts, or not |
 
 Everything that opens a user's image goes through `internal/imagetool`: a named input format, memory and time limits, two at once, and no access to the app's secrets.
+
+### AI Assistants (MCP)
+Present only when `MCP_ENABLED=true`. Design: [MCP_PLAN.md](MCP_PLAN.md).
+
+| Endpoint | Description |
+| --- | --- |
+| `GET / POST /api/v1/tokens` | List access tokens, or create one (5 per user; the token is returned only once) |
+| `DELETE /api/v1/tokens/:id` | Revoke a token |
+| `POST /mcp` | Seven read-only tools (`internal/mcpserver`), signed in with an access token only |
+
+- Each request gets its own MCP server bound to the token's owner, so no tool takes a user or ledger ID.
+- Answers use their own types, so a field added to the web API is never sent to an assistant by accident.
 
 ### Ledgers, IOUs & Notes
 | Method & Path | Description |

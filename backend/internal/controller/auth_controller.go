@@ -350,5 +350,5 @@ func (ctrl *AuthController) DeleteAccount(c *gin.Context) {
 }
 
 func (ctrl *AuthController) toUserResponse(user *model.User) dto.AuthUserResponse {
-	return dto.NewAuthUserResponse(user, ctrl.cfg.PhotosEnabled())
+	return dto.NewAuthUserResponse(user, ctrl.cfg)
 }

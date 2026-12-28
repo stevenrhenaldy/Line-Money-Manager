@@ -31,6 +31,7 @@
 - **Trash & Undo:** Deleted transactions stay in **Trash** for 30 days. Adding, editing, deleting and bulk changes show a message with **Undo**, and settled IOUs can be reopened.
 - **Lending & Borrowing (IOU):** Log money you lent or borrowed from chat (`lent Alex 500 dinner`, `借出`, `pinjamkan`) or the **Debts** page, grouped by person, with partial payments, due dates, write-offs, swipe actions (right to settle, left to count it as an expense) and a **Remind** button that shares a reminder in LINE.
 - **Split a Bill:** Send `split 1200 dinner with Alex Budi` in chat, or use **Split Bill** on the Debts page. Shares are equal unless you set an amount for someone. Your share becomes an expense, everyone else gets an IOU, and one **Undo** moves it all to Trash. An expense you already saved can be split from its edit page.
+- **AI Assistants (MCP):** Let Claude, ChatGPT or Gemini answer questions about your spending. Read-only, off by default, and only with a token you create in Settings. See [Connect an AI assistant](docs/CONNECT_AI.md).
 - **Photos on Transactions:** Keep up to 3 photos with a transaction. Scanned receipts are kept automatically, from chat too, unless you turn that off in Settings. Photos are shrunk, lose their location data, and only their owner can open them in the app.
 - **Amount Calculator:** Type sums like `120+35*2`, with brackets and `%`, straight into the amount field of a transaction or IOU. Phones get an on-screen keypad and PCs a plain field by default; a toggle next to the field switches between them.
 - **Smooth on Phones:** Short motions, placeholder rows while lists load, and lists that stretch and spring back at their edges without showing LINE's white backdrop. All motion turns off when the phone asks for reduced motion.
@@ -294,6 +295,9 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 | `POST` | `/api/v1/transactions/:id/photos` | Bearer JWT | Add a photo (JPEG, PNG or WebP, up to 8 MiB) |
 | `GET` | `/api/v1/photos/:id` | Bearer JWT | The photo itself |
 | `DELETE` | `/api/v1/photos/:id` | Bearer JWT | Delete a photo |
+| `GET` / `POST` | `/api/v1/tokens` | Bearer JWT | List or create access tokens for AI assistants (when `MCP_ENABLED`) |
+| `DELETE` | `/api/v1/tokens/:id` | Bearer JWT | Revoke an access token |
+| `POST` | `/mcp` | Access token | Read-only MCP server for AI assistants (when `MCP_ENABLED`) |
 | `PUT` | `/api/v1/transactions/:id` | Bearer JWT | Update owned transaction |
 | `DELETE` | `/api/v1/transactions/:id` | Bearer JWT | Move owned transaction to Trash |
 | `GET` | `/api/v1/categories` | Bearer JWT | List categories (`?type=1\|2`) |
@@ -355,6 +359,7 @@ All `:id` values are UUIDs; a malformed one returns `404`.
 - **Structured logging:** Uses Go `log/slog` with JSON logs in production and quiet probe filtering for healthy `/health` and `/metrics` checks.
 - **Redis rate limits:** Applied across auth (`POST /api/v1/auth/liff`), search, analytics, receipt scanning (`10/min`), CSV import (`5/min`), exports by email (`3/15min` and `10/day`), verification emails (`5/15min` and `10/day`), and all signed-in requests together (`300/min` per user).
 - **Per-user limits:** 20 ledgers, 100 custom categories (20 aliases each), 100 recurring transactions, 500 merchant rules, and 500 photos (3 per transaction).
+- **AI assistants:** `/mcp` is off unless `MCP_ENABLED=true`. Its tokens can only read, expire, can be revoked, are stored as hashes and do not work on the web API. Email, LINE ID, barcode carrier, photos, notes and IOUs are never sent. What an assistant does read goes to the company that runs it.
 - **Photos:** Rewritten by the server with memory, size and time limits before they are stored, so the location and other hidden details are gone. They are not encrypted: whoever runs the server can open the files.
 
 ---

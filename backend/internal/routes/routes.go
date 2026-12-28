@@ -18,9 +18,12 @@ import (
 )
 
 const (
-	maxJSONBodyBytes          int64 = 1 << 20 // 1 MiB
-	maxUploadBodyBytes        int64 = 3 << 20 // 3 MiB
-	maxReceiptUploadBodyBytes int64 = 9 << 20 // 9 MiB (allows 8 MiB receipt + multipart overhead)
+	maxJSONBodyBytes          int64 = 1 << 20  // 1 MiB
+	maxUploadBodyBytes        int64 = 3 << 20  // 3 MiB
+	maxReceiptUploadBodyBytes int64 = 9 << 20  // 9 MiB (allows 8 MiB receipt + multipart overhead)
+	maxMCPBodyBytes           int64 = 64 << 10 // 64 KiB; questions are short
+
+	mcpPath = "/mcp"
 )
 
 type Dependencies struct {
@@ -46,6 +49,9 @@ type Dependencies struct {
 	TxTrashCtrl      *controller.TransactionTrashController
 	// PhotoCtrl is nil when photos are switched off.
 	PhotoCtrl *controller.PhotoController
+	// APITokenCtrl and MCPCtrl are nil when AI assistants may not connect.
+	APITokenCtrl *controller.APITokenController
+	MCPCtrl      *controller.MCPController
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -76,6 +82,20 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	r.GET("/health", healthHandler(deps.DB, deps.Cache, deps.SearchService))
 	r.GET("/metrics", metrics.Handler(deps.DB, cfg.MetricsToken))
 	r.POST("/webhook", middleware.MaxBodyBytes(maxJSONBodyBytes), deps.WebhookCtrl.Handle)
+
+	if deps.MCPCtrl != nil {
+		// Any, so the MCP handler answers other methods itself, as the standard asks.
+		r.Any(
+			mcpPath,
+			deps.MCPCtrl.CheckOrigin,
+			middleware.MaxBodyBytes(maxMCPBodyBytes),
+			// An assistant's users share its few addresses, so this only stops token guessing.
+			middleware.RateLimit(deps.Cache, "mcp_ip", 600, time.Minute, middleware.KeyByIP),
+			deps.MCPCtrl.Authenticate,
+			middleware.RateLimit(deps.Cache, "mcp_user", 120, time.Minute, middleware.KeyByUserOrIP),
+			deps.MCPCtrl.Handle,
+		)
+	}
 
 	v1 := r.Group("/api/v1")
 	{
@@ -266,6 +286,15 @@ func NewRouter(deps Dependencies) *gin.Engine {
 					jsonProtected.DELETE("/debts/:id/payments/:paymentId", deps.DebtCtrl.UndoPayment)
 					jsonProtected.POST("/debts/:id/write-off", deps.DebtCtrl.WriteOff)
 					jsonProtected.DELETE("/debts/:id", deps.DebtCtrl.Delete)
+				}
+				if deps.APITokenCtrl != nil {
+					jsonProtected.GET("/tokens", deps.APITokenCtrl.List)
+					jsonProtected.POST(
+						"/tokens",
+						middleware.RateLimit(deps.Cache, "tokens_create", 10, 15*time.Minute, middleware.KeyByUserOrIP),
+						deps.APITokenCtrl.Create,
+					)
+					jsonProtected.DELETE("/tokens/:id", deps.APITokenCtrl.Revoke)
 				}
 				if deps.LedgerCtrl != nil {
 					jsonProtected.GET("/ledgers", deps.LedgerCtrl.List)

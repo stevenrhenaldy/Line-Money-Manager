@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { t } from '../../lib/i18n';
   import { closeLiffWindow, getLiffEnvironment } from '../../lib/liff.svelte';
   import type { AuthUser } from '../../lib/types';
@@ -12,9 +13,11 @@
     onUserUpdated: (user: AuthUser) => void;
     onAccountDeleted: () => void;
     onUnauthorized: () => void;
+    /** More cards, shown above the one for deleting the account. */
+    children?: Snippet;
   }
 
-  let { lang, user, editEmail, onUserUpdated, onAccountDeleted, onUnauthorized }: Props = $props();
+  let { lang, user, editEmail, onUserUpdated, onAccountDeleted, onUnauthorized, children }: Props = $props();
 
   const liffEnv = $derived(getLiffEnvironment());
   let deleteModalOpen = $state(false);
@@ -80,6 +83,8 @@
       <EmailAddress {user} startEditing={editEmail} {onUserUpdated} {onUnauthorized} />
     </div>
   </div>
+
+  {@render children?.()}
 
   <div class="card bg-base-100 shadow-sm border border-error/30">
     <div class="p-4 sm:p-6">

@@ -58,6 +58,9 @@ type Config struct {
 	// PhotoDir is the folder photos are kept in; "" switches photos off.
 	PhotoDir string
 
+	// MCPEnabled switches on /mcp and the access tokens for it.
+	MCPEnabled bool
+
 	GeminiAPIKey string
 	GeminiModel  string
 }
@@ -113,6 +116,8 @@ func Load() *Config {
 
 		PhotoDir: getEnv("PHOTO_DIR", ""),
 
+		MCPEnabled: getEnvBool("MCP_ENABLED", false),
+
 		GeminiAPIKey: getEnv("GEMINI_API_KEY", ""),
 		GeminiModel:  getEnv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
 	}
@@ -121,6 +126,11 @@ func Load() *Config {
 // PhotosEnabled reports whether the server has a place to keep photos.
 func (c *Config) PhotosEnabled() bool {
 	return c.PhotoDir != ""
+}
+
+// AssistantsEnabled reports whether AI assistants may connect to /mcp.
+func (c *Config) AssistantsEnabled() bool {
+	return c.MCPEnabled
 }
 
 func (c *Config) Validate() error {

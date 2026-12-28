@@ -25,6 +25,7 @@
     SettingsOptions,
   } from '../lib/types';
   import AccountInfoCard from './settings/AccountInfoCard.svelte';
+  import AssistantsCard from './assistants/AssistantsCard.svelte';
   import BudgetsCard from './settings/BudgetsCard.svelte';
   import CustomCategoriesCard from './settings/CustomCategoriesCard.svelte';
   import LedgersCard from './settings/LedgersCard.svelte';
@@ -311,7 +312,11 @@
           {onUserUpdated}
           {onAccountDeleted}
           {onUnauthorized}
-        />
+        >
+          {#if user.assistants_enabled}
+            <AssistantsCard {lang} {onUnauthorized} />
+          {/if}
+        </AccountInfoCard>
       {/if}
     </section>
   </div>

@@ -32,10 +32,18 @@ type AuthUserResponse struct {
 	PhotosEnabled bool `json:"photos_enabled"`
 	// KeepReceiptPhotos is the user's choice to keep the photos of scanned receipts.
 	KeepReceiptPhotos bool `json:"keep_receipt_photos"`
+	// AssistantsEnabled is false when the server does not let AI assistants connect.
+	AssistantsEnabled bool `json:"assistants_enabled"`
+}
+
+// ServerFeatures reports which optional features this server offers; config.Config has them.
+type ServerFeatures interface {
+	PhotosEnabled() bool
+	AssistantsEnabled() bool
 }
 
 // NewAuthUserResponse builds the profile returned by login and /me.
-func NewAuthUserResponse(user *model.User, photosEnabled bool) AuthUserResponse {
+func NewAuthUserResponse(user *model.User, features ServerFeatures) AuthUserResponse {
 	return AuthUserResponse{
 		ID:                user.ID,
 		LineUserID:        user.LineUserID,
@@ -51,8 +59,9 @@ func NewAuthUserResponse(user *model.User, photosEnabled bool) AuthUserResponse 
 		ChatMenuTheme:     user.ChatMenuTheme,
 		ActiveLedgerID:    user.LedgerID(),
 		ActiveLedgerName:  user.ActiveLedger.DisplayName(),
-		PhotosEnabled:     photosEnabled,
+		PhotosEnabled:     features.PhotosEnabled(),
 		KeepReceiptPhotos: user.KeepReceiptPhotos,
+		AssistantsEnabled: features.AssistantsEnabled(),
 	}
 }
 
@@ -718,4 +727,24 @@ type UpdateNoteRequest struct {
 	Body   *string   `json:"body"`
 	Tags   *[]string `json:"tags"`
 	Pinned *bool     `json:"pinned"`
+}
+
+type CreateAPITokenRequest struct {
+	Name string `json:"name" binding:"required"`
+	// ExpiresInDays is one of service.APITokenLifetimes.
+	ExpiresInDays int `json:"expires_in_days" binding:"required"`
+}
+
+type APITokenItem struct {
+	ID         uuid.UUID  `json:"id"`
+	Name       string     `json:"name"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+}
+
+// CreatedAPITokenResponse is the only answer that ever contains the token.
+type CreatedAPITokenResponse struct {
+	APITokenItem
+	Token string `json:"token"`
 }

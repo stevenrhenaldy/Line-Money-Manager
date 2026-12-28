@@ -60,7 +60,7 @@ func (ctrl *EmailController) VerifyCode(c *gin.Context) {
 		handleEmailError(c, "verify email code", err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewAuthUserResponse(user, ctrl.cfg.PhotosEnabled()))
+	c.JSON(http.StatusOK, dto.NewAuthUserResponse(user, ctrl.cfg))
 }
 
 // Remove forgets the user's address.
@@ -70,7 +70,7 @@ func (ctrl *EmailController) Remove(c *gin.Context) {
 		handleEmailError(c, "remove email", err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.NewAuthUserResponse(user, ctrl.cfg.PhotosEnabled()))
+	c.JSON(http.StatusOK, dto.NewAuthUserResponse(user, ctrl.cfg))
 }
 
 func handleEmailError(c *gin.Context, op string, err error) {

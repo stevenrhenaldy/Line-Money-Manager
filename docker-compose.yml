@@ -75,6 +75,7 @@ services:
       # Photos are switched off when this is empty. Never set it without the volume below: every
       # update replaces the container, and photos kept inside it would be lost.
       PHOTO_DIR: /data/photos
+      MCP_ENABLED: ${MCP_ENABLED:-false}
     volumes:
       - photo_data:/data/photos
     ports:

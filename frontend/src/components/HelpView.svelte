@@ -11,6 +11,7 @@
     type AuthUser,
     type Category,
   } from '../lib/types';
+  import AssistantsHelpCard from './help/AssistantsHelpCard.svelte';
   import PhotosHelpCard from './help/PhotosHelpCard.svelte';
   import SplitHelpCard from './help/SplitHelpCard.svelte';
   import SwipeHelpCard from './help/SwipeHelpCard.svelte';
@@ -234,6 +235,10 @@
 
 {#if user.photos_enabled}
   <PhotosHelpCard {lang} />
+{/if}
+
+{#if user.assistants_enabled}
+  <AssistantsHelpCard {lang} />
 {/if}
 
 <div class="card bg-base-100 shadow-sm mb-4">

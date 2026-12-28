@@ -33,6 +33,21 @@ export interface AuthUser {
   photos_enabled?: boolean;
   /** Keep the photo of a scanned receipt with its transaction. */
   keep_receipt_photos?: boolean;
+  /** False when the server does not let AI assistants connect. */
+  assistants_enabled?: boolean;
+}
+
+/** An access token for an AI assistant. The token itself is never sent again. */
+export interface ApiTokenItem {
+  id: string;
+  name: string;
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+}
+
+export interface CreatedApiToken extends ApiTokenItem {
+  token: string;
 }
 
 export interface LiffAuthResponse {

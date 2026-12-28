@@ -52,6 +52,15 @@ export function formatDayMonth(dateStr: string, langCode = 'en', month: 'long' |
   return new Intl.DateTimeFormat(resolveLocale(langCode), { month, day: 'numeric' }).format(date);
 }
 
+/** Date of a point in time, on this device's calendar, e.g. "Dec 28, 2026". */
+export function formatTimestampDate(timestamp: string, langCode = 'en'): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return new Intl.DateTimeFormat(resolveLocale(langCode), { dateStyle: 'medium' }).format(date);
+}
+
 /** Short month name (e.g. "Jan", "1月", "Jan") for the month picker. */
 export function formatMonthShort(month: number, langCode = 'en'): string {
   return new Intl.DateTimeFormat(resolveLocale(langCode), { month: 'short' }).format(

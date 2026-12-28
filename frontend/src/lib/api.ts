@@ -1,4 +1,6 @@
 import type {
+  ApiTokenItem,
+  CreatedApiToken,
   AnalyticsResponse,
   AppConfig,
   AuthUser,
@@ -677,6 +679,21 @@ export async function getPhotoImage(id: string): Promise<Blob> {
     throw new ApiError(response.status, await parseErrorMessage(response));
   }
   return response.blob();
+}
+
+export function getApiTokens(): Promise<ApiTokenItem[]> {
+  return request<ApiTokenItem[]>('/api/v1/tokens');
+}
+
+export function createApiToken(name: string, expiresInDays: number): Promise<CreatedApiToken> {
+  return request<CreatedApiToken>('/api/v1/tokens', {
+    method: 'POST',
+    body: JSON.stringify({ name, expires_in_days: expiresInDays }),
+  });
+}
+
+export function revokeApiToken(id: string): Promise<void> {
+  return request<void>(`/api/v1/tokens/${id}`, { method: 'DELETE' });
 }
 
 export function getMerchantRules(): Promise<MerchantRuleItem[]> {

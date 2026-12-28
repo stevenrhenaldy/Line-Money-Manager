@@ -294,6 +294,17 @@ type TransactionPhoto struct {
 	CreatedAt     time.Time
 }
 
+// APIToken lets an AI assistant read its owner's data through /mcp. The token itself is not kept.
+type APIToken struct {
+	ID         uuid.UUID `gorm:"primaryKey"`
+	UserID     uuid.UUID `gorm:"not null;index"`
+	Name       string    `gorm:"size:50;not null"`
+	TokenHash  string    `gorm:"size:64;not null;uniqueIndex"`
+	CreatedAt  time.Time
+	ExpiresAt  time.Time `gorm:"not null"`
+	LastUsedAt *time.Time
+}
+
 type Budget struct {
 	ID         uuid.UUID  `gorm:"primaryKey" json:"id"`
 	UserID     uuid.UUID  `gorm:"not null;index" json:"user_id"`
@@ -454,6 +465,9 @@ func (m *Currency) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
 
 // BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
 func (m *Category) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
+
+// BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
+func (m *APIToken) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }
 
 // BeforeCreate assigns the UUIDv7 primary key when the caller did not set one.
 func (m *User) BeforeCreate(_ *gorm.DB) error { return ensureID(&m.ID) }

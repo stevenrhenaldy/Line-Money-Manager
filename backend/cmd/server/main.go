@@ -19,6 +19,7 @@ import (
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/controller"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/imagetool"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/logger"
+	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/mcpserver"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/photostore"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/repository"
 	"github.com/stevenrhenaldy/Line-Money-Manager/backend/internal/routes"
@@ -209,6 +210,22 @@ func main() {
 	noteCtrl := controller.NewNoteController(noteSvc)
 	ledgerCtrl := controller.NewLedgerController(ledgerSvc)
 
+	var (
+		apiTokenCtrl *controller.APITokenController
+		mcpCtrl      *controller.MCPController
+	)
+	if cfg.AssistantsEnabled() {
+		apiTokenSvc := service.NewAPITokenService(repository.NewAPITokenRepository(db))
+		apiTokenCtrl = controller.NewAPITokenController(apiTokenSvc)
+		mcpCtrl = controller.NewMCPController(apiTokenSvc, mcpserver.New(mcpserver.Services{
+			Transactions: txSvc,
+			Budgets:      budgetSvc,
+			Recurring:    recurringSvc,
+			Categories:   catSvc,
+			Ledgers:      ledgerSvc,
+		}), cfg.CORSAllowedOrigins)
+	}
+
 	router := routes.NewRouter(routes.Dependencies{
 		Config:           cfg,
 		DB:               db,
@@ -231,6 +248,8 @@ func main() {
 		TxTrashCtrl:      controller.NewTransactionTrashController(txTrashSvc),
 		LedgerCtrl:       ledgerCtrl,
 		PhotoCtrl:        photoCtrl,
+		APITokenCtrl:     apiTokenCtrl,
+		MCPCtrl:          mcpCtrl,
 	})
 
 	srv := &http.Server{
