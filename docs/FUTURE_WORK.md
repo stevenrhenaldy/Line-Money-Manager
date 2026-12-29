@@ -40,3 +40,9 @@ Ideas and enhancements queued for future iterations:
 ## 9. Split a saved transaction *(Implemented)*
 - **Split Bill** on the edit page of an expense changes that same transaction to the user's share and adds one IOU per person. **Undo Split** reverses it, unless someone has already paid.
 - Decided: moving a split transaction to Trash shows a checklist of its IOUs. Ticked ones go to Trash with it, and the others stay.
+
+## 10. Store member barcodes: uniopen, FamilyMart, Hi-Life *(Idea, on hold)*
+- Show member barcodes next to the 載具 barcode, in one card with a tab per saved code. Users copy each number from the store's own app, since no public API was found for any of the three stores.
+- Needs a Code 128 generator beside the existing Code 39 one. Other barcode apps list all three stores as Code 128, but the stores do not document it.
+- **Check first:** the numbers in the store apps must stay the same from day to day. Leave out any store whose code changes.
+- Member (points) barcodes only. Never save payment barcodes or store passwords, and keep the numbers out of logs and MCP results.
