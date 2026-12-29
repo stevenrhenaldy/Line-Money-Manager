@@ -18,11 +18,15 @@
   import { ICON as SHARED_ICON } from '../lib/icons';
   import { motionMs } from '../lib/motion';
   import { noteViewOf, takeNoteNotice, TRASH_RETENTION_DAYS, uniqueTags } from '../lib/notes';
-  import type { AuthUser, Note, NoteView } from '../lib/types';
+  import { PageData } from '../lib/pageData';
+  import type { AuthUser, Note, NoteListResponse, NoteView } from '../lib/types';
   import type { SwipeAction } from '../lib/swipe';
   import ConfirmModal from './ConfirmModal.svelte';
   import SwipeRow from './SwipeRow.svelte';
   import NoteItem from './notes/NoteItem.svelte';
+
+  /** The first page of each tab, without a search or tag. */
+  const noteTabs = new PageData<NoteListResponse>('notes');
 
   interface Props {
     user: AuthUser;
@@ -47,7 +51,9 @@
 
   let notes = $state<Note[]>([]);
   let nextCursor = $state<string | null>(null);
+  /** Nothing to show yet, unlike `refreshing`, where the list last seen is on screen. */
   let loading = $state(true);
+  let refreshing = $state(false);
   let loadingMore = $state(false);
   let loadError = $state('');
   /** Tags offered by the filter; kept while a search or tag filter narrows the list. */
@@ -82,24 +88,38 @@
     return err instanceof Error && err.message ? err.message : t(lang, fallbackKey);
   }
 
+  function showNotes(res: NoteListResponse): void {
+    notes = res.notes;
+    nextCursor = res.next_cursor;
+  }
+
+  /** Shows the current tab as it was last seen; false when it is not known. */
+  function showLastSeen(): boolean {
+    const last = noteTabs.last(user, tab);
+    if (!last) {
+      return false;
+    }
+    showNotes(last);
+    tagOptions = uniqueTags(last.notes);
+    return true;
+  }
+
   /** Loads the first page for the current tab, search and tag. */
   async function loadNotes(): Promise<void> {
     const seq = ++loadSeq;
     const filtered = hasFilters;
-    loading = true;
+    const params = { view: tab, q: searchText.trim(), tag, limit: PAGE_SIZE };
+    loading = filtered || !showLastSeen();
+    refreshing = true;
     loadError = '';
     try {
-      const res = await getNotes({
-        view: tab,
-        q: searchText.trim(),
-        tag,
-        limit: PAGE_SIZE,
-      });
+      const res = filtered
+        ? await getNotes(params)
+        : await noteTabs.load(user, params.view, () => getNotes(params));
       if (seq !== loadSeq) {
         return;
       }
-      notes = res.notes;
-      nextCursor = res.next_cursor;
+      showNotes(res);
       if (!filtered) {
         tagOptions = uniqueTags(res.notes);
       }
@@ -110,12 +130,14 @@
     } finally {
       if (seq === loadSeq) {
         loading = false;
+        refreshing = false;
       }
     }
   }
 
   async function loadMore(): Promise<void> {
-    if (!nextCursor || loadingMore) {
+    // A refresh replaces the list, so more notes can only be added after it.
+    if (!nextCursor || loadingMore || refreshing) {
       return;
     }
     const seq = loadSeq;
@@ -146,6 +168,9 @@
     }
   }
 
+  // The load below starts a moment later; without this the placeholders would flash first.
+  untrack(() => (loading = !showLastSeen()));
+
   /** Search text of the last scheduled load, to tell typing from other changes. */
   let lastSearchText = '';
 
@@ -170,7 +195,7 @@
     actionError = '';
     notes = [];
     nextCursor = null;
-    loading = true;
+    loading = !showLastSeen();
   }
 
   // The ?tab= link can change while this page stays mounted (for example from the navbar).
@@ -525,7 +550,7 @@
 
   {#if nextCursor}
     <div class="flex justify-center mt-4">
-      <button type="button" class="btn btn-ghost" disabled={loadingMore} onclick={loadMore}>
+      <button type="button" class="btn btn-ghost" disabled={loadingMore || refreshing} onclick={loadMore}>
         {#if loadingMore}
           <span class="loading loading-spinner loading-sm me-1" role="status" aria-hidden="true"></span>
         {/if}

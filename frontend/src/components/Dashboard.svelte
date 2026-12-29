@@ -21,6 +21,7 @@
   import { t, translateCategory } from '../lib/i18n';
   import { isInLiffClient, sendTextToChat } from '../lib/liff.svelte';
   import { motionMs } from '../lib/motion';
+  import { PageData } from '../lib/pageData';
   import { toasts } from '../lib/toast.svelte';
   import { toastRecategorized } from '../lib/transactionUndo';
   import {
@@ -49,6 +50,13 @@
 
   const UNCATEGORIZED_FILTER_KEY = '__uncategorized__';
   const HIDE_AMOUNTS_STORAGE_KEY = 'lmm_hide_amounts';
+
+  interface DashboardMonth {
+    transactions: MonthlyTransactionsResponse;
+    budgets: BudgetStatusResponse | null;
+    reviewCount: number;
+  }
+  const dashboardMonths = new PageData<DashboardMonth>('dashboard');
 
   function readInitialHideAmounts(): boolean {
     try {
@@ -388,32 +396,47 @@
     }
   }
 
+  async function fetchMonth(targetYear: number, targetMonth: number): Promise<DashboardMonth> {
+    const [transactions, budgets, review] = await Promise.all([
+      getMonthlyTransactions(targetYear, targetMonth),
+      optional(getBudgets(targetYear, targetMonth)),
+      optional(getReview()),
+    ]);
+    return { transactions, budgets, reviewCount: review?.count ?? 0 };
+  }
+
+  function showMonth(loaded: DashboardMonth): void {
+    data = loaded.transactions;
+    budgetsData = loaded.budgets;
+    reviewCount = loaded.reviewCount;
+    if (filterCategory) {
+      const stillExists = loaded.transactions.days.some((d) =>
+        d.items.some((item) => (item.category_name || UNCATEGORIZED_FILTER_KEY) === filterCategory),
+      );
+      if (!stillExists) {
+        filterCategory = '';
+      }
+    }
+  }
+
+  /** Shows the month as it was last seen, if it was, while the current one loads. */
   async function loadTransactions(targetYear: number, targetMonth: number): Promise<void> {
     const seq = ++requestSeq;
-    loading = true;
+    const view = `${targetYear}-${targetMonth}`;
+    const last = dashboardMonths.last(user, view);
+    if (last) {
+      showMonth(last);
+    }
+    loading = !last;
     errorMessage = '';
     liffFeedback = null;
 
     try {
-      const [result, budgetsResult, reviewResult] = await Promise.all([
-        getMonthlyTransactions(targetYear, targetMonth),
-        optional(getBudgets(targetYear, targetMonth)),
-        optional(getReview()),
-      ]);
+      const loaded = await dashboardMonths.load(user, view, () => fetchMonth(targetYear, targetMonth));
       if (seq !== requestSeq) {
         return;
       }
-      data = result;
-      budgetsData = budgetsResult;
-      reviewCount = reviewResult?.count ?? 0;
-      if (filterCategory) {
-        const stillExists = result.days.some((d) =>
-          d.items.some((item) => (item.category_name || UNCATEGORIZED_FILTER_KEY) === filterCategory),
-        );
-        if (!stillExists) {
-          filterCategory = '';
-        }
-      }
+      showMonth(loaded);
     } catch (err) {
       if (seq !== requestSeq) {
         return;
@@ -432,7 +455,8 @@
   }
 
   $effect(() => {
-    void loadTransactions(year, month);
+    const [targetYear, targetMonth] = [year, month];
+    untrack(() => void loadTransactions(targetYear, targetMonth));
   });
 
   /** Loads the month again, and the search results when a search is open. */

@@ -10,6 +10,8 @@
   import { formatNumber, todayISO } from '../lib/format';
   import { t, translateCategory } from '../lib/i18n';
   import { canShareInLine } from '../lib/liff.svelte';
+  import { PageData } from '../lib/pageData';
+  import { toasts } from '../lib/toast.svelte';
   import type {
     AnalyticsResponse,
     AuthUser,
@@ -26,6 +28,13 @@
   import SafeToSpendCard from './SafeToSpendCard.svelte';
   import SpendingBreakdown, { type BreakdownEntry } from './SpendingBreakdown.svelte';
   import TrendChart from './TrendChart.svelte';
+
+  interface AnalyticsMonth {
+    analytics: AnalyticsResponse;
+    budgets: BudgetStatusResponse | null;
+  }
+  const analyticsMonths = new PageData<AnalyticsMonth>('analytics');
+  const trendRanges = new PageData<MonthlyTrendsResponse>('trends');
 
   interface Props {
     user: AuthUser;
@@ -62,26 +71,41 @@
   let analyticsSeq = 0;
   let trendsSeq = 0;
 
+  async function fetchMonth(targetYear: number, targetMonth: number): Promise<AnalyticsMonth> {
+    const [analytics, budgets] = await Promise.all([
+      getTransactionAnalytics(targetYear, targetMonth),
+      getBudgets(targetYear, targetMonth).catch((err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          throw err;
+        }
+        return null;
+      }),
+    ]);
+    return { analytics, budgets };
+  }
+
+  function showMonth(loaded: AnalyticsMonth): void {
+    analyticsData = loaded.analytics;
+    budgetsData = loaded.budgets;
+  }
+
+  /** Shows the month as it was last seen, if it was, while the current one loads. */
   async function loadAnalytics(targetYear: number, targetMonth: number): Promise<void> {
     const seq = ++analyticsSeq;
-    loading = true;
+    const view = `${targetYear}-${targetMonth}`;
+    const last = analyticsMonths.last(user, view);
+    if (last) {
+      showMonth(last);
+    }
+    loading = !last;
     errorMessage = '';
 
     try {
-      const [result, budgetsResult] = await Promise.all([
-        getTransactionAnalytics(targetYear, targetMonth),
-        getBudgets(targetYear, targetMonth).catch((err) => {
-          if (err instanceof ApiError && err.status === 401) {
-            throw err;
-          }
-          return null;
-        }),
-      ]);
+      const loaded = await analyticsMonths.load(user, view, () => fetchMonth(targetYear, targetMonth));
       if (seq !== analyticsSeq) {
         return;
       }
-      analyticsData = result;
-      budgetsData = budgetsResult;
+      showMonth(loaded);
     } catch (err) {
       if (seq !== analyticsSeq) {
         return;
@@ -100,8 +124,9 @@
 
   async function loadTrends(monthsCount: 3 | 6 | 12): Promise<void> {
     const seq = ++trendsSeq;
+    trendsData = trendRanges.last(user, monthsCount) ?? trendsData;
     try {
-      const result = await getTransactionTrends(monthsCount);
+      const result = await trendRanges.load(user, monthsCount, () => getTransactionTrends(monthsCount));
       if (seq !== trendsSeq) {
         return;
       }
@@ -116,12 +141,17 @@
     }
   }
 
+  // Both load again after an Undo, which can be tapped while this page is open.
   $effect(() => {
-    void loadAnalytics(year, month);
+    void toasts.undoCount;
+    const [targetYear, targetMonth] = [year, month];
+    untrack(() => void loadAnalytics(targetYear, targetMonth));
   });
 
   $effect(() => {
-    void loadTrends(trendMonths);
+    void toasts.undoCount;
+    const monthsCount = trendMonths;
+    untrack(() => void loadTrends(monthsCount));
   });
 
   function mapBreakdown(items: CategoryBreakdownItem[] | undefined): BreakdownEntry[] {

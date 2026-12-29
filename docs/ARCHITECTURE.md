@@ -400,6 +400,7 @@ Built with **Svelte 5 (Runes)**, **TypeScript**, **Vite 6**, and **Tailwind CSS 
 - **Navbar:** Ledger switcher, theme toggle and account menu; the app title stays visible on phones.
 - **LINE-only actions:** `lib/liff.ts` exposes `isInLiffClient()` and `canShareInLine()`. Share, Send to Chat, IOU Remind and the Close window button render only inside the LINE app, so the same build works as a plain web app. The export page does the opposite: it hides the download there, because LINE's browser cannot save files.
 - **Caching (`backend/internal/routes/spa.go`):** Files under `/assets` have a content hash in their name and are cached for a year; `index.html` and everything else is checked with the server on each load, so a new release shows the next time the app is opened. If the server is updated while the app is open, `lib/staleBuild.ts` reloads once when a page's old file is gone.
+- **Page data in memory (`lib/pageData.ts`):** The dashboard, analytics, IOUs and notes show what they last loaded at once, then refresh it. Any change sent through `lib/api.ts`, and signing out, forgets all of it. Nothing is saved on the device. `lib/preloadPages.ts` downloads the code of the main pages shortly after sign-in.
 - **LINE webview:** `overscroll-behavior-y: none` on `html, body` stops LINE's white backdrop showing on overscroll; pages get their own bounce from `lib/elasticScroll.ts` instead.
 
 ---

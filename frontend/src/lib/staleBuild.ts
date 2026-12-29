@@ -12,8 +12,23 @@ export function canReload(lastReloadAt: string | null, now: number): boolean {
   return now - Number(lastReloadAt ?? 0) > RELOAD_PAUSE_MS;
 }
 
+let backgroundDownloads = 0;
+
+/** Runs a download nobody is waiting for: if it fails, the page in use must not reload. */
+export async function withoutStaleReload<T>(download: () => Promise<T>): Promise<T> {
+  backgroundDownloads += 1;
+  try {
+    return await download();
+  } finally {
+    backgroundDownloads -= 1;
+  }
+}
+
 export function reloadOnStaleBuild(): void {
   window.addEventListener('vite:preloadError', () => {
+    if (backgroundDownloads > 0) {
+      return;
+    }
     try {
       if (!canReload(sessionStorage.getItem(STORAGE_KEY), Date.now())) {
         return;

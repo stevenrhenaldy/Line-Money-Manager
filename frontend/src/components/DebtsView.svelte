@@ -8,10 +8,13 @@
   import { fitText } from '../lib/fitText';
   import { formatNumber, todayISO } from '../lib/format';
   import { t } from '../lib/i18n';
+  import { PageData } from '../lib/pageData';
   import { toasts } from '../lib/toast.svelte';
   import type { AuthUser, DebtItem, DebtListResponse } from '../lib/types';
   import ConfirmModal from './ConfirmModal.svelte';
   import DebtPersonList from './debts/DebtPersonList.svelte';
+
+  const debtLists = new PageData<DebtListResponse>('debts');
 
   interface Props {
     user: AuthUser;
@@ -61,16 +64,27 @@
     return err instanceof Error && err.message ? err.message : t(lang, fallbackKey);
   }
 
+  let loadSeq = 0;
+
   async function loadDebts(): Promise<void> {
-    // After a swipe action the list stays on screen while it is refreshed.
+    const seq = ++loadSeq;
+    // The list on screen, or the one last seen, stays there while it is refreshed.
+    data ??= debtLists.last(user) ?? null;
     loading = data === null;
     loadError = '';
     try {
-      data = await getDebts('all');
+      const loaded = await debtLists.load(user, '', () => getDebts('all'));
+      if (seq === loadSeq) {
+        data = loaded;
+      }
     } catch (err) {
-      loadError = handleError(err, 'debts.loadError');
+      if (seq === loadSeq) {
+        loadError = handleError(err, 'debts.loadError');
+      }
     } finally {
-      loading = false;
+      if (seq === loadSeq) {
+        loading = false;
+      }
     }
   }
 

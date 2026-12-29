@@ -21,6 +21,7 @@
   import { elasticScroll } from './lib/elasticScroll';
   import { savePendingConnect, takePendingConnect } from './lib/connectRequest';
   import { fadeIn } from './lib/motion';
+  import { preloadPages } from './lib/preloadPages';
   import {
     closeLiffWindow,
     getLiffIdToken,
@@ -202,6 +203,7 @@
   $effect(() => {
     if (authStatus === 'authenticated') {
       void refreshLedgers();
+      return preloadPages();
     }
   });
 

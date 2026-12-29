@@ -60,6 +60,7 @@ import type {
   UpsertBudgetPayload,
   UpsertMerchantRulePayload,
 } from './types';
+import { forgetPageData } from './pageData';
 
 const TOKEN_STORAGE_KEY = 'lmm_access_token';
 
@@ -102,6 +103,7 @@ export function setAuthToken(token: string): void {
 
 export function clearAuthToken(): void {
   memoryToken = null;
+  forgetPageData();
   try {
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   } catch {
@@ -155,12 +157,19 @@ async function requestSession(): Promise<AuthUser | null> {
   return data.user;
 }
 
-function fetchWithToken(path: string, init: RequestInit, token: string | null): Promise<Response> {
+async function fetchWithToken(path: string, init: RequestInit, token: string | null): Promise<Response> {
   const headers = new Headers(init.headers);
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  return fetch(path, { ...init, headers });
+  try {
+    return await fetch(path, { ...init, headers });
+  } finally {
+    // Also after a failure: the server may have saved the change before the connection broke.
+    if ((init.method ?? 'GET') !== 'GET') {
+      forgetPageData();
+    }
+  }
 }
 
 /**
